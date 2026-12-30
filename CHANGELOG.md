@@ -2,6 +2,14 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.4] - 2026-12-30
+
+### Added
+- `netlify.toml` for zero-config static deployment on Netlify (`npm run build` -> `dist`, `NODE_VERSION = "22"`).
+- Minimal SVG favicon (`public/favicon.svg`) and `<link rel="icon">` / meta description in `index.html`.
+
+---
+
 ## [0.10.3] - 2026-12-30
 
 ### Added

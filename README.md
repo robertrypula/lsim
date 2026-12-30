@@ -30,3 +30,7 @@ npm run dev
 - **Cold-Boot Latch Symmetry Breaking** — Compile-time Gauss-Seidel seeding in `src/core/engine.js` settles bistable latches and master-slave flip-flops cleanly on power-on while keeping odd-inverter ring oscillators oscillating (zero runtime overhead in `stepDelta()`).
 - **Aligned RAM & ROM Pinouts (`D` / `Q`)** — RAM data inputs (`D`) on the left and outputs (`Q`) on the right stay horizontally aligned row-for-row, avoiding `O`/`0` confusion and zero-padding indices (`D00`, `Q00`) whenever width exceeds 10 bits.
 - **Clean Architecture & `kebab-case` Filenames** — All `.js` files follow `lorem-ipsum.js` naming, removed obsolete discrete pull-up metadata and legacy ROM/RAM emulators, and derived powered/floating nets directly from `PinRole` ERC masks.
+
+## Deployment (Netlify)
+
+`lsim` is a 100% static client-side app and includes `netlify.toml` (`npm run build` -> `dist`, Node 22). Connect the repository on Netlify and deploy directly with zero extra configuration.
