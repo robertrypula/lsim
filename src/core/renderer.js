@@ -403,6 +403,7 @@ function drawComponent(ctx, comp, opts) {
             isSelected,
             instancePath,
             showLabels: showModuleLabels,
+            showModuleBg,
             showSwitchInternals,
             transistorFx,
             transistorTracker,
@@ -543,6 +544,7 @@ function drawPrimitive(ctx, comp, opts) {
         isSelected,
         instancePath,
         showLabels,
+        showModuleBg = true,
         showSwitchInternals,
         transistorFx,
         transistorTracker,
@@ -808,12 +810,12 @@ function drawPrimitive(ctx, comp, opts) {
 
             if (!isClock && showSwitchInternals) {
                 // Real DTL switch internals: VCC pull-up (+) -> node -> SPST switch -> GND
-                ctx.fillStyle = showModuleBg ? 'rgba(15, 23, 42, 0.65)' : 'transparent';
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
                 ctx.strokeStyle = info.isError ? COLOR_ERROR : closed ? '#64748b' : COLOR_HIGH;
                 ctx.lineWidth = 1.3;
                 ctx.beginPath();
                 ctx.roundRect(boxX, -boxH / 2, boxW, boxH, 4);
-                ctx.fill();
+                if (showModuleBg) ctx.fill();
                 ctx.stroke();
 
                 const s = Math.min(boxW / 6, boxH / 4) * 3.1;
@@ -941,12 +943,12 @@ function drawPrimitive(ctx, comp, opts) {
 
             if (showSwitchInternals) {
                 // Real DTL push-button internals: VCC pull-up (+) -> node -> pushbutton bridge -> GND
-                ctx.fillStyle = showModuleBg ? 'rgba(15, 23, 42, 0.65)' : 'transparent';
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
                 ctx.strokeStyle = info.isError ? COLOR_ERROR : pressed ? COLOR_ACCENT : '#64748b';
                 ctx.lineWidth = 1.3;
                 ctx.beginPath();
                 ctx.roundRect(boxX, -boxH / 2, boxW, boxH, 6);
-                ctx.fill();
+                if (showModuleBg) ctx.fill();
                 ctx.stroke();
 
                 const s = Math.min(boxW / 6, boxH / 4) * 3.1;
