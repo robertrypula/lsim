@@ -2,6 +2,19 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.9.4] - 2026-12-30
+
+### Added
+- Independent `Box Size (W × H)` steppers on `INVERTER` and `DIODE` alongside quick `1/4x | 1/2x | 1x | 2x` scale presets (`W` steps by `2` so pins remain on integer grid coordinates).
+- Adaptive compact layout on flattened/wide `INVERTER`s (`H < W * 0.85`): base and collector pull-up resistors automatically lay horizontally along the upper lanes and the emitter GND rotates 90° to the right.
+
+### Changed
+- Updated `SW X-Ray` on `INPUT_SWITCH` and `BUTTON` to switch to a vertical pull-up only when strictly taller than square (`boxH > boxW`).
+- Scaled horizontal and vertical pull-up resistors proportionally to box dimensions so resistor symbols stay well-proportioned across all switch sizes and aspect ratios.
+- Preserved `DIODE` triangle proportions inside custom `W × H` boxes, extending only the leads when widened.
+
+---
+
 ## [0.9.3] - 2026-12-30
 
 ### Added

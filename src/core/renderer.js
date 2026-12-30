@@ -240,24 +240,41 @@ function drawMinimalPullUp(ctx, x, y, u, pinColor) {
     ctx.stroke();
 }
 
-function drawMinimalPullUpHoriz(ctx, leftX, rightX, y, hScale, pinColor) {
-    const cR = Math.max(2.2, hScale * 0.14);
-    const cX = leftX + cR;
-    const rStart = cX + cR + hScale * 0.1;
-    const rEnd = Math.max(rStart + 4, rightX - hScale * 0.2);
-    const rH = Math.max(3.6, hScale * 0.2);
+/**
+ * Bidirectional horizontal pull-up: (+) near `vccX` -> IEC resistor -> lead to `nodeX`.
+ * Works left-to-right (`nodeX > vccX`) and right-to-left (`nodeX < vccX`) with clean ~2.1:1 proportions.
+ */
+function drawMinimalPullUpHoriz(ctx, vccX, nodeX, y, maxH, pinColor) {
+    const span = Math.abs(nodeX - vccX);
+    if (span < 6) return;
+    const dir = nodeX >= vccX ? 1 : -1;
 
-    // (+) circle on the left
+    const rH = Math.max(2.6, Math.min(maxH * 0.58, span * 0.28));
+    const cR = Math.max(1.8, Math.min(rH * 0.64, maxH * 0.36, span * 0.16));
+    const gap1 = Math.max(1.6, rH * 0.34);
+    const gap2 = Math.max(1.8, rH * 0.42);
+    const availForR = Math.max(3.4, span - cR * 2 - gap1 - gap2);
+    const rW = Math.min(availForR, rH * 2.25);
+
+    const totalLen = cR * 2 + gap1 + rW + gap2;
+    const startShift = Math.max(0, (span - totalLen) * 0.38);
+
+    const cX = vccX + dir * (startShift + cR);
+    const rStart = cX + dir * (cR + gap1);
+    const rEnd = rStart + dir * rW;
+    const strokeW = Math.max(1.1, Math.min(1.6, rH * 0.2));
+
+    // (+) circle
     ctx.fillStyle = '#0f172a';
     ctx.strokeStyle = COLOR_HIGH;
-    ctx.lineWidth = 1.25;
+    ctx.lineWidth = strokeW;
     ctx.beginPath();
     ctx.arc(cX, y, cR, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
     const plus = cR * 0.55;
-    ctx.lineWidth = 1.1;
+    ctx.lineWidth = Math.max(1.0, strokeW * 0.85);
     ctx.beginPath();
     ctx.moveTo(cX - plus, y);
     ctx.lineTo(cX + plus, y);
@@ -267,33 +284,33 @@ function drawMinimalPullUpHoriz(ctx, leftX, rightX, y, hScale, pinColor) {
 
     // High-side lead into resistor
     ctx.strokeStyle = COLOR_HIGH;
-    ctx.lineWidth = 1.3;
+    ctx.lineWidth = strokeW;
     ctx.beginPath();
-    ctx.moveTo(cX + cR, y);
+    ctx.moveTo(cX + dir * cR, y);
     ctx.lineTo(rStart, y);
     ctx.stroke();
 
     // Horizontal European rectangular resistor
     ctx.fillStyle = '#0f172a';
     ctx.strokeStyle = COLOR_STROKE;
-    ctx.lineWidth = 1.25;
+    ctx.lineWidth = strokeW;
     ctx.beginPath();
-    ctx.rect(rStart, y - rH / 2, rEnd - rStart, rH);
+    ctx.rect(Math.min(rStart, rEnd), y - rH / 2, Math.abs(rEnd - rStart), rH);
     ctx.fill();
     ctx.stroke();
 
-    // Output-side lead from resistor to right node X
+    // Output-side lead from resistor to nodeX
     ctx.strokeStyle = pinColor;
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = Math.max(1.2, strokeW * 1.08);
     ctx.beginPath();
     ctx.moveTo(rEnd, y);
-    ctx.lineTo(rightX, y);
+    ctx.lineTo(nodeX, y);
     ctx.stroke();
 }
 
 function drawMinimalGnd(ctx, x, y, u) {
     ctx.strokeStyle = COLOR_LOW;
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = Math.max(1.2, Math.min(1.8, u * 0.055));
     ctx.beginPath();
     ctx.moveTo(x - u * 0.24, y);
     ctx.lineTo(x + u * 0.24, y);
@@ -301,6 +318,22 @@ function drawMinimalGnd(ctx, x, y, u) {
     ctx.lineTo(x + u * 0.15, y + u * 0.13);
     ctx.moveTo(x - u * 0.06, y + u * 0.26);
     ctx.lineTo(x + u * 0.06, y + u * 0.26);
+    ctx.stroke();
+}
+
+/**
+ * 90-degree rotated GND symbol pointing to the right (used on compact-height inverters).
+ */
+function drawMinimalGndRight(ctx, x, y, u) {
+    ctx.strokeStyle = COLOR_LOW;
+    ctx.lineWidth = Math.max(1.2, Math.min(1.8, u * 0.055));
+    ctx.beginPath();
+    ctx.moveTo(x, y - u * 0.24);
+    ctx.lineTo(x, y + u * 0.24);
+    ctx.moveTo(x + u * 0.13, y - u * 0.15);
+    ctx.lineTo(x + u * 0.13, y + u * 0.15);
+    ctx.moveTo(x + u * 0.26, y - u * 0.06);
+    ctx.lineTo(x + u * 0.26, y + u * 0.06);
     ctx.stroke();
 }
 
@@ -647,20 +680,24 @@ function drawPrimitive(ctx, comp, opts) {
                 ? getSwitchPulse(transistorTracker, `${instancePath}/${comp.id}`, conducting, nowMs)
                 : { alpha: 0, toActive: conducting };
 
-            ctx.lineWidth = 2.0;
+            const halfW = (layout.halfX || 4) * gs;
+            const halfH = (layout.halfY || 2) * gs;
+            // Preserve crisp diode triangle proportions regardless of W x H aspect ratio
+            const b = Math.min(halfW * 0.32, halfH * 0.64);
+
+            ctx.lineWidth = Math.max(1.4, Math.min(2.2, b * 0.2));
             ctx.strokeStyle = inInfo.color;
             ctx.beginPath();
-            ctx.moveTo(-u, 0);
-            ctx.lineTo(-u * 0.32, 0);
+            ctx.moveTo(-halfW, 0);
+            ctx.lineTo(-b, 0);
             ctx.stroke();
 
             ctx.strokeStyle = outInfo.color;
             ctx.beginPath();
-            ctx.moveTo(u * 0.32, 0);
-            ctx.lineTo(u, 0);
+            ctx.moveTo(b, 0);
+            ctx.lineTo(halfW, 0);
             ctx.stroke();
 
-            // Subtle green interior fill when conducting (aligned with transistor, no outer LED glow)
             let fillStyle = '#1e293b';
             if (hasErr) {
                 fillStyle = 'rgba(239, 68, 68, 0.2)';
@@ -680,34 +717,31 @@ function drawPrimitive(ctx, comp, opts) {
 
             ctx.fillStyle = fillStyle;
             ctx.strokeStyle = strokeColor;
-            ctx.lineWidth = 1.9;
+            ctx.lineWidth = Math.max(1.4, Math.min(2.0, b * 0.19));
             ctx.beginPath();
-            ctx.moveTo(u * 0.32, -u * 0.32);
-            ctx.lineTo(u * 0.32, u * 0.32);
-            ctx.lineTo(-u * 0.3, 0);
+            ctx.moveTo(b, -b);
+            ctx.lineTo(b, b);
+            ctx.lineTo(-b * 0.94, 0);
             ctx.closePath();
             ctx.fill();
             ctx.stroke();
 
-            // Very minimal blue conduction hint inside the diode body
             if ((fx === 'conduction' || fx === 'pulse') && conducting && !hasErr) {
                 ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
-                ctx.lineWidth = 1.6;
+                ctx.lineWidth = Math.max(1.2, b * 0.15);
                 ctx.beginPath();
-                ctx.moveTo(u * 0.24, 0);
-                ctx.lineTo(-u * 0.18, 0);
+                ctx.moveTo(b * 0.75, 0);
+                ctx.lineTo(-b * 0.56, 0);
                 ctx.stroke();
             }
 
-            // Cathode bar
             ctx.strokeStyle = strokeColor;
-            ctx.lineWidth = 2.0;
+            ctx.lineWidth = Math.max(1.4, Math.min(2.2, b * 0.2));
             ctx.beginPath();
-            ctx.moveTo(-u * 0.32, -u * 0.34);
-            ctx.lineTo(-u * 0.32, u * 0.34);
+            ctx.moveTo(-b, -b * 1.06);
+            ctx.lineTo(-b, b * 1.06);
             ctx.stroke();
 
-            // Compact perimeter pulse outline on switch transition (stays tight, never like LED bloom)
             if (pulse.alpha > 0 && !hasErr) {
                 ctx.strokeStyle = pulse.toActive
                     ? `rgba(34, 197, 94, ${(pulse.alpha * 0.82).toFixed(3)})`
@@ -715,9 +749,9 @@ function drawPrimitive(ctx, comp, opts) {
                 ctx.lineWidth = 1.9;
                 const s = 1 + (1 - pulse.alpha) * 0.28;
                 ctx.beginPath();
-                ctx.moveTo(u * 0.32 * s, -u * 0.32 * s);
-                ctx.lineTo(u * 0.32 * s, u * 0.32 * s);
-                ctx.lineTo(-u * 0.3 * s, 0);
+                ctx.moveTo(b * s, -b * s);
+                ctx.lineTo(b * s, b * s);
+                ctx.lineTo(-b * 0.94 * s, 0);
                 ctx.closePath();
                 ctx.stroke();
             }
@@ -735,59 +769,146 @@ function drawPrimitive(ctx, comp, opts) {
                 ? getSwitchPulse(transistorTracker, `${instancePath}/${comp.id}`, on, nowMs)
                 : { alpha: 0, toActive: on };
 
-            // External base lead stops cleanly at circle perimeter (-0.40u, 0)
-            ctx.lineWidth = 2.0;
+            const halfW = (layout.halfX || 4) * gs;
+            const halfH = (layout.halfY || 4.4) * gs;
+            const useCompact = halfH < halfW * 0.85;
+
+            // Transistor circle radius (keeps classic 0.40 * u at default 8x8.8)
+            const r = useCompact
+                ? Math.min(halfH * 0.45, halfW * 0.34)
+                : Math.min(halfH * (0.4 / 1.1), halfW * 0.4);
+            const leadW = Math.max(1.3, Math.min(2.1, r * 0.16));
+
+            // Circle perimeter attachment points (exact 3-4-5 right triangles: 0.8r, 0.6r)
+            const basePerimX = -r;
+            const collPerimX = r * 0.8;
+            const collPerimY = -r * 0.6;
+            const emitPerimX = r * 0.6;
+            const emitPerimY = r * 0.8;
+
+            // External base lead
+            ctx.lineWidth = leadW;
             ctx.strokeStyle = inInfo.color;
             ctx.beginPath();
-            ctx.moveTo(-u, 0);
-            ctx.lineTo(-u * 0.4, 0);
+            ctx.moveTo(-halfW, 0);
+            ctx.lineTo(basePerimX, 0);
             ctx.stroke();
 
-            drawMinimalPullUp(ctx, -u * 0.68, 0, u * 0.85, inInfo.color);
-            ctx.fillStyle = inInfo.color;
-            ctx.beginPath();
-            ctx.arc(-u * 0.68, 0, 2.0, 0, Math.PI * 2);
-            ctx.fill();
+            if (useCompact) {
+                // Compact-height / wide layout: horizontal pull-ups above + 90-degree rotated GND to the right!
+                const topY = -Math.max(r * 0.68, halfH * 0.56);
+                const tapMargin = Math.max(2.5, (halfW - r) * 0.14);
+                const baseTapX = -(r + tapMargin);
+                const collTapX = r + tapMargin;
+                const availH = Math.max(6, halfH * 0.72);
+                const dotR = Math.max(1.4, Math.min(2.0, r * 0.16));
 
-            // External collector lead starts at exact circle perimeter (+0.32u, -0.24u)
-            ctx.lineWidth = 2.0;
-            ctx.strokeStyle = outInfo.color;
-            ctx.beginPath();
-            ctx.moveTo(u * 0.32, -u * 0.24);
-            ctx.lineTo(u * 0.6, -u * 0.24);
-            ctx.lineTo(u * 0.6, 0);
-            ctx.lineTo(u, 0);
-            ctx.stroke();
+                // Left (Base) horizontal pull-up: (+) at left -> resistor -> drop down to base wire
+                drawMinimalPullUpHoriz(ctx, -halfW * 0.94, baseTapX, topY, availH, inInfo.color);
+                ctx.strokeStyle = inInfo.color;
+                ctx.lineWidth = Math.max(1.2, leadW * 0.85);
+                ctx.beginPath();
+                ctx.moveTo(baseTapX, topY);
+                ctx.lineTo(baseTapX, 0);
+                ctx.stroke();
+                ctx.fillStyle = inInfo.color;
+                ctx.beginPath();
+                ctx.arc(baseTapX, 0, dotR, 0, Math.PI * 2);
+                ctx.fill();
 
-            drawMinimalPullUp(ctx, u * 0.6, -u * 0.24, u * 0.85, outInfo.color);
-            ctx.fillStyle = outInfo.color;
-            ctx.beginPath();
-            ctx.arc(u * 0.6, -u * 0.24, 2.0, 0, Math.PI * 2);
-            ctx.fill();
+                // Right (Collector) output lead + horizontal pull-up: (+) at right -> resistor -> drop to collector
+                ctx.lineWidth = leadW;
+                ctx.strokeStyle = outInfo.color;
+                ctx.beginPath();
+                ctx.moveTo(collPerimX, collPerimY);
+                ctx.lineTo(collTapX, collPerimY);
+                ctx.lineTo(collTapX, 0);
+                ctx.lineTo(halfW, 0);
+                ctx.stroke();
 
-            // External emitter-to-GND wire starts at exact circle perimeter (+0.24u, +0.32u) in LOW color
-            ctx.strokeStyle = COLOR_LOW;
-            ctx.lineWidth = 2.0;
-            ctx.beginPath();
-            ctx.moveTo(u * 0.24, u * 0.32);
-            ctx.lineTo(u * 0.24, u * 0.72);
-            ctx.stroke();
+                drawMinimalPullUpHoriz(ctx, halfW * 0.94, collTapX, topY, availH, outInfo.color);
+                ctx.strokeStyle = outInfo.color;
+                ctx.lineWidth = Math.max(1.2, leadW * 0.85);
+                ctx.beginPath();
+                ctx.moveTo(collTapX, topY);
+                ctx.lineTo(collTapX, collPerimY);
+                ctx.stroke();
+                ctx.fillStyle = outInfo.color;
+                ctx.beginPath();
+                ctx.arc(collTapX, collPerimY, dotR, 0, Math.PI * 2);
+                ctx.fill();
 
-            drawMinimalGnd(ctx, u * 0.24, u * 0.72, u);
+                // 90-degree rotated GND tucked cleanly in lower-right quadrant!
+                const gndY = Math.min(halfH * 0.68, Math.max(emitPerimY, halfH * 0.52));
+                const gndScale = Math.min(halfH * 1.1, (halfW - r) * 1.15);
+                const gndX = Math.min(halfW * 0.72, Math.max(emitPerimX + 3, r + (halfW - r) * 0.38));
 
-            // Compact perimeter pulse ring on switch transition (subtle, no LED-style outer glow)
+                ctx.strokeStyle = COLOR_LOW;
+                ctx.lineWidth = leadW;
+                ctx.beginPath();
+                ctx.moveTo(emitPerimX, emitPerimY);
+                if (gndY > emitPerimY + 0.5) {
+                    ctx.lineTo(emitPerimX, gndY);
+                }
+                ctx.lineTo(gndX, gndY);
+                ctx.stroke();
+                drawMinimalGndRight(ctx, gndX, gndY, gndScale);
+            } else {
+                // Classic vertical layout (default 8x8.8 and tall/square inverters)
+                const baseTapX = -(r + (halfW - r) * 0.46);
+                const collTapX = r + (halfW - r) * 0.34;
+                const dotR = Math.max(1.5, Math.min(2.1, r * 0.16));
+
+                // Scale vertical pull-up cleanly to fit inside upper half
+                const basePullU = Math.min((halfH * 0.90) / 1.06, Math.max(8, (halfW - r) * 1.45));
+                const collPullU = Math.min(((halfH + collPerimY) * 0.92) / 1.06, Math.max(8, (halfW - r) * 1.45));
+
+                drawMinimalPullUp(ctx, baseTapX, 0, basePullU, inInfo.color);
+                ctx.fillStyle = inInfo.color;
+                ctx.beginPath();
+                ctx.arc(baseTapX, 0, dotR, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.lineWidth = leadW;
+                ctx.strokeStyle = outInfo.color;
+                ctx.beginPath();
+                ctx.moveTo(collPerimX, collPerimY);
+                ctx.lineTo(collTapX, collPerimY);
+                ctx.lineTo(collTapX, 0);
+                ctx.lineTo(halfW, 0);
+                ctx.stroke();
+
+                drawMinimalPullUp(ctx, collTapX, collPerimY, collPullU, outInfo.color);
+                ctx.fillStyle = outInfo.color;
+                ctx.beginPath();
+                ctx.arc(collTapX, collPerimY, dotR, 0, Math.PI * 2);
+                ctx.fill();
+
+                const gndY = Math.max(emitPerimY + r * 0.45, halfH * 0.66);
+                const gndScale = Math.min(halfH * 0.92, halfW);
+                ctx.strokeStyle = COLOR_LOW;
+                ctx.lineWidth = leadW;
+                ctx.beginPath();
+                ctx.moveTo(emitPerimX, emitPerimY);
+                ctx.lineTo(emitPerimX, gndY);
+                ctx.stroke();
+
+                drawMinimalGnd(ctx, emitPerimX, gndY, gndScale);
+            }
+
+            // Compact perimeter pulse ring on switch transition
             if (pulse.alpha > 0 && !hasErr) {
-                const ringR = u * (0.42 + (1 - pulse.alpha) * 0.18);
+                const ringR = r * (1.05 + (1 - pulse.alpha) * 0.45);
                 ctx.strokeStyle = pulse.toActive
                     ? `rgba(34, 197, 94, ${(pulse.alpha * 0.85).toFixed(3)})`
                     : `rgba(56, 189, 248, ${(pulse.alpha * 0.85).toFixed(3)})`;
-                ctx.lineWidth = 2.0;
+                ctx.lineWidth = Math.max(1.5, Math.min(2.2, r * 0.16));
                 ctx.beginPath();
                 ctx.arc(0, 0, ringR, 0, Math.PI * 2);
                 ctx.stroke();
             }
 
-            // Transistor circle with clean subtle green interior background when ON
+            // Transistor circle
             const bodyAlpha = fx === 'off' ? 0.14 : 0.22;
             ctx.fillStyle = pulse.alpha > 0 && !hasErr
                 ? (pulse.toActive
@@ -801,40 +922,40 @@ function drawPrimitive(ctx, comp, opts) {
                 : on
                     ? COLOR_HIGH
                     : COLOR_STROKE;
-            ctx.lineWidth = on && fx !== 'off' ? 1.9 : 1.6;
+            ctx.lineWidth = on && fx !== 'off' ? Math.max(1.4, r * 0.15) : Math.max(1.2, r * 0.13);
             ctx.beginPath();
-            ctx.arc(0, 0, u * 0.4, 0, Math.PI * 2);
+            ctx.arc(0, 0, r, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
 
-            // Very minimal blue conduction hint along Collector -> Emitter path (Conduction & Pulse modes)
+            // Subtle blue conduction hint along Collector -> Emitter path
             if ((fx === 'conduction' || fx === 'pulse') && on && !hasErr) {
                 ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
-                ctx.lineWidth = 2.4;
+                ctx.lineWidth = Math.max(1.5, Math.min(2.6, r * 0.19));
                 ctx.lineCap = 'round';
                 ctx.beginPath();
-                ctx.moveTo(u * 0.3, -u * 0.23);
-                ctx.lineTo(-u * 0.15, 0);
-                ctx.lineTo(u * 0.22, u * 0.3);
+                ctx.moveTo(r * 0.75, -r * 0.58);
+                ctx.lineTo(-r * 0.38, 0);
+                ctx.lineTo(r * 0.55, r * 0.75);
                 ctx.stroke();
             }
 
-            // Everything inside the transistor circle is crisp white
+            // Everything inside the transistor circle is crisp white (proportional to r)
             ctx.strokeStyle = '#e2e8f0';
-            ctx.lineWidth = 2.2;
+            ctx.lineWidth = Math.max(1.5, Math.min(2.4, r * 0.17));
             ctx.beginPath();
-            ctx.moveTo(-u * 0.18, -u * 0.21);
-            ctx.lineTo(-u * 0.18, u * 0.21);
+            ctx.moveTo(-r * 0.45, -r * 0.52);
+            ctx.lineTo(-r * 0.45, r * 0.52);
             ctx.stroke();
 
-            ctx.lineWidth = 1.8;
+            ctx.lineWidth = Math.max(1.2, Math.min(2.0, r * 0.14));
             ctx.beginPath();
-            ctx.moveTo(-u * 0.39, 0);
-            ctx.lineTo(-u * 0.18, 0);
-            ctx.moveTo(-u * 0.18, -u * 0.1);
-            ctx.lineTo(u * 0.31, -u * 0.24);
-            ctx.moveTo(-u * 0.18, u * 0.1);
-            ctx.lineTo(u * 0.23, u * 0.31);
+            ctx.moveTo(-r * 0.97, 0);
+            ctx.lineTo(-r * 0.45, 0);
+            ctx.moveTo(-r * 0.45, -r * 0.25);
+            ctx.lineTo(r * 0.78, -r * 0.6);
+            ctx.moveTo(-r * 0.45, r * 0.25);
+            ctx.lineTo(r * 0.58, r * 0.78);
             ctx.stroke();
             break;
         }
@@ -869,19 +990,21 @@ function drawPrimitive(ctx, comp, opts) {
                 if (showModuleBg) ctx.fill();
                 ctx.stroke();
 
-                const isWide = boxW >= boxH * 1.15;
-                if (isWide) {
-                    // Horizontal pull-up along upper lane -> generous open space for moving switch below
-                    const topY = -boxH * 0.28;
-                    const swY = boxH * 0.14;
-                    const nodeX = boxX + boxW * 0.80;
-                    const swLeftX = boxX + boxW * 0.22;
+                const isTall = boxH > boxW;
+                const dotR = Math.max(1.6, Math.min(2.6, Math.min(boxW, boxH) * 0.055));
+                const gndScale = Math.min(boxH * 0.42, boxW * 0.48);
+
+                if (!isTall) {
+                    // Horizontal pull-up for square & wide switches (scales proportionally with box size!)
+                    const topY = -boxH * 0.26;
+                    const swY = boxH * 0.15;
+                    const nodeX = boxX + boxW * 0.82;
+                    const swLeftX = boxX + boxW * 0.18;
                     const swRightX = boxX + boxW * 0.72;
-                    const hScale = Math.min(boxH * 0.85, boxW * 0.55);
+                    const maxPullH = boxH * 0.44;
 
-                    drawMinimalPullUpHoriz(ctx, boxX + boxW * 0.14, nodeX, topY, hScale, info.color);
+                    drawMinimalPullUpHoriz(ctx, boxX + boxW * 0.10, nodeX, topY, maxPullH, info.color);
 
-                    // Node vertical spine (topY -> 0 -> swY) + output lead to right edge
                     ctx.strokeStyle = info.color;
                     ctx.lineWidth = 1.6;
                     ctx.beginPath();
@@ -894,19 +1017,17 @@ function drawPrimitive(ctx, comp, opts) {
 
                     ctx.fillStyle = info.color;
                     ctx.beginPath();
-                    ctx.arc(nodeX, 0, 1.8, 0, Math.PI * 2);
+                    ctx.arc(nodeX, 0, dotR, 0, Math.PI * 2);
                     ctx.fill();
 
-                    // GND below left switch contact
                     ctx.strokeStyle = COLOR_LOW;
                     ctx.lineWidth = 1.5;
                     ctx.beginPath();
                     ctx.moveTo(swLeftX, swY);
                     ctx.lineTo(swLeftX, boxH * 0.30);
                     ctx.stroke();
-                    drawMinimalGnd(ctx, swLeftX, boxH * 0.30, hScale * 0.48);
+                    drawMinimalGnd(ctx, swLeftX, boxH * 0.30, gndScale);
 
-                    // SPST switch lever (plenty of clearance below horizontal resistor)
                     ctx.strokeStyle = '#e2e8f0';
                     ctx.lineWidth = 1.8;
                     ctx.beginPath();
@@ -920,16 +1041,16 @@ function drawPrimitive(ctx, comp, opts) {
 
                     ctx.fillStyle = '#e2e8f0';
                     ctx.beginPath();
-                    ctx.arc(swLeftX, swY, 1.7, 0, Math.PI * 2);
-                    ctx.arc(swRightX, swY, 1.7, 0, Math.PI * 2);
+                    ctx.arc(swLeftX, swY, dotR, 0, Math.PI * 2);
+                    ctx.arc(swRightX, swY, dotR, 0, Math.PI * 2);
                     ctx.fill();
                 } else {
-                    // Tall / square aspect ratio: vertical pull-up on far right, switch clearly left of it
-                    const s = Math.min(boxW / 5, boxH / 4.2) * 2.8;
-                    const nodeX = boxX + boxW * 0.76;
-                    const swLeftX = boxX + boxW * 0.20;
+                    // Vertical pull-up ONLY when strictly taller than square (`boxH > boxW`)
+                    const nodeX = boxX + boxW * 0.74;
+                    const swLeftX = boxX + boxW * 0.18;
                     const swRightX = boxX + boxW * 0.62;
-                    const swY = boxH * 0.12;
+                    const swY = boxH * 0.14;
+                    const pullU = Math.min((boxH * 0.44) / 1.05, (boxW * 0.42) / 0.32);
 
                     ctx.strokeStyle = info.color;
                     ctx.lineWidth = 1.6;
@@ -941,10 +1062,10 @@ function drawPrimitive(ctx, comp, opts) {
                     ctx.lineTo(swRightX, swY);
                     ctx.stroke();
 
-                    drawMinimalPullUp(ctx, nodeX, 0, s * 0.52, info.color);
+                    drawMinimalPullUp(ctx, nodeX, 0, pullU, info.color);
                     ctx.fillStyle = info.color;
                     ctx.beginPath();
-                    ctx.arc(nodeX, 0, 1.8, 0, Math.PI * 2);
+                    ctx.arc(nodeX, 0, dotR, 0, Math.PI * 2);
                     ctx.fill();
 
                     ctx.strokeStyle = COLOR_LOW;
@@ -953,7 +1074,7 @@ function drawPrimitive(ctx, comp, opts) {
                     ctx.moveTo(swLeftX, swY);
                     ctx.lineTo(swLeftX, boxH * 0.30);
                     ctx.stroke();
-                    drawMinimalGnd(ctx, swLeftX, boxH * 0.30, s * 0.48);
+                    drawMinimalGnd(ctx, swLeftX, boxH * 0.30, gndScale);
 
                     ctx.strokeStyle = '#e2e8f0';
                     ctx.lineWidth = 1.8;
@@ -968,8 +1089,8 @@ function drawPrimitive(ctx, comp, opts) {
 
                     ctx.fillStyle = '#e2e8f0';
                     ctx.beginPath();
-                    ctx.arc(swLeftX, swY, 1.7, 0, Math.PI * 2);
-                    ctx.arc(swRightX, swY, 1.7, 0, Math.PI * 2);
+                    ctx.arc(swLeftX, swY, dotR, 0, Math.PI * 2);
+                    ctx.arc(swRightX, swY, dotR, 0, Math.PI * 2);
                     ctx.fill();
                 }
             } else {
@@ -1058,16 +1179,19 @@ function drawPrimitive(ctx, comp, opts) {
                 if (showModuleBg) ctx.fill();
                 ctx.stroke();
 
-                const isWide = boxW >= boxH * 1.15;
-                if (isWide) {
-                    const topY = -boxH * 0.28;
-                    const swY = boxH * 0.16;
-                    const nodeX = boxX + boxW * 0.80;
-                    const swLeftX = boxX + boxW * 0.22;
-                    const swRightX = boxX + boxW * 0.70;
-                    const hScale = Math.min(boxH * 0.85, boxW * 0.55);
+                const isTall = boxH > boxW;
+                const dotR = Math.max(1.6, Math.min(2.6, Math.min(boxW, boxH) * 0.055));
+                const gndScale = Math.min(boxH * 0.42, boxW * 0.48);
 
-                    drawMinimalPullUpHoriz(ctx, boxX + boxW * 0.14, nodeX, topY, hScale, info.color);
+                if (!isTall) {
+                    const topY = -boxH * 0.26;
+                    const swY = boxH * 0.16;
+                    const nodeX = boxX + boxW * 0.82;
+                    const swLeftX = boxX + boxW * 0.18;
+                    const swRightX = boxX + boxW * 0.70;
+                    const maxPullH = boxH * 0.44;
+
+                    drawMinimalPullUpHoriz(ctx, boxX + boxW * 0.10, nodeX, topY, maxPullH, info.color);
 
                     ctx.strokeStyle = info.color;
                     ctx.lineWidth = 1.6;
@@ -1081,7 +1205,7 @@ function drawPrimitive(ctx, comp, opts) {
 
                     ctx.fillStyle = info.color;
                     ctx.beginPath();
-                    ctx.arc(nodeX, 0, 1.8, 0, Math.PI * 2);
+                    ctx.arc(nodeX, 0, dotR, 0, Math.PI * 2);
                     ctx.fill();
 
                     ctx.strokeStyle = COLOR_LOW;
@@ -1090,7 +1214,7 @@ function drawPrimitive(ctx, comp, opts) {
                     ctx.moveTo(swLeftX, swY);
                     ctx.lineTo(swLeftX, boxH * 0.31);
                     ctx.stroke();
-                    drawMinimalGnd(ctx, swLeftX, boxH * 0.31, hScale * 0.48);
+                    drawMinimalGnd(ctx, swLeftX, boxH * 0.31, gndScale);
 
                     const barY = gndClosed ? swY - 1.5 : swY - boxH * 0.16;
                     const midX = (swLeftX + swRightX) / 2;
@@ -1100,20 +1224,20 @@ function drawPrimitive(ctx, comp, opts) {
                     ctx.moveTo(swLeftX - 1, barY);
                     ctx.lineTo(swRightX + 1, barY);
                     ctx.moveTo(midX, barY);
-                    ctx.lineTo(midX, barY - boxH * 0.14);
+                    ctx.lineTo(midX, barY - boxH * 0.13);
                     ctx.stroke();
 
                     ctx.fillStyle = '#e2e8f0';
                     ctx.beginPath();
-                    ctx.arc(swLeftX, swY, 1.7, 0, Math.PI * 2);
-                    ctx.arc(swRightX, swY, 1.7, 0, Math.PI * 2);
+                    ctx.arc(swLeftX, swY, dotR, 0, Math.PI * 2);
+                    ctx.arc(swRightX, swY, dotR, 0, Math.PI * 2);
                     ctx.fill();
                 } else {
-                    const s = Math.min(boxW / 5, boxH / 4.2) * 2.8;
-                    const nodeX = boxX + boxW * 0.76;
-                    const swLeftX = boxX + boxW * 0.20;
+                    const nodeX = boxX + boxW * 0.74;
+                    const swLeftX = boxX + boxW * 0.18;
                     const swRightX = boxX + boxW * 0.60;
                     const swY = boxH * 0.14;
+                    const pullU = Math.min((boxH * 0.44) / 1.05, (boxW * 0.42) / 0.32);
 
                     ctx.strokeStyle = info.color;
                     ctx.lineWidth = 1.6;
@@ -1125,10 +1249,10 @@ function drawPrimitive(ctx, comp, opts) {
                     ctx.lineTo(swRightX, swY);
                     ctx.stroke();
 
-                    drawMinimalPullUp(ctx, nodeX, 0, s * 0.52, info.color);
+                    drawMinimalPullUp(ctx, nodeX, 0, pullU, info.color);
                     ctx.fillStyle = info.color;
                     ctx.beginPath();
-                    ctx.arc(nodeX, 0, 1.8, 0, Math.PI * 2);
+                    ctx.arc(nodeX, 0, dotR, 0, Math.PI * 2);
                     ctx.fill();
 
                     ctx.strokeStyle = COLOR_LOW;
@@ -1137,7 +1261,7 @@ function drawPrimitive(ctx, comp, opts) {
                     ctx.moveTo(swLeftX, swY);
                     ctx.lineTo(swLeftX, boxH * 0.30);
                     ctx.stroke();
-                    drawMinimalGnd(ctx, swLeftX, boxH * 0.30, s * 0.48);
+                    drawMinimalGnd(ctx, swLeftX, boxH * 0.30, gndScale);
 
                     const barY = gndClosed ? swY - 1.5 : swY - boxH * 0.16;
                     const midX = (swLeftX + swRightX) / 2;
@@ -1147,13 +1271,13 @@ function drawPrimitive(ctx, comp, opts) {
                     ctx.moveTo(swLeftX - 1, barY);
                     ctx.lineTo(swRightX + 1, barY);
                     ctx.moveTo(midX, barY);
-                    ctx.lineTo(midX, barY - boxH * 0.14);
+                    ctx.lineTo(midX, barY - boxH * 0.13);
                     ctx.stroke();
 
                     ctx.fillStyle = '#e2e8f0';
                     ctx.beginPath();
-                    ctx.arc(swLeftX, swY, 1.7, 0, Math.PI * 2);
-                    ctx.arc(swRightX, swY, 1.7, 0, Math.PI * 2);
+                    ctx.arc(swLeftX, swY, dotR, 0, Math.PI * 2);
+                    ctx.arc(swRightX, swY, dotR, 0, Math.PI * 2);
                     ctx.fill();
                 }
             } else {

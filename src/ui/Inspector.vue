@@ -65,7 +65,12 @@ const isPinSpacedPrim = computed(() => {
 
 const isBoxResizablePrim = computed(() => {
     const id = props.ui.selectedComponent?.moduleId;
-    return ['SEVEN_SEG', 'BUS_DISPLAY', 'ROM', 'RAM', 'INPUT_SWITCH', 'BUTTON', 'CLOCK'].includes(id);
+    return ['DIODE', 'INVERTER', 'SEVEN_SEG', 'BUS_DISPLAY', 'ROM', 'RAM', 'INPUT_SWITCH', 'BUTTON', 'CLOCK'].includes(id);
+});
+
+const isCenteredSymPrim = computed(() => {
+    const id = props.ui.selectedComponent?.moduleId;
+    return id === 'DIODE' || id === 'INVERTER';
 });
 
 function stepLead(delta) {
@@ -87,15 +92,18 @@ function stepLedRadius(delta) {
 function stepDim(axis, delta) {
     const c = props.ui.selectedComponent;
     if (!c?.layoutSize) return;
+    const isSym = c.moduleId === 'DIODE' || c.moduleId === 'INVERTER';
+    const step = (axis === 'w' && isSym) ? delta * 2 : delta;
     const key = axis === 'w' ? 'customWidth' : 'customHeight';
     const cur = axis === 'w' ? c.layoutSize.width : c.layoutSize.height;
     const min = axis === 'w' ? c.layoutSize.minW : c.layoutSize.minH;
-    const next = Math.max(min, cur + delta);
+    const max = isSym ? 24 : 128;
+    const next = Math.max(min, Math.min(max, cur + step));
     emit('updateComp', { props: { [key]: next } });
 }
 
 function resetDims() {
-    emit('updateComp', { props: { customWidth: 0, customHeight: 0 } });
+    emit('updateComp', { props: { customWidth: 0, customHeight: 0, scale: 1 } });
 }
 
 function formatHz(hz) {
@@ -196,8 +204,8 @@ function formatHz(hz) {
                             v-for="opt in PRIM_SCALES"
                             :key="opt.value"
                             class="btn"
-                            :class="{ active: (ui.selectedComponent.layoutSize?.scale ?? 1) === opt.value }"
-                            @click="emit('updateComp', { props: { scale: opt.value } })"
+                            :class="{ active: ui.selectedComponent.layoutSize?.scale === opt.value }"
+                            @click="emit('updateComp', { props: { scale: opt.value, customWidth: 0, customHeight: 0 } })"
                         >
                             {{ opt.label }}
                         </button>
@@ -406,7 +414,7 @@ function formatHz(hz) {
                     <div class="dim-head">
                         <label>Box Size</label>
                         <button
-                            v-if="ui.selectedComponent.props?.customWidth || ui.selectedComponent.props?.customHeight"
+                            v-if="ui.selectedComponent.props?.customWidth || ui.selectedComponent.props?.customHeight || (isCenteredSymPrim && (ui.selectedComponent.layoutSize?.scale ?? 1) !== 1)"
                             class="link-btn"
                             @click="resetDims"
                         >

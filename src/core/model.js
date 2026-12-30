@@ -46,7 +46,7 @@ export const PRIMITIVES = {
         shortcut: '1',
         nodeType: NodeType.DIODE,
         dynamicLayout: true,
-        defaultProps: () => ({ scale: 1 }),
+        defaultProps: () => ({ scale: 1, customWidth: 0, customHeight: 0 }),
     },
 
     INVERTER: {
@@ -57,7 +57,7 @@ export const PRIMITIVES = {
         shortcut: '2',
         nodeType: NodeType.INVERTER,
         dynamicLayout: true,
-        defaultProps: () => ({ scale: 1 }),
+        defaultProps: () => ({ scale: 1, customWidth: 0, customHeight: 0 }),
     },
 
     INPUT_SWITCH: {
@@ -277,16 +277,27 @@ export function getPrimitiveLayout(comp) {
     if (comp.moduleId === 'DIODE') {
         const allowed = [0.25, 0.5, 1, 2];
         const scale = allowed.includes(Number(props.scale)) ? Number(props.scale) : 1;
-        const halfX = Math.max(1, Math.round(4 * scale));
-        const halfY = Math.max(0.5, 2 * scale);
+        const hasCustomW = Number(props.customWidth) > 0;
+        const hasCustomH = Number(props.customHeight) > 0;
+        const rawW = hasCustomW ? Number(props.customWidth) : Math.max(2, Math.round(8 * scale));
+        const width = Math.max(2, Math.min(24, Math.round(rawW / 2) * 2));
+        const halfX = width / 2;
+        const height = hasCustomH
+            ? Math.max(1, Math.min(16, Math.round(Number(props.customHeight))))
+            : Math.max(1, Math.round(4 * scale));
+        const halfY = hasCustomH ? height / 2 : Math.max(0.5, 2 * scale);
         return {
             pins: [
                 { name: 'in', dx: -halfX, dy: 0, role: PinRole.SIGNAL_LOAD },
                 { name: 'out', dx: halfX, dy: 0, role: PinRole.BASE_DRIVER },
             ],
-            scale,
-            width: halfX * 2,
-            height: halfY * 2,
+            scale: (!hasCustomW && !hasCustomH) ? scale : null,
+            width,
+            height,
+            halfX,
+            halfY,
+            minW: 2,
+            minH: 1,
             gridBounds: { minX: -halfX, minY: -halfY, maxX: halfX, maxY: halfY },
             hitBox: { minX: -halfX - 0.4, minY: -halfY - 0.2, maxX: halfX + 0.4, maxY: halfY + 0.2 },
         };
@@ -295,16 +306,30 @@ export function getPrimitiveLayout(comp) {
     if (comp.moduleId === 'INVERTER') {
         const allowed = [0.25, 0.5, 1, 2];
         const scale = allowed.includes(Number(props.scale)) ? Number(props.scale) : 1;
-        const halfX = Math.max(1, Math.round(4 * scale));
-        const halfY = 4.4 * scale;
+        const hasCustomW = Number(props.customWidth) > 0;
+        const hasCustomH = Number(props.customHeight) > 0;
+        const rawW = hasCustomW ? Number(props.customWidth) : Math.max(2, Math.round(8 * scale));
+        const width = Math.max(2, Math.min(24, Math.round(rawW / 2) * 2));
+        const halfX = width / 2;
+        // Preserve exact 4.4 * scale default vertical bounds so Standard ICs & starter demo stay bit-identical
+        const halfY = hasCustomH
+            ? Math.max(1, Math.min(12, Number(props.customHeight) / 2))
+            : 4.4 * scale;
+        const height = hasCustomH
+            ? Math.max(2, Math.min(24, Math.round(Number(props.customHeight))))
+            : Math.max(2, Math.round(halfY * 2));
         return {
             pins: [
                 { name: 'in', dx: -halfX, dy: 0, role: PinRole.BASE_LOAD },
                 { name: 'out', dx: halfX, dy: 0, role: PinRole.SIGNAL_DRIVER },
             ],
-            scale,
-            width: halfX * 2,
-            height: halfY * 2,
+            scale: (!hasCustomW && !hasCustomH) ? scale : null,
+            width,
+            height,
+            halfX,
+            halfY,
+            minW: 2,
+            minH: 2,
             gridBounds: { minX: -halfX, minY: -halfY, maxX: halfX, maxY: halfY },
             hitBox: { minX: -halfX - 0.4, minY: -halfY - 0.2, maxX: halfX + 0.4, maxY: halfY + 0.2 },
         };
