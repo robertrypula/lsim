@@ -1,4 +1,4 @@
-# DTL Logic Simulator (Alpha v4)
+# DTL Logic Simulator (Alpha v5)
 
 High-speed Diode-Transistor Logic (DTL) circuit simulator built with a **zero-dependency Vanilla JS core** (`TypedArray` event-driven engine) and a thin **Vue 3 UI shell**.
 
@@ -9,11 +9,10 @@ npm install
 npm run dev
 ```
 
-## Key Features (v4)
+## Key Features (v5)
 
-- **Floating Diode Physics Fix** — Diodes with an open/floating cathode are skipped at compile time (zero runtime cost in `stepDelta()`), so standalone `INVERTER` and `DIODE + INVERTER` circuits pull the NPN base HIGH and output LOW as in real DTL.
-- **Pure Directionless Ports & Padded Empty Modules** — `PORT`s are clean electrical terminals with no direction dropdown, and empty / corner-port modules automatically pad top/bottom so pins never sit on box corners.
-- **Multi-Selection, Selectable Bus Wire Endpoints & Arrow Nudging** — Drag a marquee box (or `Shift+Click`) to select components, whole wires, or individual wire endpoints (stretch an entire 5-bit bus at once!). Move everything together by dragging or using Arrow keys with configurable `Arrow` step.
-- **Switch Keyboard Hotkeys** — Assign any single key to an `INPUT_SWITCH` in the Inspector to toggle it directly from your keyboard (with a keycap badge drawn on the canvas).
-- **Slow-Motion Wave Propagation** — Speed selector ranges from `0.5 Δ/s` (Ultra Slow) up to `100k Δ/s` (Turbo) so you can watch ring-oscillator waves step gate-by-gate.
-- **Neutral Diode Symbol** — Removed the misleading yellow conducting fill; red is reserved strictly for ERC errors.
+- **Power-of-2 Fine Integer Grid (`16 px`)** — 1 grid unit = `16 px` at 100% zoom, standard DTL gates span `4` units (`64 px`), and parallel bus wires pack cleanly `1` unit (`16 px`) apart so a 5-bit bus fits inside a single inverter's height.
+- **Parallel Bus Wire Tool (`1 / 4 / 5 / 8` lanes)** — Draw multi-bit parallel wire bundles with crossing-free nested L-corners in a single drag (`R` flips L-bend orientation). Emits ordinary 1-bit wires so core simulation and ERC remain simple and fast.
+- **Copy / Paste / Duplicate (`Ctrl+C`, `Ctrl+V`, `Ctrl+D`)** — Multi-select components and wires, duplicate along the arrow step, or copy-paste across module tabs.
+- **Dropdown Controls** — Replaced flaky browser number spinners with clean dropdowns for `Arrow` step (`1, 2, 4, 8`), `Lanes` (`1, 4, 5, 8`), `Speed` (`0.5 Δ/s` to `100k Δ/s`), and `CLK Hz`.
+- **Live Coordinates in Inspector** — Always displays cursor `(X, Y)`, plus component position/module `W × H` size, single wire `(x1, y1) → (x2, y2)` & length, and multi-selection bounds.

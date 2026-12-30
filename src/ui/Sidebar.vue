@@ -68,7 +68,8 @@ const emit = defineEmits(['place', 'openModule', 'newModule', 'editModule']);
             <div>• Always finish stages with an <strong>Inverter</strong></div>
             <div>• Click switches to toggle <code>1 / 0</code></div>
             <div>• Box-drag bus ends + <code>Arrows</code> to stretch</div>
-            <div>• Press <code>R</code> to rotate, <code>W</code> to wire</div>
+            <div>• <code>Ctrl+C/V/D</code> copy, paste, duplicate</div>
+            <div>• Press <code>R</code> to rotate or flip bus corner</div>
             <div v-if="ui.isSubmoduleView" class="sub-tip">
                 Submodule view: click any <strong>PORT</strong> diamond to toggle a test input.
             </div>

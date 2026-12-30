@@ -41,9 +41,62 @@ export function wouldCreateCycle(project, targetModuleId, candidateModuleId) {
 }
 
 /**
+ * Generates crossing-free parallel 1-bit wire segments for the Bus Wire Tool.
+ * Returns an array of `{ x1, y1, x2, y2 }` segments with 1-unit (16px) lane spacing.
+ */
+export function buildBusWireSegments(x1, y1, x2, y2, lanes = 1, flipCorner = false) {
+    if (x1 === x2 && y1 === y2) return [];
+    const n = Math.max(1, lanes | 0);
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const sx = Math.sign(dx);
+    const sy = Math.sign(dy);
+    const segs = [];
+
+    if (dy === 0) {
+        for (let i = 0; i < n; i++) {
+            segs.push({ x1, y1: y1 + i, x2, y2: y2 + i });
+        }
+        return segs;
+    }
+
+    if (dx === 0) {
+        for (let i = 0; i < n; i++) {
+            segs.push({ x1: x1 + i, y1, x2: x2 + i, y2 });
+        }
+        return segs;
+    }
+
+    let hFirst = Math.abs(dx) >= Math.abs(dy);
+    if (flipCorner) hFirst = !hFirst;
+
+    if (hFirst) {
+        const endY = sy > 0 ? Math.max(y2, y1 + n) : Math.min(y2, y1 - 1);
+        for (let i = 0; i < n; i++) {
+            const startY = y1 + i;
+            const offset = sy > 0 ? (n - 1 - i) : i;
+            const cx = x2 + sx * offset;
+            segs.push({ x1, y1: startY, x2: cx, y2: startY });
+            segs.push({ x1: cx, y1: startY, x2: cx, y2: endY });
+        }
+    } else {
+        const endX = sx > 0 ? Math.max(x2, x1 + n) : Math.min(x2, x1 - 1);
+        for (let i = 0; i < n; i++) {
+            const startX = x1 + i;
+            const offset = sx > 0 ? (n - 1 - i) : i;
+            const cy = y2 + sy * offset;
+            segs.push({ x1: startX, y1, x2: startX, y2: cy });
+            segs.push({ x1: startX, y1: cy, x2: endX, y2: cy });
+        }
+    }
+
+    return segs;
+}
+
+/**
  * Computes a user module's bounding box and power-of-2 scaled pins directly from its internals.
  * Guarantees padding around corner ports (including empty modules containing only PORTs)
- * so pins never sit awkwardly on box corners.
+ * so pins never sit on box corners.
  */
 export function getModuleMetrics(moduleDef, project, scaleShiftOverride, _visiting = new Set()) {
     const shift = Math.max(0, Math.min(3, scaleShiftOverride ?? moduleDef.defaultScaleShift ?? 0));
@@ -73,11 +126,11 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, _visiti
         include(w.x1, w.y1);
         include(w.x2, w.y2);
         if (w.y1 === w.y2) {
-            include(w.x1, w.y1 - 0.35);
-            include(w.x2, w.y2 + 0.35);
+            include(w.x1, w.y1 - 0.5);
+            include(w.x2, w.y2 + 0.5);
         } else if (w.x1 === w.x2) {
-            include(w.x1 - 0.35, w.y1);
-            include(w.x2 + 0.35, w.y2);
+            include(w.x1 - 0.5, w.y1);
+            include(w.x2 + 0.5, w.y2);
         }
     }
 
@@ -116,7 +169,7 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, _visiti
     _visiting.delete(moduleDef.id);
 
     if (!Number.isFinite(minX)) {
-        minX = 0; minY = 0; maxX = 4; maxY = 4;
+        minX = 0; minY = 0; maxX = 8; maxY = 8;
     }
 
     const eps = 0.01;
@@ -126,24 +179,25 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, _visiti
     const hasCornerBotPort = ports.some((p) => p.y >= maxY - eps && (p.x <= minX + eps || p.x >= maxX - eps));
 
     const padMinX = minX;
-    const padMaxX = (maxX - minX < eps) ? maxX + 2 * div : maxX;
+    const padMaxX = (maxX - minX < eps) ? maxX + 4 * div : maxX;
+    const cornerPad = Math.max(2, div);
 
     let padMinY;
     if (hasInteriorTopPort) {
         padMinY = minY;
     } else if (hasCornerTopPort) {
-        padMinY = minY - div;
+        padMinY = minY - cornerPad;
     } else {
-        padMinY = minY - 0.4;
+        padMinY = minY - 0.9;
     }
 
     let padMaxY;
     if (hasInteriorBotPort) {
         padMaxY = maxY;
     } else if (hasCornerBotPort) {
-        padMaxY = maxY + div;
+        padMaxY = maxY + cornerPad;
     } else {
-        padMaxY = maxY + 0.4;
+        padMaxY = maxY + 0.9;
     }
 
     const originX = Math.floor(padMinX / div) * div;
@@ -205,9 +259,9 @@ export function getComponentLocalHitBox(comp, project) {
         return PRIMITIVES[comp.moduleId].hitBox;
     }
     const mod = project.modules[comp.moduleId];
-    if (!mod) return { minX: 0, minY: 0, maxX: 2, maxY: 2 };
+    if (!mod) return { minX: 0, minY: 0, maxX: 4, maxY: 4 };
     const m = getModuleMetrics(mod, project, comp.scaleShift);
-    return { minX: -0.2, minY: -0.2, maxX: m.width + 0.2, maxY: m.height + 0.2 };
+    return { minX: -0.3, minY: -0.3, maxX: m.width + 0.3, maxY: m.height + 0.3 };
 }
 
 export function getComponentWorldBounds(comp, project) {

@@ -22,9 +22,8 @@ export const PinRole = Object.freeze({
 });
 
 /**
- * Built-in DTL primitives.
- * No standalone pull-up resistor is needed: INVERTER carries minimal European pull-ups
- * on both its base (diode side) and collector (output side), plus GND on its emitter.
+ * Built-in DTL primitives on the power-of-2 fine grid (1 unit = 16px at 100% zoom).
+ * Standard gates span 4 grid units (64px), allowing 5-bit buses to pack 1 unit (16px) apart.
  */
 export const PRIMITIVES = {
     DIODE: {
@@ -34,11 +33,11 @@ export const PRIMITIVES = {
         shortcut: '1',
         dtlNodeType: DtlNodeType.DIODE,
         pins: [
-            { name: 'in', dx: -1, dy: 0, role: PinRole.SIGNAL_LOAD },
-            { name: 'out', dx: 1, dy: 0, role: PinRole.BASE_DRIVER },
+            { name: 'in', dx: -2, dy: 0, role: PinRole.SIGNAL_LOAD },
+            { name: 'out', dx: 2, dy: 0, role: PinRole.BASE_DRIVER },
         ],
-        gridBounds: { minX: -1, minY: -0.5, maxX: 1, maxY: 0.5 },
-        hitBox: { minX: -1.1, minY: -0.5, maxX: 1.1, maxY: 0.5 },
+        gridBounds: { minX: -2, minY: -1, maxX: 2, maxY: 1 },
+        hitBox: { minX: -2.2, minY: -1.0, maxX: 2.2, maxY: 1.0 },
     },
 
     INVERTER: {
@@ -48,11 +47,11 @@ export const PRIMITIVES = {
         shortcut: '2',
         dtlNodeType: DtlNodeType.INVERTER,
         pins: [
-            { name: 'in', dx: -1, dy: 0, role: PinRole.BASE_LOAD, isPullUp: true },
-            { name: 'out', dx: 1, dy: 0, role: PinRole.SIGNAL_DRIVER, isPullUp: true },
+            { name: 'in', dx: -2, dy: 0, role: PinRole.BASE_LOAD, isPullUp: true },
+            { name: 'out', dx: 2, dy: 0, role: PinRole.SIGNAL_DRIVER, isPullUp: true },
         ],
-        gridBounds: { minX: -1, minY: -1.15, maxX: 1, maxY: 1.15 },
-        hitBox: { minX: -1.1, minY: -1.15, maxX: 1.1, maxY: 1.15 },
+        gridBounds: { minX: -2, minY: -2.2, maxX: 2, maxY: 2.2 },
+        hitBox: { minX: -2.2, minY: -2.2, maxX: 2.2, maxY: 2.2 },
     },
 
     INPUT_SWITCH: {
@@ -64,8 +63,8 @@ export const PRIMITIVES = {
         pins: [
             { name: 'out', dx: 0, dy: 0, role: PinRole.SIGNAL_DRIVER, isPullUp: true },
         ],
-        gridBounds: { minX: -2, minY: -0.55, maxX: 0, maxY: 0.55 },
-        hitBox: { minX: -2.1, minY: -0.55, maxX: 0.2, maxY: 0.55 },
+        gridBounds: { minX: -4, minY: -1.1, maxX: 0, maxY: 1.1 },
+        hitBox: { minX: -4.2, minY: -1.1, maxX: 0.4, maxY: 1.1 },
         defaultProps: () => ({ label: 'IN', closed: false, hotkey: '' }),
     },
 
@@ -79,8 +78,8 @@ export const PRIMITIVES = {
         pins: [
             { name: 'out', dx: 0, dy: 0, role: PinRole.SIGNAL_DRIVER, isPullUp: true },
         ],
-        gridBounds: { minX: -2, minY: -0.55, maxX: 0, maxY: 0.55 },
-        hitBox: { minX: -2.1, minY: -0.55, maxX: 0.2, maxY: 0.55 },
+        gridBounds: { minX: -4, minY: -1.1, maxX: 0, maxY: 1.1 },
+        hitBox: { minX: -4.2, minY: -1.1, maxX: 0.4, maxY: 1.1 },
         defaultProps: () => ({ label: 'CLK', closed: false }),
     },
 
@@ -93,8 +92,8 @@ export const PRIMITIVES = {
         pins: [
             { name: 'in', dx: 0, dy: 0, role: PinRole.SIGNAL_LOAD },
         ],
-        gridBounds: { minX: 0, minY: -0.55, maxX: 1.4, maxY: 0.55 },
-        hitBox: { minX: -0.2, minY: -0.55, maxX: 1.55, maxY: 0.55 },
+        gridBounds: { minX: 0, minY: -1.1, maxX: 2.8, maxY: 1.1 },
+        hitBox: { minX: -0.4, minY: -1.1, maxX: 3.1, maxY: 1.1 },
         defaultProps: () => ({ label: 'OUT' }),
     },
 
@@ -108,7 +107,7 @@ export const PRIMITIVES = {
             { name: 'pin', dx: 0, dy: 0, role: PinRole.PORT },
         ],
         gridBounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 },
-        hitBox: { minX: -0.6, minY: -0.55, maxX: 0.6, maxY: 0.55 },
+        hitBox: { minX: -0.8, minY: -0.7, maxX: 0.8, maxY: 0.7 },
         defaultProps: () => ({ portId: nextId('port'), label: 'P' }),
     },
 };
@@ -132,11 +131,10 @@ export function createEmptyModule(name, { defaultScaleShift = 0, emulatorId = ''
 }
 
 /**
- * Starter project:
- * - Submodule `NAND2`: pure rail-free DTL NAND gate (2 diodes + 1 dual-pull-up inverter,
- *   3 ports on even coordinates for clean 1/2x scaling).
- * - Root `main`: Switches A (key 'a') & B (key 'b') feeding a 1x `NAND2` (NAND LED)
- *   chained into a 1/2x `NAND2` wired as an inverter (AND LED).
+ * Starter project on the 16px power-of-2 grid:
+ * - Submodule `NAND2`: 2 diodes + 1 dual-pull-up inverter, ports on multiples of 4
+ *   so it scales cleanly to 1x (16x10), 1/2x (8x5), and 1/4x (4x3).
+ * - Root `main`: Switches A (hotkey 'A') & B (hotkey 'B') -> 1x NAND2 -> 1/2x NAND2 inverter.
  */
 export function createStarterProject() {
     const nandMod = {
@@ -145,21 +143,21 @@ export function createStarterProject() {
         defaultScaleShift: 0,
         emulatorId: 'DTL_NAND2',
         wires: [
-            { id: 'nw1', x1: 0, y1: 2, x2: 1, y2: 2 },
-            { id: 'nw2', x1: 0, y1: 4, x2: 1, y2: 4 },
-            { id: 'nw3', x1: 3, y1: 2, x2: 4, y2: 2 },
-            { id: 'nw4', x1: 3, y1: 4, x2: 4, y2: 4 },
-            { id: 'nw5', x1: 4, y1: 4, x2: 4, y2: 2 },
-            { id: 'nw6', x1: 4, y1: 2, x2: 5, y2: 2 },
-            { id: 'nw7', x1: 7, y1: 2, x2: 8, y2: 2 },
+            { id: 'nw1', x1: 0, y1: 4, x2: 2, y2: 4 },
+            { id: 'nw2', x1: 0, y1: 8, x2: 2, y2: 8 },
+            { id: 'nw3', x1: 6, y1: 4, x2: 8, y2: 4 },
+            { id: 'nw4', x1: 6, y1: 8, x2: 8, y2: 8 },
+            { id: 'nw5', x1: 8, y1: 8, x2: 8, y2: 4 },
+            { id: 'nw6', x1: 8, y1: 4, x2: 10, y2: 4 },
+            { id: 'nw7', x1: 14, y1: 4, x2: 16, y2: 4 },
         ],
         components: [
-            { id: 'nc_pa', moduleId: 'PORT', x: 0, y: 2, rotation: 0, props: { portId: 'p_a', label: 'A' } },
-            { id: 'nc_pb', moduleId: 'PORT', x: 0, y: 4, rotation: 0, props: { portId: 'p_b', label: 'B' } },
-            { id: 'nc_d1', moduleId: 'DIODE', x: 2, y: 2, rotation: 0, props: {} },
-            { id: 'nc_d2', moduleId: 'DIODE', x: 2, y: 4, rotation: 0, props: {} },
-            { id: 'nc_q1', moduleId: 'INVERTER', x: 6, y: 2, rotation: 0, props: {} },
-            { id: 'nc_pq', moduleId: 'PORT', x: 8, y: 2, rotation: 0, props: { portId: 'p_q', label: 'Q' } },
+            { id: 'nc_pa', moduleId: 'PORT', x: 0, y: 4, rotation: 0, props: { portId: 'p_a', label: 'A' } },
+            { id: 'nc_pb', moduleId: 'PORT', x: 0, y: 8, rotation: 0, props: { portId: 'p_b', label: 'B' } },
+            { id: 'nc_d1', moduleId: 'DIODE', x: 4, y: 4, rotation: 0, props: {} },
+            { id: 'nc_d2', moduleId: 'DIODE', x: 4, y: 8, rotation: 0, props: {} },
+            { id: 'nc_q1', moduleId: 'INVERTER', x: 12, y: 4, rotation: 0, props: {} },
+            { id: 'nc_pq', moduleId: 'PORT', x: 16, y: 4, rotation: 0, props: { portId: 'p_q', label: 'Q' } },
         ],
     };
 
@@ -169,46 +167,46 @@ export function createStarterProject() {
         defaultScaleShift: 0,
         emulatorId: '',
         wires: [
-            { id: 'mw1', x1: 2, y1: 4, x2: 4, y2: 4 },
-            { id: 'mw2', x1: 2, y1: 6, x2: 4, y2: 6 },
-            { id: 'mw3', x1: 12, y1: 4, x2: 14, y2: 4 },
-            { id: 'mw4', x1: 14, y1: 4, x2: 14, y2: 2 },
-            { id: 'mw5', x1: 14, y1: 2, x2: 16, y2: 2 },
-            { id: 'mw6', x1: 14, y1: 4, x2: 16, y2: 4 },
-            { id: 'mw7', x1: 14, y1: 4, x2: 14, y2: 5 },
-            { id: 'mw8', x1: 14, y1: 5, x2: 16, y2: 5 },
-            { id: 'mw9', x1: 20, y1: 4, x2: 22, y2: 4 },
+            { id: 'mw1', x1: 4, y1: 8, x2: 8, y2: 8 },
+            { id: 'mw2', x1: 4, y1: 12, x2: 8, y2: 12 },
+            { id: 'mw3', x1: 24, y1: 8, x2: 28, y2: 8 },
+            { id: 'mw4', x1: 28, y1: 8, x2: 28, y2: 4 },
+            { id: 'mw5', x1: 28, y1: 4, x2: 32, y2: 4 },
+            { id: 'mw6', x1: 28, y1: 8, x2: 32, y2: 8 },
+            { id: 'mw7', x1: 28, y1: 8, x2: 28, y2: 10 },
+            { id: 'mw8', x1: 28, y1: 10, x2: 32, y2: 10 },
+            { id: 'mw9', x1: 40, y1: 8, x2: 44, y2: 8 },
         ],
         components: [
-            { id: 'mc_swA', moduleId: 'INPUT_SWITCH', x: 2, y: 4, rotation: 0, props: { label: 'A', closed: false, hotkey: 'a' } },
-            { id: 'mc_swB', moduleId: 'INPUT_SWITCH', x: 2, y: 6, rotation: 0, props: { label: 'B', closed: false, hotkey: 'b' } },
+            { id: 'mc_swA', moduleId: 'INPUT_SWITCH', x: 4, y: 8, rotation: 0, props: { label: 'A', closed: false, hotkey: 'a' } },
+            { id: 'mc_swB', moduleId: 'INPUT_SWITCH', x: 4, y: 12, rotation: 0, props: { label: 'B', closed: false, hotkey: 'b' } },
             {
                 id: 'mc_n1',
                 moduleId: 'mod_nand2',
-                x: 4,
-                y: 2,
+                x: 8,
+                y: 4,
                 rotation: 0,
                 scaleShift: 0,
                 useEmulation: false,
                 props: { label: 'U1' },
             },
-            { id: 'mc_led1', moduleId: 'LED_PROBE', x: 16, y: 2, rotation: 0, props: { label: 'NAND' } },
+            { id: 'mc_led1', moduleId: 'LED_PROBE', x: 32, y: 4, rotation: 0, props: { label: 'NAND' } },
             {
                 id: 'mc_n2',
                 moduleId: 'mod_nand2',
-                x: 16,
-                y: 3,
+                x: 32,
+                y: 6,
                 rotation: 0,
                 scaleShift: 1,
                 useEmulation: false,
                 props: { label: 'U2' },
             },
-            { id: 'mc_led2', moduleId: 'LED_PROBE', x: 22, y: 4, rotation: 0, props: { label: 'AND' } },
+            { id: 'mc_led2', moduleId: 'LED_PROBE', x: 44, y: 8, rotation: 0, props: { label: 'AND' } },
         ],
     };
 
     return {
-        version: 4,
+        version: 5,
         rootModuleId: 'main',
         modules: {
             main: mainMod,

@@ -8,14 +8,20 @@ import ModuleModal from './ModuleModal.vue';
 
 const canvasRef = ref(null);
 const ui = ref(null);
+const cursor = ref({ x: 0, y: 0, inside: false });
 
 const modalOpen = ref(false);
 const modalMode = ref('create');
 const modalModule = ref(null);
 
-const controller = new SimulatorController((snapshot) => {
-    ui.value = snapshot;
-});
+const controller = new SimulatorController(
+    (snapshot) => {
+        ui.value = snapshot;
+    },
+    (pos) => {
+        cursor.value = pos;
+    }
+);
 ui.value = controller.getUiSnapshot();
 
 onMounted(() => {
@@ -82,6 +88,7 @@ function handleImport(text) {
         <Toolbar
             :ui="ui"
             @set-tool="(t) => controller.setTool(t)"
+            @set-bus-lanes="(n) => controller.setBusLanes(n)"
             @toggle-run="controller.toggleRun()"
             @step-delta="controller.stepDelta()"
             @tick-clocks="controller.tickClocks()"
@@ -128,8 +135,10 @@ function handleImport(text) {
 
             <Inspector
                 :ui="ui"
+                :cursor="cursor"
                 @update-comp="(patch) => controller.updateSelectedComponent(patch)"
                 @rotate="controller.rotateAction()"
+                @duplicate="controller.duplicateSelection()"
                 @delete="controller.deleteSelection()"
                 @open-module="(id) => controller.openModule(id)"
             />

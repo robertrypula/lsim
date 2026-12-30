@@ -7,6 +7,7 @@ defineProps({
 
 const emit = defineEmits([
     'setTool',
+    'setBusLanes',
     'toggleRun',
     'stepDelta',
     'tickClocks',
@@ -22,6 +23,20 @@ const emit = defineEmits([
     'importJson',
 ]);
 
+const LANE_PRESETS = [
+    { value: 1, label: '1 wire' },
+    { value: 4, label: '4-bit bus' },
+    { value: 5, label: '5-bit bus' },
+    { value: 8, label: '8-bit bus' },
+];
+
+const ARROW_PRESETS = [
+    { value: 1, label: '1 unit (16px)' },
+    { value: 2, label: '2 units (32px)' },
+    { value: 4, label: '4 units (64px)' },
+    { value: 8, label: '8 units (128px)' },
+];
+
 const SPEED_PRESETS = [
     { value: 0.5, label: '0.5 Δ/s (Ultra Slow)' },
     { value: 1, label: '1 Δ/s (Slow)' },
@@ -32,6 +47,17 @@ const SPEED_PRESETS = [
     { value: 1000, label: '1,000 Δ/s (Normal)' },
     { value: 10000, label: '10k Δ/s (Fast)' },
     { value: 100000, label: '100k Δ/s (Turbo)' },
+];
+
+const CLOCK_PRESETS = [
+    { value: 0, label: 'Manual' },
+    { value: 0.5, label: '0.5 Hz' },
+    { value: 1, label: '1 Hz' },
+    { value: 2, label: '2 Hz' },
+    { value: 5, label: '5 Hz' },
+    { value: 10, label: '10 Hz' },
+    { value: 20, label: '20 Hz' },
+    { value: 60, label: '60 Hz' },
 ];
 
 const fileInput = ref(null);
@@ -65,21 +91,33 @@ function handleFile(e) {
             <button
                 class="btn"
                 :class="{ active: ui.tool === 'wire' }"
-                title="Draw Wires with Auto T-Split (W)"
+                title="Draw Wires or Parallel Buses (W, press R to flip corner)"
                 @click="emit('setTool', 'wire')"
             >
                 Wire (W)
             </button>
-            <label class="inline-field" title="Grid step moved per Arrow key press">
-                <span>Arrow</span>
-                <input
-                    type="number"
-                    min="1"
-                    max="32"
-                    class="mini-input narrow"
+            <label class="inline-field" title="Parallel wires drawn per drag (1-unit bus pitch)">
+                <select
+                    class="tb-select"
+                    :value="ui.busLanes"
+                    @change="emit('setBusLanes', Number($event.target.value))"
+                >
+                    <option v-for="l in LANE_PRESETS" :key="l.value" :value="l.value">
+                        {{ l.label }}
+                    </option>
+                </select>
+            </label>
+            <label class="inline-field" title="Grid step moved per Arrow key press (also Duplicate step)">
+                <span>Step</span>
+                <select
+                    class="tb-select"
                     :value="ui.arrowStep"
-                    @change="emit('setArrowStep', $event.target.value)"
-                />
+                    @change="emit('setArrowStep', Number($event.target.value))"
+                >
+                    <option v-for="a in ARROW_PRESETS" :key="a.value" :value="a.value">
+                        {{ a.label }}
+                    </option>
+                </select>
             </label>
         </div>
 
@@ -95,10 +133,10 @@ function handleFile(e) {
             <button class="btn" title="Toggle all CLOCK elements" @click="emit('tickClocks')">
                 Tick CLK
             </button>
-            <label class="inline-field" title="Simulation speed in delta-cycles per second (use 1-5 Δ/s to watch oscillator waves)">
+            <label class="inline-field" title="Simulation speed in delta-cycles per second">
                 <span>Speed</span>
                 <select
-                    class="speed-select"
+                    class="tb-select"
                     :value="ui.simRate"
                     @change="emit('setSimRate', Number($event.target.value))"
                 >
@@ -107,17 +145,17 @@ function handleFile(e) {
                     </option>
                 </select>
             </label>
-            <label class="inline-field" title="Auto clock frequency (0 = manual)">
-                <span>CLK Hz</span>
-                <input
-                    type="number"
-                    min="0"
-                    max="60"
-                    step="0.5"
-                    class="mini-input"
+            <label class="inline-field" title="Auto clock frequency">
+                <span>CLK</span>
+                <select
+                    class="tb-select"
                     :value="ui.clockHz"
-                    @change="emit('setClockHz', $event.target.value)"
-                />
+                    @change="emit('setClockHz', Number($event.target.value))"
+                >
+                    <option v-for="c in CLOCK_PRESETS" :key="c.value" :value="c.value">
+                        {{ c.label }}
+                    </option>
+                </select>
             </label>
         </div>
 
@@ -130,7 +168,7 @@ function handleFile(e) {
                 title="Recursively show live submodule internals inside module boxes"
                 @click="emit('toggleShowInternals')"
             >
-                X-Ray Internals
+                X-Ray
             </button>
             <span v-if="ui.stats.isOscillating" class="pill warn" title="Circuit has not stabilized">
                 OSCILLATING
@@ -192,22 +230,16 @@ function handleFile(e) {
     color: var(--muted);
     font-size: 11px;
 }
-.mini-input {
-    width: 52px;
-    background: #0f172a;
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    padding: 3px 5px;
-    text-align: right;
-}
-.mini-input.narrow {
-    width: 42px;
-}
-.speed-select {
+.tb-select {
     background: #0f172a;
     border: 1px solid var(--border);
     border-radius: 4px;
     padding: 3px 6px;
+    cursor: pointer;
+}
+.tb-select:focus {
+    outline: none;
+    border-color: var(--accent);
 }
 .pill {
     font-size: 10px;

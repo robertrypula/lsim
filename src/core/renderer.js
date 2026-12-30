@@ -1,5 +1,5 @@
 import { PRIMITIVES, isPrimitive } from './model.js';
-import { getModuleMetrics, rotateOffset } from './geometry.js';
+import { getModuleMetrics, rotateOffset, buildBusWireSegments } from './geometry.js';
 import { EMULATORS } from '../emulators/index.js';
 
 const COLOR_HIGH = '#22c55e';
@@ -34,9 +34,11 @@ export function renderCanvas(ctx, width, height, state) {
     const gridPx = camera.gridSize * camera.zoom;
     ctx.translate(camera.offsetX, camera.offsetY);
 
+    // 1. Power-of-2 grid (1, 2, 4, 8 cell hierarchy)
     drawGrid(ctx, width, height, camera);
     ctx.scale(camera.zoom, camera.zoom);
 
+    // 2. Main schematic content
     const rootView = compilation.instanceViews.get('root');
     drawSchematicContent(ctx, {
         moduleDef,
@@ -54,10 +56,12 @@ export function renderCanvas(ctx, width, height, state) {
         depth: 0,
     });
 
+    // 3. Active single or multi-lane bus wire draft preview
     if (wireDraft) {
         drawWireDraft(ctx, wireDraft, camera.gridSize);
     }
 
+    // 4. Marquee multi-selection box
     if (marquee) {
         const gs = camera.gridSize;
         const x = Math.min(marquee.x1, marquee.x2) * gs;
@@ -74,6 +78,7 @@ export function renderCanvas(ctx, width, height, state) {
         ctx.restore();
     }
 
+    // 5. Component placement ghost preview
     if (tool === 'place' && ghost) {
         ctx.save();
         ctx.globalAlpha = 0.65;
@@ -99,30 +104,28 @@ export function renderCanvas(ctx, width, height, state) {
 
 function drawGrid(ctx, width, height, camera) {
     const step = camera.gridSize * camera.zoom;
-    if (step < 6) return;
+    if (step < 4) return;
 
     const startGx = Math.floor(-camera.offsetX / step) - 1;
     const endGx = Math.ceil((width - camera.offsetX) / step) + 1;
     const startGy = Math.floor(-camera.offsetY / step) - 1;
     const endGy = Math.ceil((height - camera.offsetY) / step) + 1;
 
+    const lineStyle = (g) => {
+        if (g === 0) return 'rgba(56, 189, 248, 0.25)';
+        if (g % 8 === 0) return 'rgba(148, 163, 184, 0.18)';
+        if (g % 4 === 0) return 'rgba(148, 163, 184, 0.11)';
+        if (g % 2 === 0 && step >= 6) return 'rgba(148, 163, 184, 0.055)';
+        if (step >= 12) return 'rgba(148, 163, 184, 0.028)';
+        return null;
+    };
+
+    ctx.lineWidth = 1;
     for (let gx = startGx; gx <= endGx; gx++) {
+        const stroke = lineStyle(gx);
+        if (!stroke) continue;
         const x = gx * step;
-        if (gx === 0) {
-            ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
-            ctx.lineWidth = 1;
-        } else if (gx % 4 === 0) {
-            ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
-            ctx.lineWidth = 1;
-        } else if (gx % 2 === 0) {
-            ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
-            ctx.lineWidth = 1;
-        } else if (step >= 14) {
-            ctx.strokeStyle = 'rgba(148, 163, 184, 0.035)';
-            ctx.lineWidth = 1;
-        } else {
-            continue;
-        }
+        ctx.strokeStyle = stroke;
         ctx.beginPath();
         ctx.moveTo(x, -camera.offsetY);
         ctx.lineTo(x, height - camera.offsetY);
@@ -130,22 +133,10 @@ function drawGrid(ctx, width, height, camera) {
     }
 
     for (let gy = startGy; gy <= endGy; gy++) {
+        const stroke = lineStyle(gy);
+        if (!stroke) continue;
         const y = gy * step;
-        if (gy === 0) {
-            ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
-            ctx.lineWidth = 1;
-        } else if (gy % 4 === 0) {
-            ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
-            ctx.lineWidth = 1;
-        } else if (gy % 2 === 0) {
-            ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
-            ctx.lineWidth = 1;
-        } else if (step >= 14) {
-            ctx.strokeStyle = 'rgba(148, 163, 184, 0.035)';
-            ctx.lineWidth = 1;
-        } else {
-            continue;
-        }
+        ctx.strokeStyle = stroke;
         ctx.beginPath();
         ctx.moveTo(-camera.offsetX, y);
         ctx.lineTo(width - camera.offsetX, y);
@@ -153,17 +144,17 @@ function drawGrid(ctx, width, height, camera) {
     }
 }
 
-function drawMinimalPullUp(ctx, x, y, gs, pinColor) {
+function drawMinimalPullUp(ctx, x, y, u, pinColor) {
     ctx.strokeStyle = pinColor;
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(x, y);
-    ctx.lineTo(x, y - gs * 0.2);
+    ctx.lineTo(x, y - u * 0.2);
     ctx.stroke();
 
-    const rw = gs * 0.22;
-    const rh = gs * 0.42;
-    const rTop = y - gs * 0.2 - rh;
+    const rw = u * 0.22;
+    const rh = u * 0.42;
+    const rTop = y - u * 0.2 - rh;
     ctx.fillStyle = '#0f172a';
     ctx.strokeStyle = COLOR_STROKE;
     ctx.lineWidth = 1.4;
@@ -172,8 +163,8 @@ function drawMinimalPullUp(ctx, x, y, gs, pinColor) {
     ctx.fill();
     ctx.stroke();
 
-    const cRadius = gs * 0.16;
-    const cY = rTop - gs * 0.13 - cRadius;
+    const cRadius = u * 0.16;
+    const cY = rTop - u * 0.13 - cRadius;
     ctx.strokeStyle = COLOR_HIGH;
     ctx.lineWidth = 1.4;
     ctx.beginPath();
@@ -197,16 +188,16 @@ function drawMinimalPullUp(ctx, x, y, gs, pinColor) {
     ctx.stroke();
 }
 
-function drawMinimalGnd(ctx, x, y, gs) {
+function drawMinimalGnd(ctx, x, y, u) {
     ctx.strokeStyle = COLOR_STROKE;
     ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.moveTo(x - gs * 0.24, y);
-    ctx.lineTo(x + gs * 0.24, y);
-    ctx.moveTo(x - gs * 0.15, y + gs * 0.13);
-    ctx.lineTo(x + gs * 0.15, y + gs * 0.13);
-    ctx.moveTo(x - gs * 0.06, y + gs * 0.26);
-    ctx.lineTo(x + gs * 0.06, y + gs * 0.26);
+    ctx.moveTo(x - u * 0.24, y);
+    ctx.lineTo(x + u * 0.24, y);
+    ctx.moveTo(x - u * 0.15, y + u * 0.13);
+    ctx.lineTo(x + u * 0.15, y + u * 0.13);
+    ctx.moveTo(x - u * 0.06, y + u * 0.26);
+    ctx.lineTo(x + u * 0.06, y + u * 0.26);
     ctx.stroke();
 }
 
@@ -257,7 +248,7 @@ function drawSchematicContent(ctx, opts) {
         const end2Sel = isRoot && !!selection?.wireEnds?.has(`${w.id}:2`);
 
         ctx.strokeStyle = isSel ? COLOR_ACCENT : getNetColor(wid, compilation);
-        ctx.lineWidth = isSel ? 3.5 : isErr ? 3.0 : 2.4;
+        ctx.lineWidth = isSel ? 3.2 : isErr ? 2.8 : 2.2;
         ctx.beginPath();
         ctx.moveTo(w.x1 * gridSize, w.y1 * gridSize);
         ctx.lineTo(w.x2 * gridSize, w.y2 * gridSize);
@@ -268,7 +259,7 @@ function drawSchematicContent(ctx, opts) {
             ctx.strokeStyle = '#0f172a';
             ctx.lineWidth = 1.4;
             ctx.beginPath();
-            ctx.arc(w.x1 * gridSize, w.y1 * gridSize, 5, 0, Math.PI * 2);
+            ctx.arc(w.x1 * gridSize, w.y1 * gridSize, 4.4, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
         }
@@ -277,7 +268,7 @@ function drawSchematicContent(ctx, opts) {
             ctx.strokeStyle = '#0f172a';
             ctx.lineWidth = 1.4;
             ctx.beginPath();
-            ctx.arc(w.x2 * gridSize, w.y2 * gridSize, 5, 0, Math.PI * 2);
+            ctx.arc(w.x2 * gridSize, w.y2 * gridSize, 4.4, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
         }
@@ -308,7 +299,7 @@ function drawSchematicContent(ctx, opts) {
             const info = getPointNetInfo(view, compilation, jx, jy);
             ctx.fillStyle = info.isError ? COLOR_ERROR : info.val === 1 ? COLOR_HIGH : COLOR_STROKE;
             ctx.beginPath();
-            ctx.arc(jx * gridSize, jy * gridSize, 3.4, 0, Math.PI * 2);
+            ctx.arc(jx * gridSize, jy * gridSize, 3.2, 0, Math.PI * 2);
             ctx.fill();
         }
     }
@@ -367,6 +358,8 @@ function drawPrimitive(ctx, comp, opts) {
         standalonePortStates,
     } = opts;
 
+    // 1 component scale unit `u` = 2 fine grid cells (32px at zoom 1.0)
+    const u = gs * 2;
     const prim = PRIMITIVES[comp.moduleId];
     const pinInfos = prim.pins.map((p) => {
         const [rx, ry] = rotateOffset(p.dx, p.dy, comp.rotation);
@@ -406,29 +399,28 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.lineWidth = 2.2;
             ctx.strokeStyle = inInfo.color;
             ctx.beginPath();
-            ctx.moveTo(-gs, 0);
-            ctx.lineTo(-gs * 0.32, 0);
+            ctx.moveTo(-u, 0);
+            ctx.lineTo(-u * 0.32, 0);
             ctx.stroke();
 
             ctx.strokeStyle = outInfo.color;
             ctx.beginPath();
-            ctx.moveTo(gs * 0.32, 0);
-            ctx.lineTo(gs, 0);
+            ctx.moveTo(u * 0.32, 0);
+            ctx.lineTo(u, 0);
             ctx.stroke();
 
-            // Cathode bar on LEFT + neutral triangle pointing LEFT (no misleading yellow fill)
             ctx.strokeStyle = bodyColor;
             ctx.fillStyle = hasErr ? 'rgba(239, 68, 68, 0.2)' : '#1e293b';
             ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.moveTo(-gs * 0.32, -gs * 0.34);
-            ctx.lineTo(-gs * 0.32, gs * 0.34);
+            ctx.moveTo(-u * 0.32, -u * 0.34);
+            ctx.lineTo(-u * 0.32, u * 0.34);
             ctx.stroke();
 
             ctx.beginPath();
-            ctx.moveTo(gs * 0.32, -gs * 0.32);
-            ctx.lineTo(gs * 0.32, gs * 0.32);
-            ctx.lineTo(-gs * 0.3, 0);
+            ctx.moveTo(u * 0.32, -u * 0.32);
+            ctx.lineTo(u * 0.32, u * 0.32);
+            ctx.lineTo(-u * 0.3, 0);
             ctx.closePath();
             ctx.fill();
             ctx.stroke();
@@ -443,29 +435,29 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.lineWidth = 2.2;
             ctx.strokeStyle = inInfo.color;
             ctx.beginPath();
-            ctx.moveTo(-gs, 0);
-            ctx.lineTo(-gs * 0.25, 0);
+            ctx.moveTo(-u, 0);
+            ctx.lineTo(-u * 0.25, 0);
             ctx.stroke();
 
-            drawMinimalPullUp(ctx, -gs * 0.62, 0, gs * 0.85, inInfo.color);
+            drawMinimalPullUp(ctx, -u * 0.62, 0, u * 0.85, inInfo.color);
             ctx.fillStyle = inInfo.color;
             ctx.beginPath();
-            ctx.arc(-gs * 0.62, 0, 2.1, 0, Math.PI * 2);
+            ctx.arc(-u * 0.62, 0, 2.2, 0, Math.PI * 2);
             ctx.fill();
 
             ctx.lineWidth = 2.2;
             ctx.strokeStyle = outInfo.color;
             ctx.beginPath();
-            ctx.moveTo(gs * 0.22, -gs * 0.24);
-            ctx.lineTo(gs * 0.56, -gs * 0.24);
-            ctx.lineTo(gs * 0.56, 0);
-            ctx.lineTo(gs, 0);
+            ctx.moveTo(u * 0.22, -u * 0.24);
+            ctx.lineTo(u * 0.56, -u * 0.24);
+            ctx.lineTo(u * 0.56, 0);
+            ctx.lineTo(u, 0);
             ctx.stroke();
 
-            drawMinimalPullUp(ctx, gs * 0.56, -gs * 0.24, gs * 0.85, outInfo.color);
+            drawMinimalPullUp(ctx, u * 0.56, -u * 0.24, u * 0.85, outInfo.color);
             ctx.fillStyle = outInfo.color;
             ctx.beginPath();
-            ctx.arc(gs * 0.56, -gs * 0.24, 2.1, 0, Math.PI * 2);
+            ctx.arc(u * 0.56, -u * 0.24, 2.2, 0, Math.PI * 2);
             ctx.fill();
 
             ctx.fillStyle = on ? 'rgba(34, 197, 94, 0.14)' : '#1e293b';
@@ -476,27 +468,27 @@ function drawPrimitive(ctx, comp, opts) {
                     : COLOR_STROKE;
             ctx.lineWidth = 1.6;
             ctx.beginPath();
-            ctx.arc(0, 0, gs * 0.4, 0, Math.PI * 2);
+            ctx.arc(0, 0, u * 0.4, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
 
             ctx.strokeStyle = '#e2e8f0';
             ctx.lineWidth = 2.2;
             ctx.beginPath();
-            ctx.moveTo(-gs * 0.19, -gs * 0.21);
-            ctx.lineTo(-gs * 0.19, gs * 0.21);
+            ctx.moveTo(-u * 0.19, -u * 0.21);
+            ctx.lineTo(-u * 0.19, u * 0.21);
             ctx.stroke();
 
             ctx.lineWidth = 1.8;
             ctx.beginPath();
-            ctx.moveTo(-gs * 0.19, -gs * 0.1);
-            ctx.lineTo(gs * 0.22, -gs * 0.24);
-            ctx.moveTo(-gs * 0.19, gs * 0.1);
-            ctx.lineTo(gs * 0.15, gs * 0.34);
-            ctx.lineTo(gs * 0.15, gs * 0.72);
+            ctx.moveTo(-u * 0.19, -u * 0.1);
+            ctx.lineTo(u * 0.22, -u * 0.24);
+            ctx.moveTo(-u * 0.19, u * 0.1);
+            ctx.lineTo(u * 0.15, u * 0.34);
+            ctx.lineTo(u * 0.15, u * 0.72);
             ctx.stroke();
 
-            drawMinimalGnd(ctx, gs * 0.15, gs * 0.72, gs);
+            drawMinimalGnd(ctx, u * 0.15, u * 0.72, u);
             break;
         }
 
@@ -506,10 +498,10 @@ function drawPrimitive(ctx, comp, opts) {
             const closed = !!comp.props?.closed;
             const isClock = comp.moduleId === 'CLOCK';
 
-            ctx.lineWidth = 2.4;
+            ctx.lineWidth = 2.2;
             ctx.strokeStyle = info.color;
             ctx.beginPath();
-            ctx.moveTo(-gs * 0.45, 0);
+            ctx.moveTo(-u * 0.45, 0);
             ctx.lineTo(0, 0);
             ctx.stroke();
 
@@ -521,22 +513,22 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.strokeStyle = info.isError ? COLOR_ERROR : closed ? '#64748b' : COLOR_HIGH;
             ctx.lineWidth = 1.8;
             ctx.beginPath();
-            ctx.roundRect(-gs * 2.0, -gs * 0.48, gs * 1.55, gs * 0.96, 5);
+            ctx.roundRect(-u * 2.0, -u * 0.48, u * 1.55, u * 0.96, 5);
             ctx.fill();
             ctx.stroke();
 
-            if (effectiveGridPx >= 10) {
+            if (effectiveGridPx >= 5) {
                 ctx.fillStyle = closed ? '#94a3b8' : '#bbf7d0';
-                ctx.font = `bold ${Math.round(gs * 0.48)}px monospace`;
+                ctx.font = `bold ${Math.round(u * 0.46)}px monospace`;
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
                 const txt = isClock ? (closed ? 'CLK0' : 'CLK1') : (closed ? '0' : '1');
-                ctx.fillText(txt, -gs * 1.22, 1);
+                ctx.fillText(txt, -u * 1.22, 1);
 
                 if (comp.props?.label && !isClock) {
                     ctx.fillStyle = '#cbd5e1';
-                    ctx.font = `${Math.round(gs * 0.42)}px sans-serif`;
-                    ctx.fillText(comp.props.label, -gs * 1.22, -gs * 0.78);
+                    ctx.font = `${Math.round(u * 0.4)}px sans-serif`;
+                    ctx.fillText(comp.props.label, -u * 1.22, -u * 0.78);
                 }
 
                 if (!isClock && comp.props?.hotkey) {
@@ -544,15 +536,15 @@ function drawPrimitive(ctx, comp, opts) {
                     ctx.fillStyle = '#0f172a';
                     ctx.strokeStyle = COLOR_ACCENT;
                     ctx.lineWidth = 1;
-                    const kw = gs * 0.54;
-                    const kh = gs * 0.46;
+                    const kw = u * 0.54;
+                    const kh = u * 0.44;
                     ctx.beginPath();
-                    ctx.roundRect(-gs * 1.22 - kw / 2, gs * 0.58, kw, kh, 3);
+                    ctx.roundRect(-u * 1.22 - kw / 2, u * 0.58, kw, kh, 3);
                     ctx.fill();
                     ctx.stroke();
                     ctx.fillStyle = '#bae6fd';
-                    ctx.font = `bold ${Math.round(gs * 0.34)}px monospace`;
-                    ctx.fillText(keyTxt, -gs * 1.22, gs * 0.58 + kh / 2 + 0.5);
+                    ctx.font = `bold ${Math.round(u * 0.34)}px monospace`;
+                    ctx.fillText(keyTxt, -u * 1.22, u * 0.58 + kh / 2 + 0.5);
                 }
             }
             break;
@@ -560,34 +552,34 @@ function drawPrimitive(ctx, comp, opts) {
 
         case 'LED_PROBE': {
             const info = pinInfos[0];
-            ctx.lineWidth = 2.4;
+            ctx.lineWidth = 2.2;
             ctx.strokeStyle = info.color;
             ctx.beginPath();
             ctx.moveTo(0, 0);
-            ctx.lineTo(gs * 0.55, 0);
+            ctx.lineTo(u * 0.55, 0);
             ctx.stroke();
 
             ctx.fillStyle = info.isError ? 'rgba(239, 68, 68, 0.35)' : info.val === 1 ? '#22c55e' : '#1e293b';
             ctx.strokeStyle = info.isError ? COLOR_ERROR : info.val === 1 ? '#86efac' : '#64748b';
             ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.arc(gs * 0.95, 0, gs * 0.4, 0, Math.PI * 2);
+            ctx.arc(u * 0.95, 0, u * 0.4, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
 
             if (info.val === 1 && !info.isError) {
                 ctx.fillStyle = 'rgba(34, 197, 94, 0.25)';
                 ctx.beginPath();
-                ctx.arc(gs * 0.95, 0, gs * 0.62, 0, Math.PI * 2);
+                ctx.arc(u * 0.95, 0, u * 0.62, 0, Math.PI * 2);
                 ctx.fill();
             }
 
-            if (effectiveGridPx >= 10 && comp.props?.label) {
+            if (effectiveGridPx >= 5 && comp.props?.label) {
                 ctx.fillStyle = '#cbd5e1';
-                ctx.font = `${Math.round(gs * 0.42)}px sans-serif`;
+                ctx.font = `${Math.round(u * 0.4)}px sans-serif`;
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'bottom';
-                ctx.fillText(comp.props.label, gs * 0.95, -gs * 0.58);
+                ctx.fillText(comp.props.label, u * 0.95, -u * 0.58);
             }
             break;
         }
@@ -608,8 +600,9 @@ function drawPrimitive(ctx, comp, opts) {
                     : info.val === 1
                         ? COLOR_HIGH
                         : COLOR_STROKE;
-            ctx.lineWidth = 2;
-            const r = gs * 0.32;
+            ctx.lineWidth = 1.8;
+            // Compact diamond so even 1-unit bus-spaced PORTs don't collide visually
+            const r = gs * 0.42;
             ctx.beginPath();
             ctx.moveTo(0, -r);
             ctx.lineTo(r, 0);
@@ -619,18 +612,18 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.fill();
             ctx.stroke();
 
-            if (effectiveGridPx >= 10) {
+            if (effectiveGridPx >= 6) {
                 ctx.fillStyle = '#e2e8f0';
-                ctx.font = `bold ${Math.round(gs * 0.44)}px monospace`;
+                ctx.font = `bold ${Math.round(gs * 0.65)}px monospace`;
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'bottom';
-                ctx.fillText(comp.props?.label || 'P', 0, -r - 3);
+                ctx.fillText(comp.props?.label || 'P', 0, -r - 2);
             }
             break;
         }
     }
 
-    if (effectiveGridPx >= 12) {
+    if (effectiveGridPx >= 7) {
         for (let i = 0; i < prim.pins.length; i++) {
             const p = prim.pins[i];
             ctx.fillStyle = pinInfos[i].color;
@@ -713,11 +706,11 @@ function drawModuleInstance(ctx, comp, opts) {
         ctx.restore();
     }
 
-    if (effectiveGridPx >= 9) {
+    if (effectiveGridPx >= 5) {
         const title = comp.props?.label ? `${mod.name} (${comp.props.label})` : mod.name;
         const scaleTag = metrics.div > 1 ? ` 1/${metrics.div}x` : '';
         ctx.fillStyle = canXRay ? 'rgba(226, 232, 240, 0.78)' : '#f8fafc';
-        ctx.font = `bold ${Math.max(9, Math.min(13, Math.round(gs * 0.5)))}px sans-serif`;
+        ctx.font = `bold ${Math.max(9, Math.min(13, Math.round(gs * 0.78)))}px sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = canXRay ? 'top' : 'middle';
         ctx.fillText(title + scaleTag, bw / 2, canXRay ? 4 : bh / 2 - (isEmulated ? 7 : 0));
@@ -728,8 +721,8 @@ function drawModuleInstance(ctx, comp, opts) {
             const labels = new Set(metrics.pins.map((p) => p.name));
             const matched = expected.filter((l) => labels.has(l)).length;
             ctx.fillStyle = matched === expected.length ? '#c4b5fd' : COLOR_WARN;
-            ctx.font = `bold ${Math.max(8, Math.round(gs * 0.36))}px monospace`;
-            ctx.fillText(`EMU ${mod.emulatorId} (${matched}/${expected.length})`, bw / 2, bh / 2 + 8);
+            ctx.font = `bold ${Math.max(8, Math.round(gs * 0.62))}px monospace`;
+            ctx.fillText(`EMU ${mod.emulatorId} (${matched}/${expected.length})`, bw / 2, bh / 2 + 9);
         }
 
         if (metrics.hasPinCollision) {
@@ -748,13 +741,13 @@ function drawModuleInstance(ctx, comp, opts) {
         ctx.strokeStyle = '#0f172a';
         ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.arc(pin.dx * gs, pin.dy * gs, 3.6, 0, Math.PI * 2);
+        ctx.arc(pin.dx * gs, pin.dy * gs, 3.4, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
 
-        if (!canXRay && effectiveGridPx >= 11) {
+        if (!canXRay && effectiveGridPx >= 7) {
             ctx.fillStyle = '#cbd5e1';
-            ctx.font = `bold ${Math.max(8, Math.round(gs * 0.4))}px monospace`;
+            ctx.font = `bold ${Math.max(8, Math.round(gs * 0.62))}px monospace`;
             const onRight = pin.dx >= metrics.width;
             const onLeft = pin.dx <= 0;
             ctx.textAlign = onRight ? 'right' : onLeft ? 'left' : 'center';
@@ -769,23 +762,34 @@ function drawModuleInstance(ctx, comp, opts) {
 }
 
 function drawWireDraft(ctx, draft, gs) {
+    const segs = buildBusWireSegments(
+        draft.x1,
+        draft.y1,
+        draft.x2,
+        draft.y2,
+        draft.lanes || 1,
+        !!draft.flipCorner
+    );
+    if (segs.length === 0) return;
+
     ctx.save();
     ctx.strokeStyle = COLOR_ACCENT;
-    ctx.lineWidth = 2.6;
+    ctx.lineWidth = 2.4;
     ctx.setLineDash([5, 4]);
     ctx.beginPath();
-    ctx.moveTo(draft.x1 * gs, draft.y1 * gs);
-    if (draft.midX !== undefined) {
-        ctx.lineTo(draft.midX * gs, draft.midY * gs);
+    for (const s of segs) {
+        ctx.moveTo(s.x1 * gs, s.y1 * gs);
+        ctx.lineTo(s.x2 * gs, s.y2 * gs);
     }
-    ctx.lineTo(draft.x2 * gs, draft.y2 * gs);
     ctx.stroke();
     ctx.setLineDash([]);
 
     ctx.fillStyle = COLOR_ACCENT;
-    ctx.beginPath();
-    ctx.arc(draft.x1 * gs, draft.y1 * gs, 3.5, 0, Math.PI * 2);
-    ctx.arc(draft.x2 * gs, draft.y2 * gs, 3.5, 0, Math.PI * 2);
-    ctx.fill();
+    for (const s of segs) {
+        ctx.beginPath();
+        ctx.arc(s.x1 * gs, s.y1 * gs, 2.8, 0, Math.PI * 2);
+        ctx.arc(s.x2 * gs, s.y2 * gs, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+    }
     ctx.restore();
 }
