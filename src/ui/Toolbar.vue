@@ -1,6 +1,7 @@
 <script setup>
 import { ref } from 'vue';
 import { useScrollFade } from './useScrollFade.js';
+import { APP_VERSION } from '../version.js';
 
 defineProps({
     ui: { type: Object, required: true },
@@ -18,6 +19,7 @@ const emit = defineEmits([
     'setClockHz',
     'toggleShowInternals',
     'toggleShowModuleLabels',
+    'setTransistorFx',
     'cleanWires',
     'undo',
     'redo',
@@ -98,7 +100,16 @@ function handleFile(e) {
             :class="{ 'fade-x-left': fadeStart, 'fade-x-right': fadeEnd }"
         >
             <div class="group">
-                <span class="brand" title="lsim.pl — DTL Logic Simulator">lsim</span>
+                <a
+                    class="brand"
+                    href="https://lsim.pl"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Visit lsim.pl"
+                >
+                    lsim<span class="brand-tld">.pl</span>
+                </a>
+                <span class="version-pill" :title="`lsim v${APP_VERSION}`">v{{ APP_VERSION }}</span>
                 <button
                     class="btn"
                     :class="{ active: ui.tool === 'select' }"
@@ -206,6 +217,18 @@ function handleFile(e) {
                 >
                     Labels
                 </button>
+                <label class="inline-field" title="Transistor switching visual style (UI-only, zero simulation overhead)">
+                    <span>BJT</span>
+                    <select
+                        class="tb-select"
+                        :value="ui.transistorFx"
+                        @change="emit('setTransistorFx', $event.target.value)"
+                    >
+                        <option value="off">Minimal</option>
+                        <option value="conduction">Conduction</option>
+                        <option value="pulse">Switch Pulse</option>
+                    </select>
+                </label>
                 <span v-if="ui.stats.isOscillating" class="pill warn" title="Circuit has not stabilized">
                     OSCILLATING
                 </span>
@@ -267,11 +290,34 @@ function handleFile(e) {
     overflow-y: hidden;
 }
 .brand {
-    font-weight: 800;
-    font-size: 14px;
+    font-family: 'Space Grotesk', 'JetBrains Mono', Inter, sans-serif;
+    font-weight: 700;
+    font-size: 17px;
+    color: #f8fafc;
+    text-decoration: none;
+    letter-spacing: -0.3px;
+    margin-right: 2px;
+    padding: 2px 4px;
+    border-radius: 5px;
+    transition: color 0.14s, background 0.14s;
+}
+.brand-tld {
     color: var(--accent);
+}
+.brand:hover {
+    color: #ffffff;
+    background: rgba(56, 189, 248, 0.12);
+}
+.version-pill {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--muted);
+    background: rgba(148, 163, 184, 0.1);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 2px 5px;
     margin-right: 4px;
-    letter-spacing: 0.4px;
 }
 .group {
     display: flex;

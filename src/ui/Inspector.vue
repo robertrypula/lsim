@@ -335,9 +335,8 @@ function formatHz(hz) {
                 <!-- Shared Pin Spacing + Custom Width/Height controls for SEVEN_SEG, BUS_DISPLAY, ROM, RAM -->
                 <template v-if="isResizablePrim">
                     <div class="field">
-                        <label>Pin Spacing (1u–8u)</label>
+                        <label>Pin Pitch (1u–8u)</label>
                         <div class="stepper">
-                            <span class="step-lbl">Pitch</span>
                             <button class="step-btn" @click="stepPitch(-1)">−</button>
                             <span class="step-val">
                                 {{ ui.selectedComponent.layoutSize?.pinPitch ?? 2 }}u
@@ -349,7 +348,7 @@ function formatHz(hz) {
 
                     <div v-if="ui.selectedComponent.layoutSize" class="field">
                         <div class="dim-head">
-                            <label>Box Size (W × H)</label>
+                            <label>Box Size</label>
                             <button
                                 v-if="ui.selectedComponent.props?.customWidth || ui.selectedComponent.props?.customHeight"
                                 class="link-btn"
@@ -359,17 +358,21 @@ function formatHz(hz) {
                             </button>
                         </div>
                         <div class="dim-steppers">
-                            <div class="stepper">
-                                <span class="step-lbl">W</span>
-                                <button class="step-btn" @click="stepDim('w', -2)">−</button>
-                                <span class="step-val">{{ ui.selectedComponent.layoutSize.width }}</span>
-                                <button class="step-btn" @click="stepDim('w', 2)">+</button>
+                            <div class="dim-item">
+                                <span class="dim-lbl">W</span>
+                                <div class="stepper">
+                                    <button class="step-btn" @click="stepDim('w', -2)">−</button>
+                                    <span class="step-val">{{ ui.selectedComponent.layoutSize.width }}</span>
+                                    <button class="step-btn" @click="stepDim('w', 2)">+</button>
+                                </div>
                             </div>
-                            <div class="stepper">
-                                <span class="step-lbl">H</span>
-                                <button class="step-btn" @click="stepDim('h', -2)">−</button>
-                                <span class="step-val">{{ ui.selectedComponent.layoutSize.height }}</span>
-                                <button class="step-btn" @click="stepDim('h', 2)">+</button>
+                            <div class="dim-item">
+                                <span class="dim-lbl">H</span>
+                                <div class="stepper">
+                                    <button class="step-btn" @click="stepDim('h', -2)">−</button>
+                                    <span class="step-val">{{ ui.selectedComponent.layoutSize.height }}</span>
+                                    <button class="step-btn" @click="stepDim('h', 2)">+</button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -660,21 +663,27 @@ function formatHz(hz) {
 .dim-steppers {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 6px;
+    gap: 8px;
+}
+.dim-item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+.dim-lbl {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    flex-shrink: 0;
 }
 .stepper {
+    flex: 1;
     display: flex;
     align-items: center;
     background: #0f172a;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 5px;
     overflow: hidden;
-}
-.step-lbl {
-    font-size: 10px;
-    font-weight: 700;
-    color: var(--muted);
-    padding: 0 5px;
 }
 .step-btn {
     background: #1e293b;

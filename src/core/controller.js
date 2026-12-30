@@ -65,6 +65,8 @@ export class SimulatorController {
         this.wireFlipCorner = false;
         this.showInternals = false;
         this.showModuleLabels = true;
+        this.transistorFx = 'pulse'; // 'off' | 'conduction' | 'pulse'
+        this.transistorTracker = new Map();
         this.statusMessage = '';
 
         // Docked bottom Memory Drawer target (compId in activeModuleId)
@@ -696,6 +698,7 @@ export class SimulatorController {
         this.ghost = null;
         this.statusMessage = '';
         this.standalonePortStates.clear();
+        this.transistorTracker.clear();
         if (this.tool === 'place' && this.placeModuleId && !isPrimitive(this.placeModuleId)) {
             if (wouldCreateCycle(this.project, moduleId, this.placeModuleId)) {
                 this.tool = 'select';
@@ -957,6 +960,14 @@ export class SimulatorController {
         this._emitUi();
     }
 
+    setTransistorFx(mode) {
+        if (['off', 'conduction', 'pulse'].includes(mode)) {
+            this.transistorFx = mode;
+            this.transistorTracker.clear();
+            this._emitUi();
+        }
+    }
+
     _emitZoom() {
         if (this.onZoomChange) {
             this.onZoomChange(Math.round(this.camera.zoom * 100));
@@ -1043,6 +1054,7 @@ export class SimulatorController {
         this.activeModuleId = this.project.rootModuleId;
         this.behavioralStates.clear();
         this.standalonePortStates.clear();
+        this.transistorTracker.clear();
         this.openMemoryCompId = null;
         this.clearSelection();
         this.statusMessage = 'Started a new blank circuit (Ctrl+Z to undo).';
@@ -1056,6 +1068,7 @@ export class SimulatorController {
         this.activeModuleId = this.project.rootModuleId;
         this.behavioralStates.clear();
         this.standalonePortStates.clear();
+        this.transistorTracker.clear();
         this.openMemoryCompId = null;
         this.clearSelection();
         this.statusMessage = '';
@@ -1077,6 +1090,7 @@ export class SimulatorController {
         this.activeModuleId = parsed.rootModuleId;
         this.behavioralStates.clear();
         this.standalonePortStates.clear();
+        this.transistorTracker.clear();
         this.openMemoryCompId = null;
         this.clearSelection();
         this.statusMessage = '';
@@ -1833,6 +1847,9 @@ export class SimulatorController {
                 ghost: this.ghost,
                 showInternals: this.showInternals,
                 showModuleLabels: this.showModuleLabels,
+                transistorFx: this.transistorFx,
+                transistorTracker: this.transistorTracker,
+                nowMs: ts,
                 pressedButtons: this.pressedButtons,
                 standalonePortStates: this.standalonePortStates,
             });
@@ -1956,6 +1973,7 @@ export class SimulatorController {
             clockHz: this.clockHz,
             showInternals: this.showInternals,
             showModuleLabels: this.showModuleLabels,
+            transistorFx: this.transistorFx,
             openMemoryCompId: this.openMemoryCompId,
             canUndo: this.undoStack.length > 0,
             canRedo: this.redoStack.length > 0,

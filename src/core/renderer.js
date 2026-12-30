@@ -23,6 +23,9 @@ export function renderCanvas(ctx, width, height, state) {
         ghost,
         showInternals,
         showModuleLabels,
+        transistorFx = 'pulse',
+        transistorTracker = null,
+        nowMs = 0,
         pressedButtons,
         standalonePortStates,
     } = state;
@@ -52,6 +55,9 @@ export function renderCanvas(ctx, width, height, state) {
         selection,
         showInternals,
         showModuleLabels,
+        transistorFx,
+        transistorTracker,
+        nowMs,
         pressedButtons,
         isRoot: true,
         isSubmoduleStandalone: activeModuleId !== project.rootModuleId,
@@ -96,6 +102,9 @@ export function renderCanvas(ctx, width, height, state) {
             isSelected: false,
             showInternals: false,
             showModuleLabels,
+            transistorFx: 'off',
+            transistorTracker: null,
+            nowMs,
             pressedButtons,
             isRoot: true,
             isSubmoduleStandalone: false,
@@ -270,6 +279,9 @@ function drawSchematicContent(ctx, opts) {
         selection,
         showInternals,
         showModuleLabels,
+        transistorFx,
+        transistorTracker,
+        nowMs,
         pressedButtons,
         isRoot,
         isSubmoduleStandalone,
@@ -356,6 +368,9 @@ function drawComponent(ctx, comp, opts) {
         isSelected,
         showInternals,
         showModuleLabels,
+        transistorFx,
+        transistorTracker,
+        nowMs,
         pressedButtons,
         isRoot,
         isSubmoduleStandalone,
@@ -370,7 +385,11 @@ function drawComponent(ctx, comp, opts) {
             gridSize,
             effectiveGridPx,
             isSelected,
+            instancePath,
             showLabels: showModuleLabels,
+            transistorFx,
+            transistorTracker,
+            nowMs,
             pressedButtons,
             isSubmoduleStandalone,
             standalonePortStates,
@@ -481,7 +500,11 @@ function drawPrimitive(ctx, comp, opts) {
         gridSize: gs,
         effectiveGridPx,
         isSelected,
+        instancePath,
         showLabels,
+        transistorFx,
+        transistorTracker,
+        nowMs,
         pressedButtons,
         isSubmoduleStandalone,
         standalonePortStates,
@@ -558,7 +581,31 @@ function drawPrimitive(ctx, comp, opts) {
         case 'INVERTER': {
             const inInfo = pinInfos[0];
             const outInfo = pinInfos[1];
+            const hasErr = inInfo.isError || outInfo.isError;
             const on = inInfo.val === 1;
+            const fx = transistorFx || 'pulse';
+
+            // Track UI-only transition pulse without touching DtlEngine hot loop
+            let pulseAlpha = 0;
+            let pulseToOn = on;
+            if (fx === 'pulse' && transistorTracker && view) {
+                const key = `${instancePath}/${comp.id}`;
+                let rec = transistorTracker.get(key);
+                if (!rec) {
+                    rec = { prevOn: on, switchedAt: -1e9, toOn: on };
+                    transistorTracker.set(key, rec);
+                } else if (rec.prevOn !== on) {
+                    rec.prevOn = on;
+                    rec.switchedAt = nowMs;
+                    rec.toOn = on;
+                }
+                const elapsed = nowMs - rec.switchedAt;
+                const PULSE_MS = 280;
+                if (elapsed >= 0 && elapsed < PULSE_MS) {
+                    pulseAlpha = 1 - elapsed / PULSE_MS;
+                    pulseToOn = rec.toOn;
+                }
+            }
 
             // External base lead stops cleanly at circle perimeter (-0.40u, 0)
             ctx.lineWidth = 2.0;
@@ -600,20 +647,59 @@ function drawPrimitive(ctx, comp, opts) {
 
             drawMinimalGnd(ctx, u * 0.24, u * 0.72, u);
 
+            // Switch-transition expanding halo ring (Pulse mode)
+            if (pulseAlpha > 0 && !hasErr) {
+                const ringR = u * (0.42 + (1 - pulseAlpha) * 0.26);
+                ctx.strokeStyle = pulseToOn
+                    ? `rgba(34, 197, 94, ${(pulseAlpha * 0.85).toFixed(3)})`
+                    : `rgba(56, 189, 248, ${(pulseAlpha * 0.85).toFixed(3)})`;
+                ctx.lineWidth = 2.2;
+                ctx.beginPath();
+                ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            // Conduction outer halo when actively sinking collector to GND
+            if ((fx === 'conduction' || fx === 'pulse') && on && !hasErr) {
+                ctx.fillStyle = 'rgba(34, 197, 94, 0.14)';
+                ctx.beginPath();
+                ctx.arc(0, 0, u * 0.5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
             // Transistor circle
-            ctx.fillStyle = on ? 'rgba(34, 197, 94, 0.14)' : '#1e293b';
-            ctx.strokeStyle = (inInfo.isError || outInfo.isError)
+            const bodyAlpha = fx === 'off' ? 0.14 : on ? 0.26 : 0;
+            ctx.fillStyle = pulseAlpha > 0 && !hasErr
+                ? (pulseToOn
+                    ? `rgba(34, 197, 94, ${(0.24 + pulseAlpha * 0.36).toFixed(3)})`
+                    : `rgba(56, 189, 248, ${(pulseAlpha * 0.36).toFixed(3)})`)
+                : on
+                    ? `rgba(34, 197, 94, ${bodyAlpha})`
+                    : '#1e293b';
+            ctx.strokeStyle = hasErr
                 ? COLOR_ERROR
                 : on
                     ? COLOR_HIGH
                     : COLOR_STROKE;
-            ctx.lineWidth = 1.6;
+            ctx.lineWidth = on && fx !== 'off' ? 2.0 : 1.6;
             ctx.beginPath();
             ctx.arc(0, 0, u * 0.4, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
 
-            // Everything inside the transistor circle is crisp white (base stub, base bar, collector & emitter)
+            // Active Collector -> Emitter conduction channel glow (Conduction & Pulse modes)
+            if ((fx === 'conduction' || fx === 'pulse') && on && !hasErr) {
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+                ctx.lineWidth = 4.2;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(u * 0.3, -u * 0.23);
+                ctx.lineTo(-u * 0.12, 0);
+                ctx.lineTo(u * 0.22, u * 0.3);
+                ctx.stroke();
+            }
+
+            // Everything inside the transistor circle is crisp white
             ctx.strokeStyle = '#e2e8f0';
             ctx.lineWidth = 2.2;
             ctx.beginPath();
@@ -1024,6 +1110,9 @@ function drawModuleInstance(ctx, comp, opts) {
         isSelected,
         showInternals,
         showModuleLabels,
+        transistorFx,
+        transistorTracker,
+        nowMs,
         pressedButtons,
         depth,
     } = opts;
@@ -1089,6 +1178,9 @@ function drawModuleInstance(ctx, comp, opts) {
             selection: null,
             showInternals: effectiveXRay,
             showModuleLabels,
+            transistorFx,
+            transistorTracker,
+            nowMs,
             pressedButtons,
             isRoot: false,
             isSubmoduleStandalone: false,

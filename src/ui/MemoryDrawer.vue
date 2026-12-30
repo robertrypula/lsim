@@ -68,9 +68,15 @@ function cellStyle(cell) {
     };
 }
 
-function startEdit(addr, val) {
+async function startEdit(addr, val) {
     editingAddr.value = addr;
     editDraft.value = formatWord(val, props.memory.dataBits, dataRadix.value);
+    await nextTick();
+    const inputEl = gridScrollRef.value?.querySelector(`[data-addr="${addr}"] .cell-input`);
+    if (inputEl) {
+        inputEl.focus();
+        inputEl.select();
+    }
 }
 
 function commitEdit(addr) {
@@ -241,17 +247,19 @@ onBeforeUnmount(onResizeEnd);
                         :title="`Addr ${formatWord(cell.addr, memory.addrBits, addrRadix)} (${cell.addr}) — click to edit`"
                         @click="startEdit(cell.addr, cell.val)"
                     >
+                        <span class="cell-val" :class="{ hidden: editingAddr === cell.addr }">
+                            {{ formatWord(cell.val, memory.dataBits, dataRadix) }}
+                        </span>
                         <input
                             v-if="editingAddr === cell.addr"
                             v-model="editDraft"
                             class="cell-input"
-                            autofocus
+                            size="1"
                             @click.stop
                             @blur="commitEdit(cell.addr)"
                             @keyup.enter="commitEdit(cell.addr)"
                             @keyup.escape="editingAddr = null"
                         />
-                        <span v-else>{{ formatWord(cell.val, memory.dataBits, dataRadix) }}</span>
                     </div>
                 </div>
             </div>
@@ -404,7 +412,12 @@ onBeforeUnmount(onResizeEnd);
     text-align: left;
     padding: 2px 8px;
 }
+.cells-row.single .cell-input {
+    text-align: left;
+    padding: 0 8px;
+}
 .mem-cell {
+    position: relative;
     min-width: 36px;
     padding: 2px 6px;
     border-radius: 3px;
@@ -428,12 +441,21 @@ onBeforeUnmount(onResizeEnd);
     color: #bbf7d0 !important;
     font-weight: 700;
 }
+.cell-val.hidden {
+    visibility: hidden;
+}
 .cell-input {
+    position: absolute;
+    inset: 0;
     width: 100%;
-    min-width: 40px;
+    height: 100%;
+    min-width: 0;
+    padding: 0 6px;
+    margin: 0;
     background: #020617;
     border: none;
-    outline: none;
+    border-radius: 2px;
+    outline: 1px solid var(--accent);
     color: #fff;
     font-family: monospace;
     font-size: 12px;
