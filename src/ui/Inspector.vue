@@ -514,14 +514,18 @@ function formatHz(hz) {
                 </div>
 
                 <div class="actions">
-                    <button class="btn" title="Rotate 90° clockwise (R)" @click="emit('rotate')">Rotate (R)</button>
+                    <button class="btn" title="Rotate 90° clockwise (R)" @click="emit('rotate')">
+                        <span>Rotate</span>
+                        <kbd>R</kbd>
+                    </button>
                     <button
                         class="btn"
                         :class="{ active: !!ui.selectedComponent.flipX }"
                         title="Mirror horizontally (X)"
                         @click="emit('flip', 'x')"
                     >
-                        Flip X
+                        <span>Flip X</span>
+                        <kbd>X</kbd>
                     </button>
                     <button
                         class="btn"
@@ -529,7 +533,8 @@ function formatHz(hz) {
                         title="Mirror vertically (Y)"
                         @click="emit('flip', 'y')"
                     >
-                        Flip Y
+                        <span>Flip Y</span>
+                        <kbd>Y</kbd>
                     </button>
                     <button
                         v-if="ui.selectedComponent.moduleId === 'DIODE'"
@@ -597,9 +602,18 @@ function formatHz(hz) {
                     Drag or use <strong>Arrow keys</strong> (step {{ ui.arrowStep }}) to move / stretch.
                 </div>
                 <div class="actions">
-                    <button v-if="ui.selectionSummary.components > 0" class="btn" @click="emit('rotate')">Rotate (R)</button>
-                    <button v-if="ui.selectionSummary.components > 0" class="btn" title="Mirror horizontally (X)" @click="emit('flip', 'x')">Flip X</button>
-                    <button v-if="ui.selectionSummary.components > 0" class="btn" title="Mirror vertically (Y)" @click="emit('flip', 'y')">Flip Y</button>
+                    <button v-if="ui.selectionSummary.components > 0" class="btn" @click="emit('rotate')">
+                        <span>Rotate</span>
+                        <kbd>R</kbd>
+                    </button>
+                    <button v-if="ui.selectionSummary.components > 0" class="btn" title="Mirror horizontally (X)" @click="emit('flip', 'x')">
+                        <span>Flip X</span>
+                        <kbd>X</kbd>
+                    </button>
+                    <button v-if="ui.selectionSummary.components > 0" class="btn" title="Mirror vertically (Y)" @click="emit('flip', 'y')">
+                        <span>Flip Y</span>
+                        <kbd>Y</kbd>
+                    </button>
                     <button
                         v-if="ui.selectionSummary.components > 0 || ui.selectionSummary.wires > 0"
                         class="btn"

@@ -2,6 +2,32 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.7] - 2026-12-31
+
+### Added
+- **Sidebar Quick Search (`/`)** — Sticky filter input at the top of the left Sidebar that filters primitives, custom modules, and Standard ICs live by name or category (auto-expanding matching sections, `Esc` clears and returns focus to canvas).
+- **Collapsible Sidebar Sections & Category Chips** — Every Sidebar section (`DTL Logic`, `Controls & Displays`, `Memory`, `Module & Notes`, `My Modules`, `Standard ICs`) collapses/expands independently with count badges and persisted state (`lsim_sidebar_state_v1`), plus quick category filter pills (`All | Gates | Mux | Storage | Arith`) inside `Standard ICs`.
+- **Mini SVG Schematic Icons in Sidebar** — Replaced text-only primitive and IC badges with crisp 16×16 vector symbols (diode, NPN transistor, switch, push button, clock wave, LED, 7-segment, hex bus, ROM, RAM, port diamond, text, and IC chip icons).
+- **Collapsible Context-Aware Hints Overlay (`src/ui/App.vue`)** — Replaced the static bottom `Quick Controls` sidebar box with a slim floating overlay in the bottom-left corner of the canvas (collapsible to a compact `?` pill, persisted in `lsim_ui_layout_v1`) that adapts dynamically to the active tool (`Select`, `Wire`, `Diode`, `Place`, selection state, or submodule/read-only view).
+
+### Changed
+- Placed **My Modules** above **Standard ICs** in the left Sidebar so project-specific module variants stay immediately accessible without scrolling past built-in ICs.
+
+---
+
+## [0.10.6] - 2026-12-30
+
+### Changed
+- **2-Column Aligned Ribbon Header (`src/ui/Toolbar.vue`):**
+  - Separated the header into a fixed-width **Pinned Control Deck** on the left (Brand + version + GitHub + `Undo`/`Redo` on Row 1; `Select`, `Wire`, `Run/Pause`, `Step Δ` on Row 2) and a flush-aligned **Tabbed Ribbon** on the right.
+  - Aligned the **`File` | `Build` | `Sim` | `View`** tabs directly above and seamlessly connected to their content strip so tab scope is immediately clear, with zero horizontal tab jitter during simulation.
+- **Tool Icons for `Select` and `Wire` (`src/ui/Toolbar.vue`):**
+  - Added crisp inline SVG icons: a dashed selection rectangle for **Select** and a diagonal wire segment with endpoint dots for **Wire**.
+- **Consistent Keycap (`<kbd>`) Styling Everywhere (`src/style.css`, `Sidebar.vue`, `Inspector.vue`, `Toolbar.vue`, `App.vue`):**
+  - Unified all keyboard shortcut badges globally in `src/style.css`, upgrading left Sidebar primitive shortcuts (`1`–`0`, `P`, `T`) and Inspector `Rotate` / `Flip X` / `Flip Y` buttons to matching keycap boxes.
+
+---
+
 ## [0.10.5] - 2026-12-30
 
 ### Changed

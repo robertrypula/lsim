@@ -9,6 +9,11 @@ npm install
 npm run dev
 ```
 
+## Highlights (v10.7)
+
+- **Scalable Left Sidebar (`Sidebar.vue`)** — Sticky quick-filter search bar (`/` shortcut), collapsible accordion sections with persisted open/closed states, category filter chips (`All | Gates | Mux | Storage | Arith`) for Standard ICs, **My Modules** prioritized above Standard ICs for multi-variant CPU libraries, and crisp mini SVG schematic icons for every primitive and IC.
+- **Context-Aware Collapsible Hints Overlay** — Moved `Quick Controls` out of the sidebar into a slim, collapsible floating overlay in the bottom-left corner of the canvas (mirroring the Zoom pill) that dynamically shows concise hints for the active tool or selection.
+
 ## Highlights (v10.3)
 
 - **Ribbon Tabbed Header (`Build` | `Sim` | `View` | `File`)** — Organized controls into a compact two-row Ribbon with an always-pinned Quick Access bar (`Select`, `Wire`, `Run/Pause`, `Step Δ`, `Undo/Redo`, live status pills) and a collapsible context strip so smaller screens stay clean and uncluttered.
