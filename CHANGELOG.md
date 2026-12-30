@@ -1,0 +1,194 @@
+# Changelog
+
+All notable changes to **lsim** (`lsim.pl`) are documented in this file.
+
+## [0.9.3] - 2026-12-30
+
+### Added
+- `Adder5bit` built-in Standard IC (`src/library/adder-5bit.js` + `src/emulators/adder-5bit.js`).
+- Switchable `Display Color` palette (Green, Red, Amber, Cyan, Blue, White) for `LED_PROBE`, `SEVEN_SEG`, and `BUS_DISPLAY`.
+- Adaptive horizontal pull-up resistor layout inside wide `SW X-Ray` switches and push buttons for clearer moving-contact clearance.
+
+### Changed
+- Increased `Switch Pulse` (`FX`) duration (`320 ms`) and stroke/fill contrast on diodes and transistors.
+- Removed dashed separator lines inside `RAM` in favor of a single empty pin slot between `CLK/WE`, `A`, and `D` groups.
+
+### Fixed
+- Eliminated sub-grid X-Ray pin drift in `HalfAdder`, `FullAdder`, and `DFlipFlop` by aligning internal child offsets and output ports to multiples of 4/8.
+
+---
+
+## [0.9.2] - 2026-12-30
+
+### Fixed
+- Fixed `ReferenceError: showModuleBg is not defined` in `drawPrimitive()` when toggling `SW X-Ray`.
+
+---
+
+## [0.9.1] - 2026-12-30
+
+### Added
+- Full sizing controls across primitives:
+  - `Box Size (W × H)` and `Pin Lead` (`0u`–`8u`) steppers on `INPUT_SWITCH`, `BUTTON`, and `CLOCK`.
+  - Continuous `LED Radius` (`0.5u`–`6u`) stepper on `LED_PROBE`.
+  - `Symbol Size` (`1/4x`, `1/2x`, `1x`, `2x`) selector on `DIODE` and `INVERTER`.
+- `SW X-Ray` toolbar toggle to render internal pull-up resistor and switch-to-GND schematics inside switches and push buttons.
+- `Box BG` toolbar toggle to make X-Rayed submodule backgrounds transparent.
+
+### Changed
+- Expanded canvas zoom range from `25%–500%` to `5%–6400%` and recursive X-Ray depth limit to `8`.
+- Snapped border-flush module ports cleanly to `0` / `width` / `height` and aligned multi-bit Standard IC port spacing (`8u`) for zero pin collisions from `1x` down to `1/8x`.
+
+### Fixed
+- Fixed `FX` prop forwarding in `renderer.js` (`drawSchematicContent` → `drawComponent` → `drawPrimitive` / `drawModuleInstance`) so `Switch Pulse` animates live.
+
+---
+
+## [0.9.0] - 2026-12-30
+
+### Added
+- Persistent **Standard ICs** library (`src/library/`) that remains available after clicking **New**, with **View** (read-only live test) and **Fork** (copy into **My Modules**):
+  - Gates: `NOT`, `NAND2`, `XOR2`
+  - Multiplexers: `MUX1bit`, `MUX5bit`, `MUX8bit`
+  - Storage: `DLatch`, `DFlipFlop` (master-slave), `Register5bit`, `Register8bit`
+  - Arithmetic: `HalfAdder`, `FullAdder`, `Incrementer5bit`, `Incrementer8bit`, `Adder8bit`
+- Fast JS emulators (`src/emulators/`) paired with every Standard IC, toggleable per instance to switch between fast emulation and gate-level discrete DTL X-Ray.
+- Compile-time Gauss-Seidel seeding in `src/core/engine.js` to break power-on lockstep symmetry in bistable latches while keeping odd-inverter ring oscillators oscillating.
+
+### Changed
+- Renamed `RAM` / `ROM` data pins from `DI` / `DO` to `D` (input) and `Q` (output), aligned `RAM` `D` and `Q` pins row-for-row, and zero-padded pin indices (`D00`, `Q00`, `B00`) when bus width exceeds 10 bits.
+- Standardized all JavaScript filenames to `kebab-case` (`engine.js`, `memory-format.js`, `use-scroll-fade.js`, `nand2.js`, etc.) and dropped the `DTL_` emulator ID prefix.
+- Derived powered vs. floating nets directly from compile-time `PinRole` ERC masks so `SimEngine` only uses `clampWireLow()`.
+
+### Removed
+- Removed obsolete `isPullUp` / `markPullUp()` / `_wireHasPullUp` pull-up flags, unused `visualOnly` / pin `.bit` metadata, and legacy `rom256x5.js` / `regFile32x5.js` emulators.
+
+---
+
+## [0.8.3] - 2026-12-30
+
+### Changed
+- Removed outer LED-style halo on conducting transistors in favor of a subtle interior green fill and minimal thin blue conduction cue.
+- Aligned conducting `DIODE` visuals and compact perimeter transition pulses with `INVERTER`, renaming the toolbar control from `BJT` to `FX`.
+
+---
+
+## [0.8.2] - 2026-12-30
+
+### Added
+- `lsim.pl` clickable header link (`https://lsim.pl`) styled with `Space Grotesk` and a live version badge (`src/version.js`).
+- Configurable `BJT` switching visual modes (`Minimal`, `Conduction`, `Switch Pulse`) tracked purely in the UI layer with zero simulation overhead.
+
+### Changed
+- Moved `W`, `H`, and `Pin Pitch` labels outside rounded stepper borders in the Inspector.
+
+### Fixed
+- Eliminated layout jumping when editing cells in the Memory Drawer using an absolute-positioned auto-selecting input overlay.
+
+---
+
+## [0.8.1] - 2026-12-30
+
+### Changed
+- Moved switch and push-button hotkey keycap badges to the left (back) side so vertically stacked inputs do not overlap.
+- Extended global `Labels` toggle to hide/show labels on switches, push buttons, LEDs, and bus displays in addition to modules.
+- Split **Engine Stats** into one metric per row (`Wires`, `Diodes`, `Inverters`, `ROMs`, `RAMs`, `Emulated ICs`) and formatted propagation speed with SI notation (`Δ/s`).
+
+### Fixed
+- Fixed 1-unit vertical misalignment on starter demo `NAND2` (`U1`) caused by `originY` flooring to an odd coordinate at `1x` scale.
+
+---
+
+## [0.8.0] - 2026-12-30
+
+### Added
+- Live toolbar Zoom controls (`−`, clickable `100%` reset, `+`, and `Fit` to viewport).
+- Separate **New** (blank circuit, undoable) and **Demo** (restore starter circuit) actions.
+- Integer `Pin Spacing` stepper (`1u`–`8u`) replacing named spacing presets on `SEVEN_SEG`, `BUS_DISPLAY`, `ROM`, and `RAM`.
+
+### Changed
+- Simplified sidebar names to plain `ROM` and `RAM`, locked outputs strictly to the Right, and separated `RAM` left-side pins into `CLK/WE`, `A`, and `D` groups.
+
+### Fixed
+- Fixed `INVERTER` interior base lead visibility so all internal transistor lines render crisp white regardless of signal state.
+
+---
+
+## [0.7.0] - 2026-12-30
+
+### Added
+- Up to **64-bit** data width on `ROM` and `RAM` backed by dual flat `Uint32Array`s (`memLo` + `memHi`) with zero `BigInt` overhead in `emulate()`.
+- **Memory Drawer** upgrades: configurable column count (`1, 2, 4, 8, 16`), independent `Addr` and `Data` display formats (`HEX / DEC / BIN`), visited-address decay trail (`Trail` / `Clear Trail`), and a draggable top resize edge.
+- Draggable resize handles for **Sidebar** and **Inspector**, slim scrollbars, and dynamic edge-fade scroll masks (`useScrollFade`).
+- Configurable `Pin Side`, `Pin Spacing`, and `Box Size (W × H)` controls on `SEVEN_SEG`, `BUS_DISPLAY`, `ROM`, and `RAM`, with locked `0.56` aspect ratio on `SEVEN_SEG`.
+- Matrix-ready `Flush (0u)` lead and size options on `LED_PROBE`, plus configurable lead lengths on switches, buttons, and clocks.
+
+### Changed
+- Renamed hex importer to plain **Paste Hex** and tightened `BUS_DISPLAY` auto-sizing around its digits.
+
+### Fixed
+- Fixed `INVERTER` emitter-to-GND wire color to render in LOW signal color instead of white.
+- Fixed escaped regex/newline literals in `memoryFormat.js`.
+
+---
+
+## [0.6.0] - 2026-12-30
+
+### Added
+- Rebranded project to **lsim** (`lsim.pl`, `.lsim.json` exports).
+- Ultra-dense **`8 px`** power-of-2 base grid with screen-space hit-testing tolerances.
+- Time-budgeted interleaved high-speed clock loop (`Manual` up to `100 kHz` and `MAX` uncapped) with live `Actual CLK` stat.
+- Configurable live **`ROM`** and **`RAM`** primitives (rising-edge or level-triggered write) with a docked non-modal bottom **Memory Drawer**.
+- New primitives: **`SEVEN_SEG`** (7-pin raw display), **`BUS_DISPLAY`** (`HEX/DEC/BIN` probe), **`BUTTON`** (momentary push button with polarity & hold hotkey), and **`TEXT`** canvas notes.
+- Global **`Labels`** toggle and per-instance `Inherit / Show / Hide` overrides for both **X-Ray** and **Title Label**.
+- Collinear wire hygiene overlays (amber overlap halos and redundant inline split rings) plus one-click **`Clean Wires`** merging.
+
+---
+
+## [0.5.0] - 2026-12-30
+
+### Added
+- Power-of-2 **`16 px`** fine integer grid for tighter parallel bus routing.
+- **Parallel Bus Wire Tool** (`1 / 4 / 5 / 8` lanes) with crossing-free nested L-bends (`R` flips corner orientation), emitting standard 1-bit wires.
+- **Copy / Paste / Duplicate** (`Ctrl+C`, `Ctrl+V`, `Ctrl+D`) for multi-selections and cross-tab pasting.
+- Live cursor `(X, Y)`, component pin coordinates, wire start/end/length, and multi-selection span bounds in the Inspector.
+
+### Changed
+- Replaced toolbar numeric spinner inputs with `<select>` dropdowns for `Step`, `Lanes`, `Speed`, and `CLK`.
+
+---
+
+## [0.4.0] - 2026-12-30
+
+### Added
+- Marquee box selection, `Shift+Click` multi-selection, and direct wire-endpoint selection for stretching parallel buses together.
+- Arrow-key movement of selected components, wires, and wire endpoints with configurable step size.
+- Single-key keyboard hotkeys for `INPUT_SWITCH` with on-canvas keycap badges.
+- Fractional simulation **`Speed`** presets (`0.5 Δ/s` slow-motion wave stepping up to `100k Δ/s` Turbo) and `WAVE` vs. `OSCILLATING` badges.
+
+### Changed
+- Removed `PORT` direction dropdown (ports act as pure directionless electrical terminals).
+- Replaced misleading yellow conducting diode fill with a neutral slate body.
+
+### Fixed
+- Fixed floating-cathode diode + inverter pull-up bug at compile time (open diode cathode no longer sinks inverter base current).
+- Fixed bounding-box padding on empty / corner-port modules so pins never sit on box corners.
+
+---
+
+## [0.2.0] – [0.3.0] - 2026-12-30
+
+### Added
+- Dual-pull-up `INVERTER` primitive with integrated European IEC pull-up resistors + `(+)` on base and collector and GND on emitter, eliminating standalone pull-up components.
+- Compile-time **Two-Net-Class ERC** enforcing Signal vs. Diode-Base net separation (illegal nets render red and clamp electrically to `0` without blocking modals).
+- Auto-discovered behavioral emulator system (`src/emulators/`) with persistent per-instance state and auto-generated module ports.
+- Warm-restart wire state seeding across live schematic edits, critical-path settle counter (`Last Settle`), oscillation detection, major grid alignment lines, and clickable standalone `PORT` test drivers in submodule views.
+
+---
+
+## [0.1.0] - 2026-12-30
+
+### Added
+- Initial alpha release (`dtl-sim-alpha`): zero-dependency Vanilla JS flat `TypedArray` event-driven DTL simulation core (`DtlEngine`) with double-buffered delta-cycle queues, CSR fanout graph, and $O(1)$ wired-AND `lowCount` resolution.
+- Two-pass Global Disjoint-Set (DSU) compiler flattening nested submodules into a single flat netlist.
+- Vue 3 UI shell (`Toolbar`, `Sidebar`, `Inspector`, `ModuleModal`) with HTML5 Canvas renderer, `28 px` grid snapping, auto T-junction wire splitting, power-of-2 module scaling (`1x`–`1/8x`), recursive X-Ray internals preview, undo/redo, JSON export/import, `localStorage` persistence, and starter `NAND2` demo.
