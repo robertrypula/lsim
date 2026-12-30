@@ -1,4 +1,46 @@
-import { PRIMITIVES, isPrimitive, getPrimitiveLayout, nextId } from './model.js';
+import { PRIMITIVES, PinRole, isPrimitive, getPrimitiveLayout, nextId } from './model.js';
+
+export function isFreeEndpointComp(comp) {
+    return (
+        comp?.moduleId === 'DIODE' &&
+        Number.isFinite(comp.x2) &&
+        Number.isFinite(comp.y2)
+    );
+}
+
+/**
+ * Rotates a free-endpoint component 90 degrees clockwise around its midpoint
+ * while preserving its exact integer vector span and length.
+ */
+export function rotateFreeEndpoints(x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const cx = (x1 + x2) / 2;
+    const cy = (y1 + y2) / 2;
+    const nx1 = Math.round(cx - (y1 - cy));
+    const ny1 = Math.round(cy + (x1 - cx));
+    return {
+        x: nx1,
+        y: ny1,
+        x2: nx1 - dy,
+        y2: ny1 + dx,
+    };
+}
+
+/**
+ * Converts a centered DIODE into a free-endpoint DIODE preserving its exact world pin positions.
+ */
+export function promoteToFreeEndpointDiode(comp, project, standardModules = null) {
+    if (!comp || comp.moduleId !== 'DIODE' || isFreeEndpointComp(comp)) return false;
+    const pins = getComponentWorldPins(comp, project, standardModules);
+    if (pins.length < 2) return false;
+    comp.x = pins[0].wx;
+    comp.y = pins[0].wy;
+    comp.x2 = pins[1].wx;
+    comp.y2 = pins[1].wy;
+    comp.rotation = 0;
+    return true;
+}
 
 export function resolveModuleDef(project, moduleId, standardModules = null) {
     if (!moduleId) return null;
@@ -137,14 +179,21 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, standar
     for (const comp of moduleDef.components) {
         if (isPrimitive(comp.moduleId)) {
             const prim = PRIMITIVES[comp.moduleId];
-            const b = getPrimitiveLayout(comp).gridBounds;
-            const corners = [
-                [b.minX, b.minY], [b.maxX, b.minY],
-                [b.minX, b.maxY], [b.maxX, b.maxY],
-            ];
-            for (const [cx, cy] of corners) {
-                const [rx, ry] = rotateOffset(cx, cy, comp.rotation);
-                include(comp.x + rx, comp.y + ry);
+            if (isFreeEndpointComp(comp)) {
+                include(comp.x, comp.y);
+                include(comp.x2, comp.y2);
+                include(Math.min(comp.x, comp.x2) - 1, Math.min(comp.y, comp.y2) - 1);
+                include(Math.max(comp.x, comp.x2) + 1, Math.max(comp.y, comp.y2) + 1);
+            } else {
+                const b = getPrimitiveLayout(comp).gridBounds;
+                const corners = [
+                    [b.minX, b.minY], [b.maxX, b.minY],
+                    [b.minX, b.maxY], [b.maxX, b.maxY],
+                ];
+                for (const [cx, cy] of corners) {
+                    const [rx, ry] = rotateOffset(cx, cy, comp.rotation);
+                    include(comp.x + rx, comp.y + ry);
+                }
             }
             if (prim.isPort) {
                 ports.push(comp);
@@ -245,6 +294,20 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, standar
 }
 
 export function getComponentWorldPins(comp, project, standardModules = null) {
+    if (isFreeEndpointComp(comp)) {
+        return [
+            { name: 'in', dx: 0, dy: 0, wx: comp.x, wy: comp.y, role: PinRole.SIGNAL_LOAD },
+            {
+                name: 'out',
+                dx: comp.x2 - comp.x,
+                dy: comp.y2 - comp.y,
+                wx: comp.x2,
+                wy: comp.y2,
+                role: PinRole.BASE_DRIVER,
+            },
+        ];
+    }
+
     if (isPrimitive(comp.moduleId)) {
         const layout = getPrimitiveLayout(comp);
         return layout.pins.map((pin) => {
@@ -281,6 +344,17 @@ function getComponentLocalHitBox(comp, project, standardModules = null) {
 }
 
 export function getComponentWorldBounds(comp, project, standardModules = null) {
+    if (isFreeEndpointComp(comp)) {
+        const len = Math.hypot(comp.x2 - comp.x, comp.y2 - comp.y);
+        const pad = Math.max(0.6, Math.min(1.8, len * 0.25));
+        return {
+            minX: Math.min(comp.x, comp.x2) - pad,
+            minY: Math.min(comp.y, comp.y2) - pad,
+            maxX: Math.max(comp.x, comp.x2) + pad,
+            maxY: Math.max(comp.y, comp.y2) + pad,
+        };
+    }
+
     const b = getComponentLocalHitBox(comp, project, standardModules);
     const corners = [
         [b.minX, b.minY], [b.maxX, b.minY],
@@ -307,6 +381,11 @@ export function rectsIntersect(a, b) {
 }
 
 export function hitTestComponent(comp, gx, gy, project, standardModules = null) {
+    if (isFreeEndpointComp(comp)) {
+        const len = Math.hypot(comp.x2 - comp.x, comp.y2 - comp.y);
+        const hitR = Math.max(0.65, Math.min(1.5, len * 0.28));
+        return pointToSegmentDist(gx, gy, comp.x, comp.y, comp.x2, comp.y2) <= hitR;
+    }
     const [lx, ly] = inverseRotateOffset(gx - comp.x, gy - comp.y, comp.rotation);
     const box = getComponentLocalHitBox(comp, project, standardModules);
     return lx >= box.minX && lx <= box.maxX && ly >= box.minY && ly <= box.maxY;

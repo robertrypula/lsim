@@ -9,7 +9,7 @@ const props = defineProps({
     width: { type: Number, default: 266 },
 });
 
-const emit = defineEmits(['updateComp', 'rotate', 'duplicate', 'delete', 'openModule', 'openMemory', 'forkStandard']);
+const emit = defineEmits(['updateComp', 'rotate', 'reverseDiode', 'duplicate', 'delete', 'openModule', 'openMemory', 'forkStandard']);
 
 const scrollRef = ref(null);
 const { fadeStart, fadeEnd } = useScrollFade(scrollRef, 'y');
@@ -64,8 +64,10 @@ const isPinSpacedPrim = computed(() => {
 });
 
 const isBoxResizablePrim = computed(() => {
-    const id = props.ui.selectedComponent?.moduleId;
-    return ['DIODE', 'INVERTER', 'SEVEN_SEG', 'BUS_DISPLAY', 'ROM', 'RAM', 'INPUT_SWITCH', 'BUTTON', 'CLOCK'].includes(id);
+    const c = props.ui.selectedComponent;
+    if (!c) return false;
+    if (c.isFreeEndpoint) return false;
+    return ['DIODE', 'INVERTER', 'SEVEN_SEG', 'BUS_DISPLAY', 'ROM', 'RAM', 'INPUT_SWITCH', 'BUTTON', 'CLOCK'].includes(c.moduleId);
 });
 
 const isCenteredSymPrim = computed(() => {
@@ -135,7 +137,11 @@ function formatHz(hz) {
                     <span class="coords">({{ ui.selectedComponent.x }}, {{ ui.selectedComponent.y }})</span>
                 </div>
 
-                <div class="meta-grid">
+                <div v-if="ui.selectedComponent.isFreeEndpoint && ui.selectedComponent.diodeSpan" class="meta-grid">
+                    <div><span>Len</span><code>{{ ui.selectedComponent.diodeSpan.length }}u</code></div>
+                    <div><span>Angle</span><code>{{ ui.selectedComponent.diodeSpan.angleDeg }}°</code></div>
+                </div>
+                <div v-else class="meta-grid">
                     <div><span>Origin</span><code>({{ ui.selectedComponent.x }}, {{ ui.selectedComponent.y }})</code></div>
                     <div v-if="ui.selectedModuleSize">
                         <span>Size</span>
@@ -503,8 +509,20 @@ function formatHz(hz) {
                     </div>
                 </template>
 
+                <div v-if="ui.selectedComponent.moduleId === 'DIODE'" class="tiny-hint">
+                    Drag blue pin handles to angle freely, or click-drag when placing a diode.
+                </div>
+
                 <div class="actions">
                     <button class="btn" @click="emit('rotate')">Rotate (R)</button>
+                    <button
+                        v-if="ui.selectedComponent.moduleId === 'DIODE'"
+                        class="btn"
+                        title="Swap Cathode (in) and Anode (out) polarity"
+                        @click="emit('reverseDiode')"
+                    >
+                        Swap Polarity
+                    </button>
                     <button class="btn" title="Duplicate (Ctrl+D)" @click="emit('duplicate')">Duplicate</button>
                     <button
                         v-if="!ui.selectedComponent.isPrimitive"
@@ -558,6 +576,7 @@ function formatHz(hz) {
                 <div class="hint">
                     <span v-if="ui.selectionSummary.components">{{ ui.selectionSummary.components }} component(s)<br /></span>
                     <span v-if="ui.selectionSummary.wires">{{ ui.selectionSummary.wires }} wire(s)<br /></span>
+                    <span v-if="ui.selectionSummary.compEnds">{{ ui.selectionSummary.compEnds }} diode endpoint(s)<br /></span>
                     <span v-if="ui.selectionSummary.wireEnds">{{ ui.selectionSummary.wireEnds }} wire endpoint(s)<br /></span>
                     Drag or use <strong>Arrow keys</strong> (step {{ ui.arrowStep }}) to move / stretch.
                 </div>

@@ -9,6 +9,10 @@ npm install
 npm run dev
 ```
 
+## Highlights (v10.0)
+
+- **Diagonal Free-Endpoint Diodes** — Click-drag with the Diode tool (`1`) to place a diode at any angle between two grid intersections (press `R` mid-drag to flip polarity), ideal for dense diode-matrix ROMs. Single-click still places a standard horizontal diode, and dragging any selected diode's blue pin handles freely stretches or angles its legs. Marquee selection captures individual diode legs alongside bus wires for synchronized Arrow-key nudging.
+
 ## Highlights (v9)
 
 - **Persistent Standard ICs Library (`src/library/`)** — 15 built-in ICs (`NOT`, `NAND2`, `XOR2`, `MUX1bit`, `MUX5bit`, `MUX8bit`, `DLatch`, `DFlipFlop`, `Register5bit`, `Register8bit`, `HalfAdder`, `FullAdder`, `Incrementer5bit`, `Incrementer8bit`, `Adder8bit`) that stay available even when starting a **New** blank circuit. Every Standard IC has **both** a fast JS emulator (`src/emulators/`) and a real ERC-clean discrete DTL schematic you can X-Ray down to individual diodes and transistors (or **Fork** into `My Modules`).

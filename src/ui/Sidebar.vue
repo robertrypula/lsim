@@ -126,6 +126,7 @@ function itemsInGroup(groupId) {
 
             <div class="help-box">
                 <div><strong>Quick Controls</strong></div>
+                <div>• Click-drag <strong>Diode</strong> for diagonal placement</div>
                 <div>• Double-click <strong>ROM/RAM</strong> for live editor</div>
                 <div>• Uncheck <strong>Fast Emulator</strong> to X-Ray ICs</div>
                 <div>• <code>Ctrl+C/V/D</code> copy, paste, duplicate</div>

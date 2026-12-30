@@ -2,6 +2,20 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.0] - 2026-12-30
+
+### Added
+- Diagonal / free-endpoint `DIODE` placement via click-drag with the Diode tool (`1`), including live diagonal preview and pressing `R` mid-drag to reverse polarity (single-click still places a standard horizontal diode).
+- Draggable blue pin handles on selected `DIODE`s to freely stretch or angle either leg on the integer grid.
+- Marquee box-selection support for individual diode endpoints (`compEnds`), enabling synchronized Arrow-key nudging and dragging alongside wire endpoints.
+- `Swap Polarity` button and live `Len` / `Angle` readouts in the Inspector for free-endpoint diodes.
+
+### Changed
+- Pressing `R` on a selected free-endpoint diode rotates it 90° clockwise around its midpoint while preserving its exact integer span and length.
+- Updated world pin resolution, module bounds, segment hit-testing, junction splitting, copy/paste/duplicate, and X-Ray rendering to support free-endpoint diodes natively with zero changes to `engine.js` or `compiler.js`.
+
+---
+
 ## [0.9.4] - 2026-12-30
 
 ### Added

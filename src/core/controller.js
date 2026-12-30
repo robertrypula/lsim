@@ -12,6 +12,9 @@ import {
     getModuleMetrics,
     getComponentWorldPins,
     getComponentWorldBounds,
+    isFreeEndpointComp,
+    rotateFreeEndpoints,
+    promoteToFreeEndpointDiode,
     buildBusWireSegments,
     mergeCollinearWires,
     rectsIntersect,
@@ -33,6 +36,7 @@ const FRAME_SIM_BUDGET_MS = 10; // Caps simulation CPU time per frame so 60 FPS 
 function createEmptySelection() {
     return {
         components: new Set(),
+        compEnds: new Set(),
         wires: new Set(),
         wireEnds: new Set(),
     };
@@ -119,6 +123,7 @@ export class SimulatorController {
             marqueeBaseSelection: null,
         };
         this.wireDraft = null;
+        this.diodeDraft = null;
         this.marquee = null;
         this.ghost = null;
         this._spaceDown = false;
@@ -203,6 +208,7 @@ export class SimulatorController {
     _selectionCount() {
         return (
             this.selection.components.size +
+            this.selection.compEnds.size +
             this.selection.wires.size +
             this.selection.wireEnds.size
         );
@@ -211,6 +217,7 @@ export class SimulatorController {
     _cloneSelection(sel) {
         return {
             components: new Set(sel.components),
+            compEnds: new Set(sel.compEnds),
             wires: new Set(sel.wires),
             wireEnds: new Set(sel.wireEnds),
         };
@@ -225,6 +232,33 @@ export class SimulatorController {
             if (this.selection.components.has(comp.id)) {
                 comp.x += dx;
                 comp.y += dy;
+                if (isFreeEndpointComp(comp)) {
+                    comp.x2 += dx;
+                    comp.y2 += dy;
+                }
+            } else if (comp.moduleId === 'DIODE') {
+                const end0 = this.selection.compEnds.has(`${comp.id}:0`);
+                const end1 = this.selection.compEnds.has(`${comp.id}:1`);
+                if (end0 && end1) {
+                    comp.x += dx;
+                    comp.y += dy;
+                    if (isFreeEndpointComp(comp)) {
+                        comp.x2 += dx;
+                        comp.y2 += dy;
+                    }
+                } else if (end0) {
+                    promoteToFreeEndpointDiode(comp, this.project, STANDARD_MODULES);
+                    if (comp.x + dx !== comp.x2 || comp.y + dy !== comp.y2) {
+                        comp.x += dx;
+                        comp.y += dy;
+                    }
+                } else if (end1) {
+                    promoteToFreeEndpointDiode(comp, this.project, STANDARD_MODULES);
+                    if (comp.x2 + dx !== comp.x || comp.y2 + dy !== comp.y) {
+                        comp.x2 += dx;
+                        comp.y2 += dy;
+                    }
+                }
             }
         }
 
@@ -254,7 +288,9 @@ export class SimulatorController {
 
         const pointsToSplit = [];
         for (const comp of mod.components) {
-            if (this.selection.components.has(comp.id)) {
+            const hasEnd0 = this.selection.compEnds.has(`${comp.id}:0`);
+            const hasEnd1 = this.selection.compEnds.has(`${comp.id}:1`);
+            if (this.selection.components.has(comp.id) || hasEnd0 || hasEnd1) {
                 for (const p of getComponentWorldPins(comp, this.project, STANDARD_MODULES)) {
                     pointsToSplit.push([p.wx, p.wy]);
                 }
@@ -281,6 +317,11 @@ export class SimulatorController {
         for (const key of Array.from(this.selection.wireEnds)) {
             const wid = key.slice(0, key.lastIndexOf(':'));
             if (!validWireIds.has(wid)) this.selection.wireEnds.delete(key);
+        }
+        const validCompIds = new Set(mod.components.map((c) => c.id));
+        for (const key of Array.from(this.selection.compEnds)) {
+            const cid = key.slice(0, key.lastIndexOf(':'));
+            if (!validCompIds.has(cid)) this.selection.compEnds.delete(key);
         }
     }
 
@@ -504,6 +545,10 @@ export class SimulatorController {
         for (const c of comps) {
             if (c.x < minX) minX = c.x;
             if (c.y < minY) minY = c.y;
+            if (isFreeEndpointComp(c)) {
+                if (c.x2 < minX) minX = c.x2;
+                if (c.y2 < minY) minY = c.y2;
+            }
         }
         for (const w of wires) {
             minX = Math.min(minX, w.x1, w.x2);
@@ -558,6 +603,10 @@ export class SimulatorController {
             clone.id = nextId(isPrimitive(clone.moduleId) ? 'c' : 'm');
             clone.x += dx;
             clone.y += dy;
+            if (isFreeEndpointComp(clone)) {
+                clone.x2 += dx;
+                clone.y2 += dy;
+            }
             if (clone.moduleId === 'PORT' && clone.props) {
                 clone.props.portId = nextId('port');
             }
@@ -683,6 +732,7 @@ export class SimulatorController {
         this.tool = tool;
         this.placeModuleId = tool === 'place' ? moduleId : null;
         this.wireDraft = null;
+        this.diodeDraft = null;
         this.marquee = null;
         this.ghost = null;
         this._emitUi();
@@ -705,6 +755,7 @@ export class SimulatorController {
         this.clearSelection();
         this.openMemoryCompId = null;
         this.wireDraft = null;
+        this.diodeDraft = null;
         this.marquee = null;
         this.ghost = null;
         this.statusMessage = '';
@@ -860,6 +911,10 @@ export class SimulatorController {
 
     rotateAction() {
         if (this.isReadOnlyView()) return;
+        if (this._pointer.mode === 'placeDiode' && this.diodeDraft) {
+            this.diodeDraft.reversed = !this.diodeDraft.reversed;
+            return;
+        }
         if (this.tool === 'wire' && !this.isReadOnlyView()) {
             this.wireFlipCorner = !this.wireFlipCorner;
             if (this.wireDraft) this.wireDraft.flipCorner = this.wireFlipCorner;
@@ -874,10 +929,44 @@ export class SimulatorController {
             const mod = this.getActiveModule();
             this._pushUndo(this._snapshot());
             for (const comp of mod.components) {
-                if (this.selection.components.has(comp.id)) {
+                if (!this.selection.components.has(comp.id)) continue;
+                if (isFreeEndpointComp(comp)) {
+                    const rot = rotateFreeEndpoints(comp.x, comp.y, comp.x2, comp.y2);
+                    comp.x = rot.x;
+                    comp.y = rot.y;
+                    comp.x2 = rot.x2;
+                    comp.y2 = rot.y2;
+                } else {
                     comp.rotation = (comp.rotation + 1) & 3;
                 }
             }
+            this._finalizeMovedGeometry();
+            this.recompile();
+        }
+    }
+
+    reverseSelectedDiode() {
+        if (this.isReadOnlyView()) return;
+        if (this.selection.components.size === 0) return;
+        const mod = this.getActiveModule();
+        let changed = false;
+        const snap = this._snapshot();
+        for (const comp of mod.components) {
+            if (!this.selection.components.has(comp.id) || comp.moduleId !== 'DIODE') continue;
+            if (isFreeEndpointComp(comp)) {
+                const tx = comp.x;
+                const ty = comp.y;
+                comp.x = comp.x2;
+                comp.y = comp.y2;
+                comp.x2 = tx;
+                comp.y2 = ty;
+            } else {
+                comp.rotation = (comp.rotation + 2) & 3;
+            }
+            changed = true;
+        }
+        if (changed) {
+            this._pushUndo(snap);
             this.recompile();
         }
     }
@@ -888,8 +977,12 @@ export class SimulatorController {
         const mod = this.getActiveModule();
         this._pushUndo(this._snapshot());
 
-        if (this.selection.components.size > 0) {
-            mod.components = mod.components.filter((c) => !this.selection.components.has(c.id));
+        const compIdsToRemove = new Set(this.selection.components);
+        for (const key of this.selection.compEnds) {
+            compIdsToRemove.add(key.slice(0, key.lastIndexOf(':')));
+        }
+        if (compIdsToRemove.size > 0) {
+            mod.components = mod.components.filter((c) => !compIdsToRemove.has(c.id));
         }
 
         const wireIdsToRemove = new Set(this.selection.wires);
@@ -1245,6 +1338,11 @@ export class SimulatorController {
         const additive = e.shiftKey;
 
         if (this.tool === 'place' && this.placeModuleId && !this.isReadOnlyView()) {
+            if (this.placeModuleId === 'DIODE') {
+                this._pointer.mode = 'placeDiode';
+                this.diodeDraft = { x1: gx, y1: gy, x2: gx, y2: gy, reversed: false };
+                return;
+            }
             this._pushUndo(this._snapshot());
             const comp = this._createInstance(this.placeModuleId, gx, gy, this.placeRotation);
             mod.components.push(comp);
@@ -1277,7 +1375,7 @@ export class SimulatorController {
         const endTol = this._gridTol(6.5);
         const wireTol = this._gridTol(5.5);
 
-        // 1. Hit-test any already-selected wire endpoint handle first
+        // 1. Hit-test any already-selected wire or diode endpoint handle first
         const hitSelectedEnds = [];
         for (const w of mod.wires) {
             if ((this.selection.wires.has(w.id) || this.selection.wireEnds.has(`${w.id}:1`)) &&
@@ -1289,10 +1387,38 @@ export class SimulatorController {
                 hitSelectedEnds.push(`${w.id}:2`);
             }
         }
-        if (hitSelectedEnds.length > 0 && !additive) {
-            if (this.selection.components.size === 0 && this.selection.wires.size === 1 && this.selection.wireEnds.size === 0) {
+        const hitSelectedCompEnds = [];
+        for (const comp of mod.components) {
+            if (comp.moduleId !== 'DIODE') continue;
+            const isSelComp = this.selection.components.has(comp.id);
+            const has0 = this.selection.compEnds.has(`${comp.id}:0`);
+            const has1 = this.selection.compEnds.has(`${comp.id}:1`);
+            if (!isSelComp && !has0 && !has1) continue;
+            const pins = getComponentWorldPins(comp, this.project, STANDARD_MODULES);
+            if (pins.length < 2) continue;
+            if ((isSelComp || has0) && Math.hypot(gfx - pins[0].wx, gfy - pins[0].wy) < endTolSelected) {
+                hitSelectedCompEnds.push(`${comp.id}:0`);
+            }
+            if ((isSelComp || has1) && Math.hypot(gfx - pins[1].wx, gfy - pins[1].wy) < endTolSelected) {
+                hitSelectedCompEnds.push(`${comp.id}:1`);
+            }
+        }
+        if ((hitSelectedEnds.length > 0 || hitSelectedCompEnds.length > 0) && !additive) {
+            const singleWire =
+                this.selection.components.size === 0 &&
+                this.selection.compEnds.size === 0 &&
+                this.selection.wires.size === 1 &&
+                this.selection.wireEnds.size === 0;
+            const singleDiode =
+                this.selection.components.size === 1 &&
+                this.selection.compEnds.size === 0 &&
+                this.selection.wires.size === 0 &&
+                this.selection.wireEnds.size === 0 &&
+                hitSelectedCompEnds.length > 0;
+            if (singleWire || singleDiode) {
                 this.clearSelection();
                 for (const key of hitSelectedEnds) this.selection.wireEnds.add(key);
+                for (const key of hitSelectedCompEnds) this.selection.compEnds.add(key);
             }
             this._beginDragSelection(gx, gy, null);
             return;
@@ -1438,11 +1564,51 @@ export class SimulatorController {
             return;
         }
 
+        if (mode === 'placeDiode' && this.diodeDraft) {
+            const d = this.diodeDraft;
+            this.diodeDraft = null;
+            this._pushUndo(this._snapshot());
+            let comp;
+            if (d.x1 !== d.x2 || d.y1 !== d.y2) {
+                const inX = d.reversed ? d.x2 : d.x1;
+                const inY = d.reversed ? d.y2 : d.y1;
+                const outX = d.reversed ? d.x1 : d.x2;
+                const outY = d.reversed ? d.y1 : d.y2;
+                comp = {
+                    id: nextId('c'),
+                    moduleId: 'DIODE',
+                    x: inX,
+                    y: inY,
+                    x2: outX,
+                    y2: outY,
+                    rotation: 0,
+                    props: { scale: 1, customWidth: 0, customHeight: 0 },
+                };
+            } else {
+                comp = this._createInstance('DIODE', d.x1, d.y1, this.placeRotation);
+            }
+            mod.components.push(comp);
+            const pins = getComponentWorldPins(comp, this.project, STANDARD_MODULES);
+            for (const p of pins) {
+                mod.wires = splitWiresAtPoint(mod.wires, p.wx, p.wy);
+            }
+            mod.wires = cleanWires(mod.wires);
+            this.clearSelection();
+            this.selection.components.add(comp.id);
+            this.recompile();
+        }
+
         if (mode === 'wire' && this.wireDraft) {
             this.wireDraft.x2 = gx;
             this.wireDraft.y2 = gy;
             this.wireDraft.lanes = this.busLanes;
             this.wireDraft.flipCorner = this.wireFlipCorner;
+            return;
+        }
+
+        if (mode === 'placeDiode' && this.diodeDraft) {
+            this.diodeDraft.x2 = gx;
+            this.diodeDraft.y2 = gy;
             return;
         }
 
@@ -1488,6 +1654,36 @@ export class SimulatorController {
             : createEmptySelection();
 
         for (const comp of mod.components) {
+            if (comp.moduleId === 'DIODE') {
+                const pins = getComponentWorldPins(comp, this.project, STANDARD_MODULES);
+                if (pins.length >= 2) {
+                    const in0 = inside(pins[0].wx, pins[0].wy);
+                    const in1 = inside(pins[1].wx, pins[1].wy);
+                    if (in0 && in1) {
+                        next.components.add(comp.id);
+                        next.compEnds.delete(`${comp.id}:0`);
+                        next.compEnds.delete(`${comp.id}:1`);
+                        continue;
+                    }
+                    if (in0) {
+                        if (!next.components.has(comp.id)) next.compEnds.add(`${comp.id}:0`);
+                        continue;
+                    }
+                    if (in1) {
+                        if (!next.components.has(comp.id)) next.compEnds.add(`${comp.id}:1`);
+                        continue;
+                    }
+                    if (isFreeEndpointComp(comp)) {
+                        // Also allow selecting whole free diode when dragging box across its center body
+                        const mx = (comp.x + comp.x2) / 2;
+                        const my = (comp.y + comp.y2) / 2;
+                        if (inside(mx, my)) {
+                            next.components.add(comp.id);
+                        }
+                        continue;
+                    }
+                }
+            }
             const cb = getComponentWorldBounds(comp, this.project, STANDARD_MODULES);
             if (rectsIntersect(box, cb)) {
                 next.components.add(comp.id);
@@ -1887,6 +2083,7 @@ export class SimulatorController {
                 selection: this.selection,
                 tool: this.tool,
                 wireDraft: this.wireDraft,
+                diodeDraft: this.diodeDraft,
                 marquee: this.marquee,
                 ghost: this.ghost,
                 showInternals: this.showInternals,
@@ -1919,7 +2116,18 @@ export class SimulatorController {
         };
 
         for (const c of activeMod.components) {
-            if (this.selection.components.has(c.id)) inc(c.x, c.y);
+            if (this.selection.components.has(c.id)) {
+                inc(c.x, c.y);
+                if (isFreeEndpointComp(c)) inc(c.x2, c.y2);
+            } else if (c.moduleId === 'DIODE') {
+                const has0 = this.selection.compEnds.has(`${c.id}:0`);
+                const has1 = this.selection.compEnds.has(`${c.id}:1`);
+                if (has0 || has1) {
+                    const pins = getComponentWorldPins(c, this.project, STANDARD_MODULES);
+                    if (has0 && pins[0]) inc(pins[0].wx, pins[0].wy);
+                    if (has1 && pins[1]) inc(pins[1].wx, pins[1].wy);
+                }
+            }
         }
         for (const w of activeMod.wires) {
             if (this.selection.wires.has(w.id)) {
@@ -1943,6 +2151,7 @@ export class SimulatorController {
 
         if (
             this.selection.components.size === 1 &&
+            this.selection.compEnds.size === 0 &&
             this.selection.wires.size === 0 &&
             this.selection.wireEnds.size === 0 &&
             activeMod
@@ -1951,10 +2160,22 @@ export class SimulatorController {
             const c = activeMod.components.find((item) => item.id === compId);
             if (c) {
                 const primLayout = isPrimitive(c.moduleId) ? getPrimitiveLayout(c) : null;
+                const freeDiode = isFreeEndpointComp(c);
+                const freeLen = freeDiode ? Math.hypot(c.x2 - c.x, c.y2 - c.y) : null;
+                const freeAngleDeg = freeDiode
+                    ? Math.round((Math.atan2(c.y2 - c.y, c.x2 - c.x) * 180) / Math.PI)
+                    : null;
                 selectedComponent = {
                     ...c,
                     props: { ...(c.props || {}) },
                     isPrimitive: isPrimitive(c.moduleId),
+                    isFreeEndpoint: freeDiode,
+                    diodeSpan: freeDiode
+                        ? {
+                            length: Number(freeLen.toFixed(2)),
+                            angleDeg: freeAngleDeg,
+                        }
+                        : null,
                     layoutSize: primLayout
                         ? {
                             width: primLayout.width,
@@ -1983,6 +2204,7 @@ export class SimulatorController {
             }
         } else if (
             this.selection.components.size === 0 &&
+            this.selection.compEnds.size === 0 &&
             this.selection.wires.size === 1 &&
             this.selection.wireEnds.size === 0 &&
             activeMod
@@ -2052,6 +2274,7 @@ export class SimulatorController {
             selectionSummary: {
                 total: this._selectionCount(),
                 components: this.selection.components.size,
+                compEnds: this.selection.compEnds.size,
                 wires: this.selection.wires.size,
                 wireEnds: this.selection.wireEnds.size,
                 bounds: this._computeSelectionBounds(activeMod),

@@ -1,5 +1,5 @@
 import { isPrimitive, getPrimitiveLayout, getDisplayColor } from './model.js';
-import { resolveModuleDef, getModuleMetrics, rotateOffset, buildBusWireSegments } from './geometry.js';
+import { resolveModuleDef, getModuleMetrics, getComponentWorldPins, isFreeEndpointComp, rotateOffset, buildBusWireSegments } from './geometry.js';
 import { formatWord, clampDataBits } from './memory-format.js';
 import { STANDARD_MODULES } from '../library/index.js';
 import { EMULATORS } from '../emulators/index.js';
@@ -20,6 +20,7 @@ export function renderCanvas(ctx, width, height, state) {
         selection,
         tool,
         wireDraft,
+        diodeDraft,
         marquee,
         ghost,
         showInternals,
@@ -78,6 +79,10 @@ export function renderCanvas(ctx, width, height, state) {
         drawWireDraft(ctx, wireDraft, camera.gridSize);
     }
 
+    if (diodeDraft) {
+        drawDiodeDraft(ctx, diodeDraft, camera.gridSize);
+    }
+
     if (marquee) {
         const gs = camera.gridSize;
         const x = Math.min(marquee.x1, marquee.x2) * gs;
@@ -94,7 +99,7 @@ export function renderCanvas(ctx, width, height, state) {
         ctx.restore();
     }
 
-    if (tool === 'place' && ghost) {
+    if (tool === 'place' && ghost && !diodeDraft) {
         ctx.save();
         ctx.globalAlpha = 0.65;
         drawComponent(ctx, ghost, {
@@ -444,6 +449,39 @@ function drawSchematicContent(ctx, opts) {
         });
     }
 
+    // Endpoint handles for selected DIODEs & selected diode endpoints (drag to angle freely)
+    if (isRoot && selection) {
+        for (const comp of moduleDef.components) {
+            if (comp.moduleId !== 'DIODE') continue;
+            const isSelComp = !!selection.components?.has(comp.id);
+            const end0Sel = !!selection.compEnds?.has(`${comp.id}:0`);
+            const end1Sel = !!selection.compEnds?.has(`${comp.id}:1`);
+            if (!isSelComp && !end0Sel && !end1Sel) continue;
+
+            const pins = getComponentWorldPins(comp, project, STANDARD_MODULES);
+            if (pins.length < 2) continue;
+
+            if (isSelComp || end0Sel) {
+                ctx.fillStyle = COLOR_ACCENT;
+                ctx.strokeStyle = '#0f172a';
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.arc(pins[0].wx * gridSize, pins[0].wy * gridSize, 3.8, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            }
+            if (isSelComp || end1Sel) {
+                ctx.fillStyle = COLOR_ACCENT;
+                ctx.strokeStyle = '#0f172a';
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.arc(pins[1].wx * gridSize, pins[1].wy * gridSize, 3.8, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            }
+        }
+    }
+
     if (view?.junctionDots) {
         for (const [jx, jy] of view.junctionDots) {
             const info = getPointNetInfo(view, compilation, jx, jy);
@@ -639,7 +677,136 @@ function drawPrimitive(ctx, comp, opts) {
     } = opts;
 
     const layout = getPrimitiveLayout(comp);
+    const isFreeDiode = isFreeEndpointComp(comp);
     const u = gs * 4 * (layout.scale || 1);
+
+    if (isFreeDiode) {
+        const inInfo = getPointNetInfo(view, compilation, comp.x, comp.y);
+        const outInfo = getPointNetInfo(view, compilation, comp.x2, comp.y2);
+        const hasErr = inInfo.isError || outInfo.isError;
+        const conducting = !hasErr && !inInfo.isFloating && inInfo.val === 0 && !outInfo.isFloating;
+        const fx = transistorFx || 'pulse';
+
+        const pulse = (fx === 'pulse' && view)
+            ? getSwitchPulse(transistorTracker, `${instancePath}/${comp.id}`, conducting, nowMs)
+            : { alpha: 0, toActive: conducting };
+
+        const x0 = comp.x * gs;
+        const y0 = comp.y * gs;
+        const x1 = comp.x2 * gs;
+        const y1 = comp.y2 * gs;
+        const mx = (x0 + x1) / 2;
+        const my = (y0 + y1) / 2;
+        const halfLen = Math.hypot(x1 - x0, y1 - y0) / 2;
+        const angle = Math.atan2(y1 - y0, x1 - x0);
+        const scaleFactor = Number(comp.props?.scale) || 1;
+        const maxB = Math.max(2.4, 2 * scaleFactor * gs * 0.64);
+        const b = Math.max(2.2, Math.min(maxB, halfLen * 0.52));
+
+        ctx.save();
+        ctx.translate(mx, my);
+        ctx.rotate(angle);
+
+        if (isSelected) {
+            ctx.strokeStyle = COLOR_ACCENT;
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.1)';
+            ctx.lineWidth = 1.4;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            ctx.roundRect(-halfLen - 3, -b - 3, (halfLen + 3) * 2, (b + 3) * 2, 4);
+            ctx.fill();
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        const lw = Math.max(1.3, Math.min(2.2, b * 0.2));
+        ctx.lineWidth = lw;
+        ctx.strokeStyle = inInfo.color;
+        ctx.beginPath();
+        ctx.moveTo(-halfLen, 0);
+        ctx.lineTo(-b, 0);
+        ctx.stroke();
+
+        ctx.strokeStyle = outInfo.color;
+        ctx.beginPath();
+        ctx.moveTo(b, 0);
+        ctx.lineTo(halfLen, 0);
+        ctx.stroke();
+
+        let fillStyle = '#1e293b';
+        if (hasErr) {
+            fillStyle = 'rgba(239, 68, 68, 0.2)';
+        } else if (pulse.alpha > 0) {
+            fillStyle = pulse.toActive
+                ? `rgba(34, 197, 94, ${(0.24 + pulse.alpha * 0.34).toFixed(3)})`
+                : `rgba(56, 189, 248, ${(pulse.alpha * 0.32).toFixed(3)})`;
+        } else if (conducting) {
+            fillStyle = fx === 'off' ? 'rgba(34, 197, 94, 0.14)' : 'rgba(34, 197, 94, 0.22)';
+        }
+
+        const strokeColor = hasErr
+            ? COLOR_ERROR
+            : conducting
+                ? (fx === 'off' ? '#cbd5e1' : COLOR_HIGH)
+                : '#cbd5e1';
+
+        ctx.fillStyle = fillStyle;
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = Math.max(1.3, Math.min(2.0, b * 0.19));
+        ctx.beginPath();
+        ctx.moveTo(b, -b);
+        ctx.lineTo(b, b);
+        ctx.lineTo(-b * 0.94, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        if ((fx === 'conduction' || fx === 'pulse') && conducting && !hasErr) {
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
+            ctx.lineWidth = Math.max(1.1, b * 0.15);
+            ctx.beginPath();
+            ctx.moveTo(b * 0.75, 0);
+            ctx.lineTo(-b * 0.56, 0);
+            ctx.stroke();
+        }
+
+        // Cathode bar
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = lw;
+        ctx.beginPath();
+        ctx.moveTo(-b, -b * 1.06);
+        ctx.lineTo(-b, b * 1.06);
+        ctx.stroke();
+
+        if (pulse.alpha > 0 && !hasErr) {
+            ctx.strokeStyle = pulse.toActive
+                ? `rgba(34, 197, 94, ${(pulse.alpha * 0.82).toFixed(3)})`
+                : `rgba(56, 189, 248, ${(pulse.alpha * 0.82).toFixed(3)})`;
+            ctx.lineWidth = 1.9;
+            const s = 1 + (1 - pulse.alpha) * 0.28;
+            ctx.beginPath();
+            ctx.moveTo(b * s, -b * s);
+            ctx.lineTo(b * s, b * s);
+            ctx.lineTo(-b * 0.94 * s, 0);
+            ctx.closePath();
+            ctx.stroke();
+        }
+
+        if (effectiveGridPx >= 4) {
+            ctx.fillStyle = inInfo.color;
+            ctx.beginPath();
+            ctx.arc(-halfLen, 0, 2.3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = outInfo.color;
+            ctx.beginPath();
+            ctx.arc(halfLen, 0, 2.3, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        ctx.restore();
+        return;
+    }
+
     const pinInfos = layout.pins.map((p) => {
         const [rx, ry] = rotateOffset(p.dx, p.dy, comp.rotation);
         return getPointNetInfo(view, compilation, comp.x + rx, comp.y + ry);
@@ -1753,5 +1920,58 @@ function drawWireDraft(ctx, draft, gs) {
         ctx.arc(s.x2 * gs, s.y2 * gs, 2.4, 0, Math.PI * 2);
         ctx.fill();
     }
+    ctx.restore();
+}
+
+function drawDiodeDraft(ctx, draft, gs) {
+    if (draft.x1 === draft.x2 && draft.y1 === draft.y2) return;
+    const inX = (draft.reversed ? draft.x2 : draft.x1) * gs;
+    const inY = (draft.reversed ? draft.y2 : draft.y1) * gs;
+    const outX = (draft.reversed ? draft.x1 : draft.x2) * gs;
+    const outY = (draft.reversed ? draft.y1 : draft.y2) * gs;
+    const mx = (inX + outX) / 2;
+    const my = (inY + outY) / 2;
+    const halfLen = Math.hypot(outX - inX, outY - inY) / 2;
+    const angle = Math.atan2(outY - inY, outX - inX);
+    const b = Math.max(2.4, Math.min(2 * gs * 0.64, halfLen * 0.52));
+
+    ctx.save();
+    ctx.globalAlpha = 0.85;
+    ctx.translate(mx, my);
+    ctx.rotate(angle);
+
+    ctx.strokeStyle = COLOR_ACCENT;
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(-halfLen, 0);
+    ctx.lineTo(-b, 0);
+    ctx.moveTo(b, 0);
+    ctx.lineTo(halfLen, 0);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.2)';
+    ctx.strokeStyle = COLOR_ACCENT;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(b, -b);
+    ctx.lineTo(b, b);
+    ctx.lineTo(-b * 0.94, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Cathode bar
+    ctx.lineWidth = 2.1;
+    ctx.beginPath();
+    ctx.moveTo(-b, -b * 1.08);
+    ctx.lineTo(-b, b * 1.08);
+    ctx.stroke();
+
+    // Endpoint dots
+    ctx.fillStyle = COLOR_ACCENT;
+    ctx.beginPath();
+    ctx.arc(-halfLen, 0, 2.8, 0, Math.PI * 2);
+    ctx.arc(halfLen, 0, 2.8, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
 }
