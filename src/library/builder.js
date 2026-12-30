@@ -1,5 +1,9 @@
 import { getModuleMetrics, getComponentWorldPins, splitWiresAtPoint, cleanWires } from '../core/geometry.js';
 
+export function ceilMult(v, m) {
+    return Math.ceil(v / m) * m;
+}
+
 export function ceilEven(v) {
     const n = Math.ceil(v);
     return n % 2 === 0 ? n : n + 1;

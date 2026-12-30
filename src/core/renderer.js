@@ -24,6 +24,8 @@ export function renderCanvas(ctx, width, height, state) {
         ghost,
         showInternals,
         showModuleLabels,
+        showModuleBg = true,
+        showSwitchInternals = false,
         transistorFx = 'pulse',
         transistorTracker = null,
         nowMs = 0,
@@ -56,6 +58,8 @@ export function renderCanvas(ctx, width, height, state) {
         selection,
         showInternals,
         showModuleLabels,
+        showModuleBg,
+        showSwitchInternals,
         transistorFx,
         transistorTracker,
         nowMs,
@@ -103,6 +107,8 @@ export function renderCanvas(ctx, width, height, state) {
             isSelected: false,
             showInternals: false,
             showModuleLabels,
+            showModuleBg,
+            showSwitchInternals,
             transistorFx: 'off',
             transistorTracker: null,
             nowMs,
@@ -280,6 +286,8 @@ function drawSchematicContent(ctx, opts) {
         selection,
         showInternals,
         showModuleLabels,
+        showModuleBg,
+        showSwitchInternals,
         transistorFx,
         transistorTracker,
         nowMs,
@@ -339,6 +347,11 @@ function drawSchematicContent(ctx, opts) {
             isSelected: isSel,
             showInternals,
             showModuleLabels,
+            showModuleBg,
+            showSwitchInternals,
+            transistorFx,
+            transistorTracker,
+            nowMs,
             pressedButtons,
             isRoot,
             isSubmoduleStandalone,
@@ -369,6 +382,8 @@ function drawComponent(ctx, comp, opts) {
         isSelected,
         showInternals,
         showModuleLabels,
+        showModuleBg,
+        showSwitchInternals,
         transistorFx,
         transistorTracker,
         nowMs,
@@ -388,6 +403,7 @@ function drawComponent(ctx, comp, opts) {
             isSelected,
             instancePath,
             showLabels: showModuleLabels,
+            showSwitchInternals,
             transistorFx,
             transistorTracker,
             nowMs,
@@ -406,6 +422,11 @@ function drawComponent(ctx, comp, opts) {
             isSelected,
             showInternals,
             showModuleLabels,
+            showModuleBg,
+            showSwitchInternals,
+            transistorFx,
+            transistorTracker,
+            nowMs,
             pressedButtons,
             isRoot,
             depth,
@@ -522,6 +543,7 @@ function drawPrimitive(ctx, comp, opts) {
         isSelected,
         instancePath,
         showLabels,
+        showSwitchInternals,
         transistorFx,
         transistorTracker,
         nowMs,
@@ -530,8 +552,8 @@ function drawPrimitive(ctx, comp, opts) {
         standalonePortStates,
     } = opts;
 
-    const u = gs * 4;
     const layout = getPrimitiveLayout(comp);
+    const u = gs * 4 * (layout.scale || 1);
     const pinInfos = layout.pins.map((p) => {
         const [rx, ry] = rotateOffset(p.dx, p.dy, comp.rotation);
         return getPointNetInfo(view, compilation, comp.x + rx, comp.y + ry);
@@ -771,7 +793,7 @@ function drawPrimitive(ctx, comp, opts) {
             const isClock = comp.moduleId === 'CLOCK';
             const leadPx = layout.lead * gs;
             const boxW = layout.boxW * gs;
-            const boxH = gs * 3.8;
+            const boxH = layout.boxH * gs;
             const boxX = -(leadPx + boxW);
             const cx = boxX + boxW / 2;
 
@@ -784,36 +806,100 @@ function drawPrimitive(ctx, comp, opts) {
                 ctx.stroke();
             }
 
-            ctx.fillStyle = info.isError
-                ? 'rgba(239, 68, 68, 0.2)'
-                : closed
-                    ? '#1e293b'
-                    : 'rgba(34, 197, 94, 0.2)';
-            ctx.strokeStyle = info.isError ? COLOR_ERROR : closed ? '#64748b' : COLOR_HIGH;
-            ctx.lineWidth = 1.7;
-            ctx.beginPath();
-            ctx.roundRect(boxX, -boxH / 2, boxW, boxH, 5);
-            ctx.fill();
-            ctx.stroke();
+            if (!isClock && showSwitchInternals) {
+                // Real DTL switch internals: VCC pull-up (+) -> node -> SPST switch -> GND
+                ctx.fillStyle = showModuleBg ? 'rgba(15, 23, 42, 0.65)' : 'transparent';
+                ctx.strokeStyle = info.isError ? COLOR_ERROR : closed ? '#64748b' : COLOR_HIGH;
+                ctx.lineWidth = 1.3;
+                ctx.beginPath();
+                ctx.roundRect(boxX, -boxH / 2, boxW, boxH, 4);
+                ctx.fill();
+                ctx.stroke();
 
-            if (effectiveGridPx >= 3) {
-                ctx.fillStyle = closed ? '#94a3b8' : '#bbf7d0';
-                ctx.font = `bold ${Math.round(gs * 1.85)}px monospace`;
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                const txt = isClock ? (closed ? 'CLK0' : 'CLK1') : (closed ? '0' : '1');
-                ctx.fillText(txt, cx, 1);
+                const s = Math.min(boxW / 6, boxH / 4) * 3.1;
+                const nodeX = boxX + boxW * 0.64;
+                const swLeftX = boxX + boxW * 0.28;
+                const swRightX = nodeX;
 
+                // Output wire from node to right edge of box
+                ctx.strokeStyle = info.color;
+                ctx.lineWidth = 1.7;
+                ctx.beginPath();
+                ctx.moveTo(nodeX, 0);
+                ctx.lineTo(boxX + boxW, 0);
+                ctx.stroke();
+
+                // Pull-up resistor + (+) above node
+                drawMinimalPullUp(ctx, nodeX, 0, s * 0.56, info.color);
+                ctx.fillStyle = info.color;
+                ctx.beginPath();
+                ctx.arc(nodeX, 0, 1.8, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Left GND leg + minimal GND symbol
+                ctx.strokeStyle = COLOR_LOW;
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.moveTo(swLeftX, 0);
+                ctx.lineTo(swLeftX, boxH * 0.26);
+                ctx.stroke();
+                drawMinimalGnd(ctx, swLeftX, boxH * 0.26, s * 0.55);
+
+                // SPST switch lever (closed = horizontal to GND, open = angled up)
+                ctx.strokeStyle = '#e2e8f0';
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                ctx.moveTo(swLeftX, 0);
+                if (closed) {
+                    ctx.lineTo(swRightX, 0);
+                } else {
+                    ctx.lineTo(swRightX - (swRightX - swLeftX) * 0.14, -boxH * 0.26);
+                }
+                ctx.stroke();
+
+                // Switch contact dots
+                ctx.fillStyle = '#e2e8f0';
+                ctx.beginPath();
+                ctx.arc(swLeftX, 0, 1.7, 0, Math.PI * 2);
+                ctx.arc(swRightX, 0, 1.7, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                ctx.fillStyle = info.isError
+                    ? 'rgba(239, 68, 68, 0.2)'
+                    : closed
+                        ? '#1e293b'
+                        : 'rgba(34, 197, 94, 0.2)';
+                ctx.strokeStyle = info.isError ? COLOR_ERROR : closed ? '#64748b' : COLOR_HIGH;
+                ctx.lineWidth = 1.7;
+                ctx.beginPath();
+                ctx.roundRect(boxX, -boxH / 2, boxW, boxH, 5);
+                ctx.fill();
+                ctx.stroke();
+
+                if (effectiveGridPx >= 2) {
+                    const txt = isClock ? (closed ? 'CLK0' : 'CLK1') : (closed ? '0' : '1');
+                    const fontPx = Math.max(8, Math.min(boxH * 0.52, (boxW - 6) / (txt.length * 0.65)));
+                    ctx.fillStyle = closed ? '#94a3b8' : '#bbf7d0';
+                    ctx.font = `bold ${Math.round(fontPx)}px monospace`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(txt, cx, 0.5);
+                }
+            }
+
+            if (effectiveGridPx >= 2) {
                 if (showLabels && comp.props?.label && !isClock) {
                     ctx.fillStyle = '#cbd5e1';
                     ctx.font = `${Math.round(gs * 1.55)}px sans-serif`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
                     ctx.fillText(comp.props.label, cx, -boxH / 2 - gs * 1.1);
                 }
 
                 if (!isClock && comp.props?.hotkey) {
                     const keyTxt = comp.props.hotkey.toUpperCase();
-                    const kw = gs * 2.2;
-                    const kh = gs * 2.2;
+                    const kw = Math.min(boxH, gs * 2.2);
+                    const kh = kw;
                     const kx = boxX - kw - gs * 0.45;
                     const ky = -kh / 2;
                     ctx.fillStyle = '#0f172a';
@@ -824,7 +910,9 @@ function drawPrimitive(ctx, comp, opts) {
                     ctx.fill();
                     ctx.stroke();
                     ctx.fillStyle = '#bae6fd';
-                    ctx.font = `bold ${Math.round(gs * 1.4)}px monospace`;
+                    ctx.font = `bold ${Math.max(8, Math.round(kh * 0.64))}px monospace`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
                     ctx.fillText(keyTxt, kx + kw / 2, 0.5);
                 }
             }
@@ -834,9 +922,11 @@ function drawPrimitive(ctx, comp, opts) {
         case 'BUTTON': {
             const info = pinInfos[0];
             const pressed = !!pressedButtons?.has(comp.id);
+            const activeHigh = comp.props?.activeHigh !== false;
+            const gndClosed = activeHigh ? !pressed : pressed;
             const leadPx = layout.lead * gs;
             const boxW = layout.boxW * gs;
-            const boxH = gs * 3.8;
+            const boxH = layout.boxH * gs;
             const boxX = -(leadPx + boxW);
             const cx = boxX + boxW / 2;
 
@@ -849,24 +939,79 @@ function drawPrimitive(ctx, comp, opts) {
                 ctx.stroke();
             }
 
-            ctx.fillStyle = info.isError
-                ? 'rgba(239, 68, 68, 0.2)'
-                : pressed
-                    ? 'rgba(56, 189, 248, 0.25)'
-                    : '#1e293b';
-            ctx.strokeStyle = info.isError ? COLOR_ERROR : pressed ? COLOR_ACCENT : '#64748b';
-            ctx.lineWidth = 1.7;
-            ctx.beginPath();
-            ctx.roundRect(boxX, -boxH / 2, boxW, boxH, 11);
-            ctx.fill();
-            ctx.stroke();
+            if (showSwitchInternals) {
+                // Real DTL push-button internals: VCC pull-up (+) -> node -> pushbutton bridge -> GND
+                ctx.fillStyle = showModuleBg ? 'rgba(15, 23, 42, 0.65)' : 'transparent';
+                ctx.strokeStyle = info.isError ? COLOR_ERROR : pressed ? COLOR_ACCENT : '#64748b';
+                ctx.lineWidth = 1.3;
+                ctx.beginPath();
+                ctx.roundRect(boxX, -boxH / 2, boxW, boxH, 6);
+                ctx.fill();
+                ctx.stroke();
 
-            ctx.fillStyle = info.val === 1 ? COLOR_HIGH : '#475569';
-            ctx.beginPath();
-            ctx.arc(cx, 0, gs * (pressed ? 0.85 : 1.1), 0, Math.PI * 2);
-            ctx.fill();
+                const s = Math.min(boxW / 6, boxH / 4) * 3.1;
+                const nodeX = boxX + boxW * 0.66;
+                const swLeftX = boxX + boxW * 0.26;
 
-            if (effectiveGridPx >= 3) {
+                ctx.strokeStyle = info.color;
+                ctx.lineWidth = 1.7;
+                ctx.beginPath();
+                ctx.moveTo(nodeX, 0);
+                ctx.lineTo(boxX + boxW, 0);
+                ctx.stroke();
+
+                drawMinimalPullUp(ctx, nodeX, 0, s * 0.56, info.color);
+                ctx.fillStyle = info.color;
+                ctx.beginPath();
+                ctx.arc(nodeX, 0, 1.8, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = COLOR_LOW;
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.moveTo(swLeftX, 0);
+                ctx.lineTo(swLeftX, boxH * 0.26);
+                ctx.stroke();
+                drawMinimalGnd(ctx, swLeftX, boxH * 0.26, s * 0.55);
+
+                // Push-button bridge bar + stem (touches contacts when gndClosed, lifted when open)
+                const barY = gndClosed ? -1.5 : -boxH * 0.22;
+                const midX = (swLeftX + nodeX) / 2;
+                ctx.strokeStyle = '#e2e8f0';
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                ctx.moveTo(swLeftX - 1, barY);
+                ctx.lineTo(nodeX + 1, barY);
+                ctx.moveTo(midX, barY);
+                ctx.lineTo(midX, barY - boxH * 0.22);
+                ctx.stroke();
+
+                ctx.fillStyle = '#e2e8f0';
+                ctx.beginPath();
+                ctx.arc(swLeftX, 0, 1.7, 0, Math.PI * 2);
+                ctx.arc(nodeX, 0, 1.7, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                ctx.fillStyle = info.isError
+                    ? 'rgba(239, 68, 68, 0.2)'
+                    : pressed
+                        ? 'rgba(56, 189, 248, 0.25)'
+                        : '#1e293b';
+                ctx.strokeStyle = info.isError ? COLOR_ERROR : pressed ? COLOR_ACCENT : '#64748b';
+                ctx.lineWidth = 1.7;
+                ctx.beginPath();
+                ctx.roundRect(boxX, -boxH / 2, boxW, boxH, Math.min(11, boxH / 2));
+                ctx.fill();
+                ctx.stroke();
+
+                const plungerR = Math.min(boxW, boxH) * (pressed ? 0.22 : 0.28);
+                ctx.fillStyle = info.val === 1 ? COLOR_HIGH : '#475569';
+                ctx.beginPath();
+                ctx.arc(cx, 0, plungerR, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            if (effectiveGridPx >= 2) {
                 if (showLabels && comp.props?.label) {
                     ctx.fillStyle = '#cbd5e1';
                     ctx.font = `${Math.round(gs * 1.55)}px sans-serif`;
@@ -876,8 +1021,8 @@ function drawPrimitive(ctx, comp, opts) {
                 }
                 if (comp.props?.hotkey) {
                     const keyTxt = comp.props.hotkey.toUpperCase();
-                    const kw = gs * 2.2;
-                    const kh = gs * 2.2;
+                    const kw = Math.min(boxH, gs * 2.2);
+                    const kh = kw;
                     const kx = boxX - kw - gs * 0.45;
                     const ky = -kh / 2;
                     ctx.fillStyle = '#0f172a';
@@ -888,7 +1033,7 @@ function drawPrimitive(ctx, comp, opts) {
                     ctx.fill();
                     ctx.stroke();
                     ctx.fillStyle = '#bae6fd';
-                    ctx.font = `bold ${Math.round(gs * 1.4)}px monospace`;
+                    ctx.font = `bold ${Math.max(8, Math.round(kh * 0.64))}px monospace`;
                     ctx.textAlign = 'center';
                     ctx.textBaseline = 'middle';
                     ctx.fillText(keyTxt, kx + kw / 2, 0.5);
@@ -1155,6 +1300,8 @@ function drawModuleInstance(ctx, comp, opts) {
         isSelected,
         showInternals,
         showModuleLabels,
+        showModuleBg,
+        showSwitchInternals,
         transistorFx,
         transistorTracker,
         nowMs,
@@ -1180,7 +1327,7 @@ function drawModuleInstance(ctx, comp, opts) {
         comp.labelMode === 'hide' ? false :
         showModuleLabels;
 
-    const canXRay = effectiveXRay && !isEmulated && childView && depth < 6;
+    const canXRay = effectiveXRay && !isEmulated && childView && depth < 8;
 
     ctx.save();
     ctx.translate(comp.x * gs, comp.y * gs);
@@ -1189,7 +1336,9 @@ function drawModuleInstance(ctx, comp, opts) {
     const bw = metrics.width * gs;
     const bh = metrics.height * gs;
 
-    ctx.fillStyle = canXRay ? 'rgba(15, 23, 42, 0.72)' : 'rgba(30, 41, 59, 0.92)';
+    ctx.fillStyle = canXRay
+        ? (showModuleBg ? 'rgba(15, 23, 42, 0.55)' : 'transparent')
+        : 'rgba(30, 41, 59, 0.92)';
     ctx.strokeStyle = isSelected
         ? COLOR_ACCENT
         : metrics.hasPinCollision
@@ -1200,7 +1349,7 @@ function drawModuleInstance(ctx, comp, opts) {
     ctx.lineWidth = isSelected ? 2.2 : 1.5;
     ctx.beginPath();
     ctx.roundRect(0, 0, bw, bh, 5);
-    ctx.fill();
+    if (ctx.fillStyle !== 'rgba(0, 0, 0, 0)') ctx.fill();
     ctx.stroke();
 
     if (canXRay) {
@@ -1223,6 +1372,8 @@ function drawModuleInstance(ctx, comp, opts) {
             selection: null,
             showInternals: effectiveXRay,
             showModuleLabels,
+            showModuleBg,
+            showSwitchInternals,
             transistorFx,
             transistorTracker,
             nowMs,

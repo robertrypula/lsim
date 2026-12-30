@@ -209,8 +209,24 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, standar
     let hasPinCollision = false;
 
     const pins = ports.map((p) => {
-        const dx = Math.round((p.x - originX) / div);
-        const dy = Math.round((p.y - originY) / div);
+        let dx;
+        if (p.x <= minX + eps && Math.abs(minX - originX) < div) {
+            dx = 0;
+        } else if (p.x >= maxX - eps && maxX - minX > eps) {
+            dx = width;
+        } else {
+            dx = Math.round((p.x - originX) / div);
+        }
+
+        let dy;
+        if (hasInteriorTopPort && p.y <= minY + eps) {
+            dy = 0;
+        } else if (hasInteriorBotPort && p.y >= maxY - eps) {
+            dy = height;
+        } else {
+            dy = Math.round((p.y - originY) / div);
+        }
+
         const key = `${dx},${dy}`;
         if (seenPinCoords.has(key)) hasPinCollision = true;
         seenPinCoords.add(key);

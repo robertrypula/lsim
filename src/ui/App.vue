@@ -146,6 +146,8 @@ function handleImport(text) {
             @set-clock-hz="(v) => controller.setClockHz(v)"
             @toggle-show-internals="controller.toggleShowInternals()"
             @toggle-show-module-labels="controller.toggleShowModuleLabels()"
+            @toggle-show-module-bg="controller.toggleShowModuleBg()"
+            @toggle-show-switch-internals="controller.toggleShowSwitchInternals()"
             @set-transistor-fx="(m) => controller.setTransistorFx(m)"
             @clean-wires="controller.cleanActiveWires()"
             @undo="controller.undo()"

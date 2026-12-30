@@ -67,6 +67,8 @@ export class SimulatorController {
         this.wireFlipCorner = false;
         this.showInternals = false;
         this.showModuleLabels = true;
+        this.showModuleBg = true;
+        this.showSwitchInternals = false;
         this.transistorFx = 'pulse'; // 'off' | 'conduction' | 'pulse'
         this.transistorTracker = new Map();
         this.statusMessage = '';
@@ -989,6 +991,16 @@ export class SimulatorController {
         this._emitUi();
     }
 
+    toggleShowModuleBg() {
+        this.showModuleBg = !this.showModuleBg;
+        this._emitUi();
+    }
+
+    toggleShowSwitchInternals() {
+        this.showSwitchInternals = !this.showSwitchInternals;
+        this._emitUi();
+    }
+
     setTransistorFx(mode) {
         if (['off', 'conduction', 'pulse'].includes(mode)) {
             this.transistorFx = mode;
@@ -1004,7 +1016,7 @@ export class SimulatorController {
     }
 
     setZoom(nextZoom, anchorScreenX = null, anchorScreenY = null) {
-        const clamped = Math.max(0.25, Math.min(5.0, nextZoom));
+        const clamped = Math.max(0.05, Math.min(64.0, nextZoom));
         if (this.canvas) {
             const rect = this.canvas.getBoundingClientRect();
             const sx = anchorScreenX ?? rect.width / 2;
@@ -1067,7 +1079,7 @@ export class SimulatorController {
         const worldH = Math.max(8, (maxY - minY) * this.camera.gridSize);
         const availW = Math.max(100, rect.width - padPx * 2);
         const availH = Math.max(100, rect.height - padPx * 2);
-        const nextZoom = Math.max(0.25, Math.min(2.5, Math.min(availW / worldW, availH / worldH)));
+        const nextZoom = Math.max(0.1, Math.min(4.0, Math.min(availW / worldW, availH / worldH)));
 
         this.camera.zoom = nextZoom;
         const cx = ((minX + maxX) / 2) * this.camera.gridSize * nextZoom;
@@ -1879,6 +1891,8 @@ export class SimulatorController {
                 ghost: this.ghost,
                 showInternals: this.showInternals,
                 showModuleLabels: this.showModuleLabels,
+                showModuleBg: this.showModuleBg,
+                showSwitchInternals: this.showSwitchInternals,
                 transistorFx: this.transistorFx,
                 transistorTracker: this.transistorTracker,
                 nowMs: ts,
@@ -1948,6 +1962,9 @@ export class SimulatorController {
                             minW: primLayout.minW ?? primLayout.width,
                             minH: primLayout.minH ?? primLayout.height,
                             pinPitch: primLayout.pinPitch ?? null,
+                            lead: primLayout.lead ?? null,
+                            radiusUnits: primLayout.radiusUnits ?? null,
+                            scale: primLayout.scale ?? null,
                         }
                         : null,
                     worldPins: getComponentWorldPins(c, this.project, STANDARD_MODULES).map((p) => ({
@@ -2022,6 +2039,8 @@ export class SimulatorController {
             clockHz: this.clockHz,
             showInternals: this.showInternals,
             showModuleLabels: this.showModuleLabels,
+            showModuleBg: this.showModuleBg,
+            showSwitchInternals: this.showSwitchInternals,
             transistorFx: this.transistorFx,
             openMemoryCompId: this.openMemoryCompId,
             canUndo: this.undoStack.length > 0,

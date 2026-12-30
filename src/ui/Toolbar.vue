@@ -19,6 +19,8 @@ const emit = defineEmits([
     'setClockHz',
     'toggleShowInternals',
     'toggleShowModuleLabels',
+    'toggleShowModuleBg',
+    'toggleShowSwitchInternals',
     'setTransistorFx',
     'cleanWires',
     'undo',
@@ -208,6 +210,22 @@ function handleFile(e) {
                     @click="emit('toggleShowInternals')"
                 >
                     X-Ray
+                </button>
+                <button
+                    class="btn"
+                    :class="{ active: ui.showModuleBg }"
+                    title="Toggle dark background fill inside X-Rayed submodule boxes"
+                    @click="emit('toggleShowModuleBg')"
+                >
+                    Box BG
+                </button>
+                <button
+                    class="btn"
+                    :class="{ active: ui.showSwitchInternals }"
+                    title="Show internal pull-up resistor & switch-to-GND schematic inside switches and push buttons"
+                    @click="emit('toggleShowSwitchInternals')"
+                >
+                    SW X-Ray
                 </button>
                 <button
                     class="btn"

@@ -50,10 +50,38 @@ const hotkeyOverridesTool = computed(() => {
     return !!k && RESERVED_KEYS.has(k);
 });
 
-const isResizablePrim = computed(() => {
+const PRIM_SCALES = [
+    { value: 0.25, label: '1/4x' },
+    { value: 0.5, label: '1/2x' },
+    { value: 1, label: '1x' },
+    { value: 2, label: '2x' },
+];
+
+const isPinSpacedPrim = computed(() => {
     const id = props.ui.selectedComponent?.moduleId;
     return ['SEVEN_SEG', 'BUS_DISPLAY', 'ROM', 'RAM'].includes(id);
 });
+
+const isBoxResizablePrim = computed(() => {
+    const id = props.ui.selectedComponent?.moduleId;
+    return ['SEVEN_SEG', 'BUS_DISPLAY', 'ROM', 'RAM', 'INPUT_SWITCH', 'BUTTON', 'CLOCK'].includes(id);
+});
+
+function stepLead(delta) {
+    const c = props.ui.selectedComponent;
+    if (!c) return;
+    const cur = c.layoutSize?.lead ?? c.props?.lead ?? 1;
+    const next = Math.max(0, Math.min(8, cur + delta));
+    emit('updateComp', { props: { lead: next } });
+}
+
+function stepLedRadius(delta) {
+    const c = props.ui.selectedComponent;
+    if (!c) return;
+    const cur = c.layoutSize?.radiusUnits ?? c.props?.radius ?? 1.5;
+    const next = Math.max(0.5, Math.min(6, Math.round((cur + delta) * 2) / 2));
+    emit('updateComp', { props: { radius: next } });
+}
 
 function stepDim(axis, delta) {
     const c = props.ui.selectedComponent;
@@ -104,7 +132,7 @@ function formatHz(hz) {
                         <span>Size</span>
                         <code>{{ ui.selectedModuleSize.width }}×{{ ui.selectedModuleSize.height }}</code>
                     </div>
-                    <div v-else-if="ui.selectedComponent.layoutSize && isResizablePrim">
+                    <div v-else-if="ui.selectedComponent.layoutSize && isBoxResizablePrim">
                         <span>Size</span>
                         <code>{{ ui.selectedComponent.layoutSize.width }}×{{ ui.selectedComponent.layoutSize.height }}</code>
                     </div>
@@ -159,19 +187,33 @@ function formatHz(hz) {
                     />
                 </div>
 
-                <!-- Switch / Button / Clock lead distance -->
-                <div v-if="['INPUT_SWITCH', 'BUTTON', 'CLOCK'].includes(ui.selectedComponent.moduleId)" class="field">
-                    <label>Pin Lead Distance</label>
-                    <select
-                        class="select"
-                        :value="ui.selectedComponent.props?.lead ?? 1"
-                        @change="emit('updateComp', { props: { lead: Number($event.target.value) } })"
-                    >
-                        <option :value="0">Flush (0u)</option>
-                        <option :value="1">Tight (1u / 8px)</option>
-                        <option :value="2">Standard (2u / 16px)</option>
-                        <option :value="4">Long (4u / 32px)</option>
-                    </select>
+                <!-- DIODE & INVERTER scale (1/4x..2x) -->
+                <div v-if="['DIODE', 'INVERTER'].includes(ui.selectedComponent.moduleId)" class="field">
+                    <label>Symbol Size (Pin Span)</label>
+                    <div class="scale-grid-4">
+                        <button
+                            v-for="opt in PRIM_SCALES"
+                            :key="opt.value"
+                            class="btn"
+                            :class="{ active: (ui.selectedComponent.layoutSize?.scale ?? 1) === opt.value }"
+                            @click="emit('updateComp', { props: { scale: opt.value } })"
+                        >
+                            {{ opt.label }}
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Switch / Button / Clock / LED lead distance stepper -->
+                <div v-if="['INPUT_SWITCH', 'BUTTON', 'CLOCK', 'LED_PROBE'].includes(ui.selectedComponent.moduleId)" class="field">
+                    <label>Pin Lead (0u = Flush)</label>
+                    <div class="stepper">
+                        <button class="step-btn" @click="stepLead(-1)">−</button>
+                        <span class="step-val">
+                            {{ ui.selectedComponent.layoutSize?.lead ?? 1 }}u
+                            ({{ (ui.selectedComponent.layoutSize?.lead ?? 1) * 8 }}px)
+                        </span>
+                        <button class="step-btn" @click="stepLead(1)">+</button>
+                    </div>
                 </div>
 
                 <!-- Switch & Button Hotkey -->
@@ -211,32 +253,25 @@ function formatHz(hz) {
                     </select>
                 </div>
 
-                <!-- LED_PROBE lead & size (matrix-ready!) -->
-                <div v-if="ui.selectedComponent.moduleId === 'LED_PROBE'" class="field-row">
-                    <div class="field">
-                        <label>Pin Lead</label>
-                        <select
-                            class="select"
-                            :value="ui.selectedComponent.props?.lead ?? 1"
-                            @change="emit('updateComp', { props: { lead: Number($event.target.value) } })"
+                <!-- LED_PROBE continuous radius stepper -->
+                <div v-if="ui.selectedComponent.moduleId === 'LED_PROBE'" class="field">
+                    <div class="dim-head">
+                        <label>LED Radius (0.5u–6u)</label>
+                        <button
+                            v-if="(ui.selectedComponent.layoutSize?.radiusUnits ?? 1.5) !== 1.5"
+                            class="link-btn"
+                            @click="emit('updateComp', { props: { radius: 1.5 } })"
                         >
-                            <option :value="0">Flush (Matrix)</option>
-                            <option :value="1">Tight (1u)</option>
-                            <option :value="2">Compact (2u)</option>
-                            <option :value="4">Long (4u)</option>
-                        </select>
+                            Auto
+                        </button>
                     </div>
-                    <div class="field">
-                        <label>LED Size</label>
-                        <select
-                            class="select"
-                            :value="ui.selectedComponent.props?.size || 'md'"
-                            @change="emit('updateComp', { props: { size: $event.target.value } })"
-                        >
-                            <option value="sm">Small</option>
-                            <option value="md">Medium</option>
-                            <option value="lg">Large</option>
-                        </select>
+                    <div class="stepper">
+                        <button class="step-btn" @click="stepLedRadius(-0.5)">−</button>
+                        <span class="step-val">
+                            {{ ui.selectedComponent.layoutSize?.radiusUnits ?? 1.5 }}u
+                            ({{ Math.round((ui.selectedComponent.layoutSize?.radiusUnits ?? 1.5) * 16) }}px Ø)
+                        </span>
+                        <button class="step-btn" @click="stepLedRadius(0.5)">+</button>
                     </div>
                 </div>
 
@@ -332,51 +367,50 @@ function formatHz(hz) {
                     </button>
                 </template>
 
-                <!-- Shared Pin Spacing + Custom Width/Height controls for SEVEN_SEG, BUS_DISPLAY, ROM, RAM -->
-                <template v-if="isResizablePrim">
-                    <div class="field">
-                        <label>Pin Pitch (1u–8u)</label>
-                        <div class="stepper">
-                            <button class="step-btn" @click="stepPitch(-1)">−</button>
-                            <span class="step-val">
-                                {{ ui.selectedComponent.layoutSize?.pinPitch ?? 2 }}u
-                                ({{ (ui.selectedComponent.layoutSize?.pinPitch ?? 2) * 8 }}px)
-                            </span>
-                            <button class="step-btn" @click="stepPitch(1)">+</button>
-                        </div>
+                <!-- Pin Pitch stepper for multi-pin boxes -->
+                <div v-if="isPinSpacedPrim" class="field">
+                    <label>Pin Pitch (1u–8u)</label>
+                    <div class="stepper">
+                        <button class="step-btn" @click="stepPitch(-1)">−</button>
+                        <span class="step-val">
+                            {{ ui.selectedComponent.layoutSize?.pinPitch ?? 2 }}u
+                            ({{ (ui.selectedComponent.layoutSize?.pinPitch ?? 2) * 8 }}px)
+                        </span>
+                        <button class="step-btn" @click="stepPitch(1)">+</button>
                     </div>
+                </div>
 
-                    <div v-if="ui.selectedComponent.layoutSize" class="field">
-                        <div class="dim-head">
-                            <label>Box Size</label>
-                            <button
-                                v-if="ui.selectedComponent.props?.customWidth || ui.selectedComponent.props?.customHeight"
-                                class="link-btn"
-                                @click="resetDims"
-                            >
-                                Auto
-                            </button>
-                        </div>
-                        <div class="dim-steppers">
-                            <div class="dim-item">
-                                <span class="dim-lbl">W</span>
-                                <div class="stepper">
-                                    <button class="step-btn" @click="stepDim('w', -2)">−</button>
-                                    <span class="step-val">{{ ui.selectedComponent.layoutSize.width }}</span>
-                                    <button class="step-btn" @click="stepDim('w', 2)">+</button>
-                                </div>
+                <!-- Box Size (W × H) steppers for SEVEN_SEG, BUS_DISPLAY, ROM, RAM, SWITCH, BUTTON, CLOCK -->
+                <div v-if="isBoxResizablePrim && ui.selectedComponent.layoutSize" class="field">
+                    <div class="dim-head">
+                        <label>Box Size</label>
+                        <button
+                            v-if="ui.selectedComponent.props?.customWidth || ui.selectedComponent.props?.customHeight"
+                            class="link-btn"
+                            @click="resetDims"
+                        >
+                            Auto
+                        </button>
+                    </div>
+                    <div class="dim-steppers">
+                        <div class="dim-item">
+                            <span class="dim-lbl">W</span>
+                            <div class="stepper">
+                                <button class="step-btn" @click="stepDim('w', -1)">−</button>
+                                <span class="step-val">{{ ui.selectedComponent.layoutSize.width }}</span>
+                                <button class="step-btn" @click="stepDim('w', 1)">+</button>
                             </div>
-                            <div class="dim-item">
-                                <span class="dim-lbl">H</span>
-                                <div class="stepper">
-                                    <button class="step-btn" @click="stepDim('h', -2)">−</button>
-                                    <span class="step-val">{{ ui.selectedComponent.layoutSize.height }}</span>
-                                    <button class="step-btn" @click="stepDim('h', 2)">+</button>
-                                </div>
+                        </div>
+                        <div class="dim-item">
+                            <span class="dim-lbl">H</span>
+                            <div class="stepper">
+                                <button class="step-btn" @click="stepDim('h', -1)">−</button>
+                                <span class="step-val">{{ ui.selectedComponent.layoutSize.height }}</span>
+                                <button class="step-btn" @click="stepDim('h', 1)">+</button>
                             </div>
                         </div>
                     </div>
-                </template>
+                </div>
 
                 <!-- User Module Instance Controls -->
                 <template v-if="!ui.selectedComponent.isPrimitive">

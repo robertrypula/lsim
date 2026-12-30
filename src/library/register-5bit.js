@@ -1,5 +1,5 @@
 import { getModuleMetrics } from '../core/geometry.js';
-import { CircuitBuilder, ceilEven, oddBaseY } from './builder.js';
+import { CircuitBuilder, ceilEven, ceilMult, oddBaseY } from './builder.js';
 
 export function createRegister5Bit(lib) {
     const bits = 5;
@@ -11,12 +11,12 @@ export function createRegister5Bit(lib) {
     });
     const mm = getModuleMetrics(lib.std_mux_1bit, null, 1, lib);
     const mf = getModuleMetrics(lib.std_d_flip_flop, null, 1, lib);
-    const mBase = oddBaseY(12, mm.pins[0].dy);
-    const fBase = oddBaseY(12, mf.pins[0].dy);
+    const mBase = oddBaseY(16, mm.pins[0].dy);
+    const fBase = oddBaseY(16, mf.pins[0].dy);
     const rowH = ceilEven(Math.max(mm.height, mf.height) + 6);
 
-    const pCLK = b.port('CLK', 0, 4);
-    const pWE = b.port('WE', 0, 8);
+    const pCLK = b.port('CLK', 0, 8);
+    const pWE = b.port('WE', 0, 16);
 
     const weX = 4 + 2 * bits + 4;
     const fbX = weX + 2;
@@ -24,7 +24,7 @@ export function createRegister5Bit(lib) {
     const clkX = mx + mm.width + 4;
     const fx = clkX + 4;
     const qBaseX = fx + mf.width + 4;
-    const qx = qBaseX + 2 * bits + 4;
+    const qx = ceilMult(qBaseX + 2 * bits + 4, 8);
 
     const muxes = [];
     const ffs = [];
@@ -33,13 +33,13 @@ export function createRegister5Bit(lib) {
         ffs.push(b.inst(lib, 'std_d_flip_flop', fx, fBase + i * rowH, 1, `FF${i}`));
     }
 
-    b.path(pCLK, [clkX, 4], [clkX, ffs[bits - 1].CLK[1]]);
-    b.path(pWE, [weX, 8], [weX, muxes[bits - 1].S[1]]);
+    b.path(pCLK, [clkX, 8], [clkX, ffs[bits - 1].CLK[1]]);
+    b.path(pWE, [weX, 16], [weX, muxes[bits - 1].S[1]]);
 
     for (let i = 0; i < bits; i++) {
         const uM = muxes[i];
         const uF = ffs[i];
-        const dy = 16 + i * 4;
+        const dy = 24 + i * 8;
         const pD = b.port(`D${i}`, 0, dy);
         const pQ = b.port(`Q${i}`, qx, dy);
         const xd = 4 + 2 * i;

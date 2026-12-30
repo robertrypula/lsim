@@ -30,12 +30,8 @@ export const PRIMITIVES = {
         short: 'D',
         shortcut: '1',
         nodeType: NodeType.DIODE,
-        pins: [
-            { name: 'in', dx: -4, dy: 0, role: PinRole.SIGNAL_LOAD },
-            { name: 'out', dx: 4, dy: 0, role: PinRole.BASE_DRIVER },
-        ],
-        gridBounds: { minX: -4, minY: -2, maxX: 4, maxY: 2 },
-        hitBox: { minX: -4.4, minY: -2.0, maxX: 4.4, maxY: 2.0 },
+        dynamicLayout: true,
+        defaultProps: () => ({ scale: 1 }),
     },
 
     INVERTER: {
@@ -45,12 +41,8 @@ export const PRIMITIVES = {
         short: 'INV',
         shortcut: '2',
         nodeType: NodeType.INVERTER,
-        pins: [
-            { name: 'in', dx: -4, dy: 0, role: PinRole.BASE_LOAD },
-            { name: 'out', dx: 4, dy: 0, role: PinRole.SIGNAL_DRIVER },
-        ],
-        gridBounds: { minX: -4, minY: -4.4, maxX: 4, maxY: 4.4 },
-        hitBox: { minX: -4.4, minY: -4.4, maxX: 4.4, maxY: 4.4 },
+        dynamicLayout: true,
+        defaultProps: () => ({ scale: 1 }),
     },
 
     INPUT_SWITCH: {
@@ -61,7 +53,7 @@ export const PRIMITIVES = {
         shortcut: '3',
         isExternalDriver: true,
         dynamicLayout: true,
-        defaultProps: () => ({ label: 'IN', closed: false, hotkey: '', lead: 1 }),
+        defaultProps: () => ({ label: 'IN', closed: false, hotkey: '', lead: 1, customWidth: 0, customHeight: 0 }),
     },
 
     BUTTON: {
@@ -73,7 +65,7 @@ export const PRIMITIVES = {
         isExternalDriver: true,
         isMomentary: true,
         dynamicLayout: true,
-        defaultProps: () => ({ label: 'RST', activeHigh: true, hotkey: '', lead: 1 }),
+        defaultProps: () => ({ label: 'RST', activeHigh: true, hotkey: '', lead: 1, customWidth: 0, customHeight: 0 }),
     },
 
     CLOCK: {
@@ -85,7 +77,7 @@ export const PRIMITIVES = {
         isExternalDriver: true,
         isClock: true,
         dynamicLayout: true,
-        defaultProps: () => ({ label: 'CLK', closed: false, lead: 1 }),
+        defaultProps: () => ({ label: 'CLK', closed: false, lead: 1, customWidth: 0, customHeight: 0 }),
     },
 
     LED_PROBE: {
@@ -95,7 +87,7 @@ export const PRIMITIVES = {
         short: 'LED',
         shortcut: '6',
         dynamicLayout: true,
-        defaultProps: () => ({ label: 'OUT', lead: 1, size: 'md' }),
+        defaultProps: () => ({ label: 'OUT', lead: 1, radius: 1.5 }),
     },
 
     SEVEN_SEG: {
@@ -265,25 +257,73 @@ export function getPrimitiveLayout(comp) {
 
     const props = comp.props || {};
 
+    if (comp.moduleId === 'DIODE') {
+        const allowed = [0.25, 0.5, 1, 2];
+        const scale = allowed.includes(Number(props.scale)) ? Number(props.scale) : 1;
+        const halfX = Math.max(1, Math.round(4 * scale));
+        const halfY = Math.max(0.5, 2 * scale);
+        return {
+            pins: [
+                { name: 'in', dx: -halfX, dy: 0, role: PinRole.SIGNAL_LOAD },
+                { name: 'out', dx: halfX, dy: 0, role: PinRole.BASE_DRIVER },
+            ],
+            scale,
+            width: halfX * 2,
+            height: halfY * 2,
+            gridBounds: { minX: -halfX, minY: -halfY, maxX: halfX, maxY: halfY },
+            hitBox: { minX: -halfX - 0.4, minY: -halfY - 0.2, maxX: halfX + 0.4, maxY: halfY + 0.2 },
+        };
+    }
+
+    if (comp.moduleId === 'INVERTER') {
+        const allowed = [0.25, 0.5, 1, 2];
+        const scale = allowed.includes(Number(props.scale)) ? Number(props.scale) : 1;
+        const halfX = Math.max(1, Math.round(4 * scale));
+        const halfY = 4.4 * scale;
+        return {
+            pins: [
+                { name: 'in', dx: -halfX, dy: 0, role: PinRole.BASE_LOAD },
+                { name: 'out', dx: halfX, dy: 0, role: PinRole.SIGNAL_DRIVER },
+            ],
+            scale,
+            width: halfX * 2,
+            height: halfY * 2,
+            gridBounds: { minX: -halfX, minY: -halfY, maxX: halfX, maxY: halfY },
+            hitBox: { minX: -halfX - 0.4, minY: -halfY - 0.2, maxX: halfX + 0.4, maxY: halfY + 0.2 },
+        };
+    }
+
     if (comp.moduleId === 'INPUT_SWITCH' || comp.moduleId === 'BUTTON' || comp.moduleId === 'CLOCK') {
-        const lead = Math.max(0, Math.min(4, props.lead ?? 1));
-        const boxW = 6;
+        const lead = Math.max(0, Math.min(8, props.lead ?? 1));
+        const minW = 2;
+        const minH = 2;
+        const boxW = Math.max(minW, Number(props.customWidth) || 6);
+        const boxH = Math.max(minH, Number(props.customHeight) || 4);
+        const halfH = boxH / 2;
         const minX = -(lead + boxW);
         return {
             pins: [{ name: 'out', dx: 0, dy: 0, role: PinRole.SIGNAL_DRIVER }],
             lead,
             boxW,
-            width: lead + boxW,
-            height: 4,
-            gridBounds: { minX, minY: -2, maxX: 0, maxY: 2 },
-            hitBox: { minX: minX - 0.4, minY: -2.1, maxX: 0.6, maxY: 2.1 },
+            boxH,
+            width: boxW,
+            height: boxH,
+            minW,
+            minH,
+            gridBounds: { minX, minY: -halfH, maxX: 0, maxY: halfH },
+            hitBox: { minX: minX - 0.4, minY: -halfH - 0.3, maxX: 0.6, maxY: halfH + 0.3 },
         };
     }
 
     if (comp.moduleId === 'LED_PROBE') {
-        const lead = Math.max(0, Math.min(4, props.lead ?? 1));
-        const sizeKey = props.size || 'md';
-        const radiusUnits = sizeKey === 'sm' ? 1.0 : sizeKey === 'lg' ? 2.0 : 1.45;
+        const lead = Math.max(0, Math.min(8, props.lead ?? 1));
+        let radiusUnits;
+        if (props.radius !== undefined && Number.isFinite(Number(props.radius))) {
+            radiusUnits = Math.max(0.5, Math.min(6, Number(props.radius)));
+        } else {
+            const sizeKey = props.size || 'md';
+            radiusUnits = sizeKey === 'sm' ? 1.0 : sizeKey === 'lg' ? 2.0 : 1.5;
+        }
         const centerX = lead === 0 ? 0 : lead + radiusUnits;
         const minX = lead === 0 ? -radiusUnits : 0;
         const maxX = centerX + radiusUnits;
