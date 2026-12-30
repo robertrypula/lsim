@@ -1,4 +1,4 @@
-# DTL Logic Simulator (Alpha)
+# DTL Logic Simulator (Alpha v3)
 
 High-speed Diode-Transistor Logic (DTL) circuit simulator built with a **zero-dependency Vanilla JS core** (`TypedArray` event-driven engine) and a thin **Vue 3 UI shell**.
 
@@ -11,12 +11,12 @@ npm run dev
 
 ## Architecture
 
-- **`src/core/dtlEngine.js`** — Flat `TypedArray` WeakHigh/HardLow engine. Diodes and grounded-emitter inverters compile into a single branchless XOR hot loop (`pullsLow = wireState[inWire] ^ nodeType[nid]`), with `lowCount` per wire for $O(1)$ wired-AND resolution. Supports multi-pin behavioral emulation nodes and zero-overhead external drivers (switches/clocks).
-- **`src/core/compiler.js`** — Two-pass Global Disjoint-Set (DSU) flattener. Submodules vanish completely at runtime (one flat circuit), pass-through wires and cross-boundary wired-AND work natively, and `instanceViews` are keyed by hierarchical `instancePath` (`"root/nand_1"`) for live X-Ray inspection and isolated behavioral state.
+- **`src/core/dtlEngine.js`** — Flat `TypedArray` WeakHigh/HardLow engine. Diodes and inverters evaluate via a single branchless XOR hot loop (`pullsLow = wireState[inWire] ^ nodeType[nid]`), with `lowCount` per wire for $O(1)$ wired-AND resolution, warm-restart state seeding, critical-path settle timing (`Last settle: N Δ`), and oscillation detection.
+- **`src/core/compiler.js`** — Two-pass Global Disjoint-Set (DSU) flattener with **Option B Two-Net-Class ERC**. Enforces clean separation between Signal nets and Diode-Base nets (no illegal `Inverter -> Inverter` clamping, no `Diode -> LED/Module/Diode`, no Base nets crossing module `PORT`s, no parallel transistor bases). Illegal nets render bright red and clamp electrically to `0` without interrupting the live breadboard simulation.
+- **`src/emulators/`** — Auto-discovered behavioral emulators (`import.meta.glob`). Drop any new `.js` file exporting a default emulator object into `src/emulators/` and it automatically appears in the UI.
 - **`src/core/geometry.js`** — Power-of-2 module scaling (`1x`, `1/2x`, `1/4x`, `1/8x`), pin rotation, Falstad T-junction auto-splitting, and hit-testing.
-- **`src/core/emulators.js`** — Registry of fast JS behavioral emulators (`DTL_NAND2`, `ROM_256x5`, `REG_FILE_32x5`). Add your own 5-bit CPU blocks here.
-- **`src/core/renderer.js`** — HTML5 Canvas renderer with major 2/4-cell alignment grids, Falstad junction dots, live resistor current-sink dots, and recursive X-Ray submodule internals.
-- **`src/core/controller.js`** — Pointer/keyboard interaction, undo/redo history, simulation loop, and `localStorage` persistence.
+- **`src/core/renderer.js`** — Minimal HTML5 Canvas renderer with European IEC resistors, compact `(+)` pull-ups on both base and collector of every inverter, GND on emitter, major 2/4-cell alignment grids, Falstad junction dots, and recursive X-Ray submodule internals.
+- **`src/core/controller.js`** — Breadboard-safe live editing (recompiles on drop with warm-restart latch preservation), undo/redo, and `localStorage` persistence.
 - **`src/ui/`** — Vue 3 components (`App.vue`, `Toolbar.vue`, `Sidebar.vue`, `Inspector.vue`, `ModuleModal.vue`).
 
 ## Controls
@@ -25,7 +25,7 @@ npm run dev
 |---|---|
 | Select / Toggle Switch / Drag | `V` or Left-click |
 | Draw Wires (auto T-split) | `W` then click-drag |
-| Place Component | Click item in left palette (or keys `1`–`7`) |
+| Place Component | Palette or keys `1`–`6` |
 | Rotate Selection / Ghost | `R` |
 | Delete Selection | `Delete` / `Backspace` |
 | Cancel Tool | `Esc` |
