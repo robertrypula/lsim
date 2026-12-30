@@ -1,5 +1,13 @@
 import { PRIMITIVES, isPrimitive, getPrimitiveLayout, nextId } from './model.js';
 
+export function resolveModuleDef(project, moduleId, standardModules = null) {
+    if (!moduleId) return null;
+    if (project?.modules?.[moduleId]) return project.modules[moduleId];
+    if (standardModules?.[moduleId]) return standardModules[moduleId];
+    if (project?.standardModules?.[moduleId]) return project.standardModules[moduleId];
+    return null;
+}
+
 export function rotateOffset(dx, dy, rotation) {
     switch (rotation & 3) {
         case 1: return [-dy, dx];
@@ -9,7 +17,7 @@ export function rotateOffset(dx, dy, rotation) {
     }
 }
 
-export function inverseRotateOffset(dx, dy, rotation) {
+function inverseRotateOffset(dx, dy, rotation) {
     switch (rotation & 3) {
         case 1: return [dy, -dx];
         case 2: return [-dx, -dy];
@@ -18,7 +26,7 @@ export function inverseRotateOffset(dx, dy, rotation) {
     }
 }
 
-export function wouldCreateCycle(project, targetModuleId, candidateModuleId) {
+export function wouldCreateCycle(project, targetModuleId, candidateModuleId, standardModules = null) {
     if (targetModuleId === candidateModuleId) return true;
     const visited = new Set();
     const stack = [candidateModuleId];
@@ -29,7 +37,7 @@ export function wouldCreateCycle(project, targetModuleId, candidateModuleId) {
         if (visited.has(cur)) continue;
         visited.add(cur);
 
-        const mod = project.modules[cur];
+        const mod = resolveModuleDef(project, cur, standardModules);
         if (!mod) continue;
         for (const comp of mod.components) {
             if (!isPrimitive(comp.moduleId)) {
@@ -40,10 +48,6 @@ export function wouldCreateCycle(project, targetModuleId, candidateModuleId) {
     return false;
 }
 
-/**
- * Generates crossing-free parallel 1-bit wire segments for the Bus Wire Tool.
- * Lane pitch is 1 unit (8px) for ultra-dense buses.
- */
 export function buildBusWireSegments(x1, y1, x2, y2, lanes = 1, flipCorner = false) {
     if (x1 === x2 && y1 === y2) return [];
     const n = Math.max(1, lanes | 0);
@@ -93,10 +97,7 @@ export function buildBusWireSegments(x1, y1, x2, y2, lanes = 1, flipCorner = fal
     return segs;
 }
 
-/**
- * Computes a user module's bounding box and power-of-2 scaled pins directly from its internals.
- */
-export function getModuleMetrics(moduleDef, project, scaleShiftOverride, _visiting = new Set()) {
+export function getModuleMetrics(moduleDef, project, scaleShiftOverride, standardModules = null, _visiting = new Set()) {
     const shift = Math.max(0, Math.min(3, scaleShiftOverride ?? moduleDef.defaultScaleShift ?? 0));
     const div = 1 << shift;
 
@@ -149,9 +150,9 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, _visiti
                 ports.push(comp);
             }
         } else {
-            const childMod = project.modules[comp.moduleId];
+            const childMod = resolveModuleDef(project, comp.moduleId, standardModules);
             if (childMod) {
-                const cm = getModuleMetrics(childMod, project, comp.scaleShift, _visiting);
+                const cm = getModuleMetrics(childMod, project, comp.scaleShift, standardModules, _visiting);
                 const corners = [
                     [0, 0], [cm.width, 0],
                     [0, cm.height], [cm.width, cm.height],
@@ -227,7 +228,7 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, _visiti
     return { shift, div, originX, originY, width, height, pins, hasPinCollision };
 }
 
-export function getComponentWorldPins(comp, project) {
+export function getComponentWorldPins(comp, project, standardModules = null) {
     if (isPrimitive(comp.moduleId)) {
         const layout = getPrimitiveLayout(comp);
         return layout.pins.map((pin) => {
@@ -240,9 +241,9 @@ export function getComponentWorldPins(comp, project) {
         });
     }
 
-    const mod = project.modules[comp.moduleId];
+    const mod = resolveModuleDef(project, comp.moduleId, standardModules);
     if (!mod) return [];
-    const metrics = getModuleMetrics(mod, project, comp.scaleShift);
+    const metrics = getModuleMetrics(mod, project, comp.scaleShift, standardModules);
     return metrics.pins.map((pin) => {
         const [rx, ry] = rotateOffset(pin.dx, pin.dy, comp.rotation);
         return {
@@ -253,18 +254,18 @@ export function getComponentWorldPins(comp, project) {
     });
 }
 
-export function getComponentLocalHitBox(comp, project) {
+function getComponentLocalHitBox(comp, project, standardModules = null) {
     if (isPrimitive(comp.moduleId)) {
         return getPrimitiveLayout(comp).hitBox;
     }
-    const mod = project.modules[comp.moduleId];
+    const mod = resolveModuleDef(project, comp.moduleId, standardModules);
     if (!mod) return { minX: 0, minY: 0, maxX: 8, maxY: 8 };
-    const m = getModuleMetrics(mod, project, comp.scaleShift);
+    const m = getModuleMetrics(mod, project, comp.scaleShift, standardModules);
     return { minX: -0.5, minY: -0.5, maxX: m.width + 0.5, maxY: m.height + 0.5 };
 }
 
-export function getComponentWorldBounds(comp, project) {
-    const b = getComponentLocalHitBox(comp, project);
+export function getComponentWorldBounds(comp, project, standardModules = null) {
+    const b = getComponentLocalHitBox(comp, project, standardModules);
     const corners = [
         [b.minX, b.minY], [b.maxX, b.minY],
         [b.minX, b.maxY], [b.maxX, b.maxY],
@@ -289,9 +290,9 @@ export function rectsIntersect(a, b) {
     return a.minX <= b.maxX && a.maxX >= b.minX && a.minY <= b.maxY && a.maxY >= b.minY;
 }
 
-export function hitTestComponent(comp, gx, gy, project) {
+export function hitTestComponent(comp, gx, gy, project, standardModules = null) {
     const [lx, ly] = inverseRotateOffset(gx - comp.x, gy - comp.y, comp.rotation);
-    const box = getComponentLocalHitBox(comp, project);
+    const box = getComponentLocalHitBox(comp, project, standardModules);
     return lx >= box.minX && lx <= box.maxX && ly >= box.minY && ly <= box.maxY;
 }
 
@@ -346,15 +347,10 @@ export function cleanWires(wires) {
     return out;
 }
 
-/**
- * Analyzes collinear wire hygiene in a module:
- * - `overlaps`: array of `{ x1, y1, x2, y2 }` where two collinear segments overlap
- * - `redundantSplits`: array of `[x, y]` where two collinear segments meet with no pin/T-junction
- */
-export function analyzeWireHygiene(moduleDef, project) {
+export function analyzeWireHygiene(moduleDef, project, standardModules = null) {
     const pinPoints = new Set();
     for (const comp of moduleDef.components) {
-        for (const p of getComponentWorldPins(comp, project)) {
+        for (const p of getComponentWorldPins(comp, project, standardModules)) {
             pinPoints.add(`${p.wx},${p.wy}`);
         }
     }
@@ -433,11 +429,7 @@ export function analyzeWireHygiene(moduleDef, project) {
     return { overlaps, redundantSplits };
 }
 
-/**
- * Merges all overlapping collinear wires and fuses redundant degree-2 inline splits,
- * while strictly preserving every T-junction and component pin connection.
- */
-export function mergeCollinearWires(wires, components, project) {
+export function mergeCollinearWires(wires, components, project, standardModules = null) {
     const hGroups = new Map();
     const vGroups = new Map();
     const other = [];
@@ -445,7 +437,7 @@ export function mergeCollinearWires(wires, components, project) {
     const vSplitPts = new Set();
 
     for (const comp of components) {
-        for (const p of getComponentWorldPins(comp, project)) {
+        for (const p of getComponentWorldPins(comp, project, standardModules)) {
             const k = `${p.wx},${p.wy}`;
             hSplitPts.add(k);
             vSplitPts.add(k);
@@ -479,7 +471,6 @@ export function mergeCollinearWires(wires, components, project) {
 
     const result = [...other];
 
-    // Group split coordinates by row/col for fast lookup
     const hCutsByY = new Map();
     for (const k of hSplitPts) {
         const [x, y] = k.split(',').map(Number);
@@ -545,7 +536,7 @@ export function mergeCollinearWires(wires, components, project) {
     return result;
 }
 
-export function computeJunctionDots(moduleDef, project) {
+export function computeJunctionDots(moduleDef, project, standardModules = null) {
     const counts = new Map();
     const bump = (x, y) => {
         const k = `${x},${y}`;
@@ -558,7 +549,7 @@ export function computeJunctionDots(moduleDef, project) {
     }
 
     for (const comp of moduleDef.components) {
-        const pins = getComponentWorldPins(comp, project);
+        const pins = getComponentWorldPins(comp, project, standardModules);
         for (const p of pins) bump(p.wx, p.wy);
     }
 

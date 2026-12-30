@@ -1,14 +1,14 @@
 <script setup>
 import { ref } from 'vue';
 import { PRIMITIVE_LIST } from '../core/model.js';
-import { useScrollFade } from './useScrollFade.js';
+import { useScrollFade } from './use-scroll-fade.js';
 
 defineProps({
     ui: { type: Object, required: true },
-    width: { type: Number, default: 224 },
+    width: { type: Number, default: 232 },
 });
 
-const emit = defineEmits(['place', 'openModule', 'newModule', 'editModule']);
+const emit = defineEmits(['place', 'openModule', 'newModule', 'editModule', 'forkStandard']);
 
 const GROUPS = [
     { id: 'logic', title: 'DTL Logic' },
@@ -40,6 +40,7 @@ function itemsInGroup(groupId) {
                         :key="p.id"
                         class="palette-item"
                         :class="{ active: ui.tool === 'place' && ui.placeModuleId === p.id }"
+                        :disabled="ui.isReadOnlyView"
                         @click="emit('place', p.id)"
                     >
                         <span class="badge" :class="p.group">{{ p.short }}</span>
@@ -51,7 +52,46 @@ function itemsInGroup(groupId) {
 
             <div class="section">
                 <div class="section-head">
-                    <span class="section-title">Modules</span>
+                    <span class="section-title">Standard ICs</span>
+                    <span class="std-tag">Built-in</span>
+                </div>
+                <div class="palette-list">
+                    <div
+                        v-for="m in ui.standardModules"
+                        :key="m.id"
+                        class="module-row"
+                    >
+                        <button
+                            class="palette-item grow"
+                            :class="{ active: ui.tool === 'place' && ui.placeModuleId === m.id }"
+                            :disabled="ui.isReadOnlyView"
+                            :title="`Place ${m.name} (${m.category})`"
+                            @click="emit('place', m.id)"
+                        >
+                            <span class="badge std">STD</span>
+                            <span class="label">{{ m.name }}</span>
+                        </button>
+                        <button
+                            class="icon-btn"
+                            title="Inspect discrete DTL internals (read-only)"
+                            @click="emit('openModule', m.id)"
+                        >
+                            View
+                        </button>
+                        <button
+                            class="icon-btn"
+                            title="Copy into My Modules to customize"
+                            @click="emit('forkStandard', m.id)"
+                        >
+                            Fork
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-head">
+                    <span class="section-title">My Modules</span>
                     <button class="btn tiny" @click="emit('newModule')">+ New</button>
                 </div>
                 <div class="palette-list">
@@ -63,7 +103,7 @@ function itemsInGroup(groupId) {
                         <button
                             class="palette-item grow"
                             :class="{ active: ui.tool === 'place' && ui.placeModuleId === m.id }"
-                            :disabled="m.id === ui.activeModuleId"
+                            :disabled="ui.isReadOnlyView || m.id === ui.activeModuleId"
                             :title="m.id === ui.activeModuleId ? 'Cannot place a module inside itself' : 'Click to place instance'"
                             @click="emit('place', m.id)"
                         >
@@ -75,7 +115,7 @@ function itemsInGroup(groupId) {
                         <button class="icon-btn" title="Module settings" @click="emit('editModule', m)">⚙</button>
                     </div>
                     <div v-if="ui.modules.filter((x) => !x.isRoot).length === 0" class="empty-hint">
-                        No submodules yet. Click "+ New".
+                        No custom modules yet. Click "+ New" or Fork a Standard IC.
                     </div>
                 </div>
             </div>
@@ -87,9 +127,9 @@ function itemsInGroup(groupId) {
             <div class="help-box">
                 <div><strong>Quick Controls</strong></div>
                 <div>• Double-click <strong>ROM/RAM</strong> for live editor</div>
+                <div>• Uncheck <strong>Fast Emulator</strong> to X-Ray ICs</div>
                 <div>• <code>Ctrl+C/V/D</code> copy, paste, duplicate</div>
                 <div>• Box-drag bus ends + <code>Arrows</code></div>
-                <div>• <code>R</code> rotate / flip bus corner</div>
                 <div v-if="ui.isSubmoduleView" class="sub-tip">
                     Submodule view: click any <strong>PORT</strong> diamond to toggle a test input.
                 </div>
@@ -132,6 +172,15 @@ function itemsInGroup(groupId) {
 }
 .section-head .section-title {
     margin-bottom: 0;
+}
+.std-tag {
+    font-size: 9px;
+    font-family: monospace;
+    color: #7dd3fc;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 3px;
+    padding: 1px 4px;
 }
 .palette-list {
     display: flex;
@@ -186,6 +235,9 @@ function itemsInGroup(groupId) {
 .badge.struct {
     color: #fde68a;
 }
+.badge.std {
+    color: #38bdf8;
+}
 .badge.mod {
     color: #c4b5fd;
 }
@@ -203,13 +255,14 @@ function itemsInGroup(groupId) {
 }
 .module-row {
     display: flex;
-    gap: 4px;
+    gap: 3px;
 }
 .icon-btn {
     background: var(--panel);
     border: 1px solid var(--border);
     border-radius: 5px;
-    padding: 0 6px;
+    padding: 0 5px;
+    font-size: 11px;
     cursor: pointer;
     color: var(--muted);
 }

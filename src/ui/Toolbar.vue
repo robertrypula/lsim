@@ -1,6 +1,6 @@
 <script setup>
 import { ref } from 'vue';
-import { useScrollFade } from './useScrollFade.js';
+import { useScrollFade } from './use-scroll-fade.js';
 import { APP_VERSION } from '../version.js';
 
 defineProps({

@@ -1,7 +1,7 @@
 <script setup>
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 import { SimulatorController } from '../core/controller.js';
-import { useScrollFade } from './useScrollFade.js';
+import { useScrollFade } from './use-scroll-fade.js';
 import Toolbar from './Toolbar.vue';
 import Sidebar from './Sidebar.vue';
 import Inspector from './Inspector.vue';
@@ -168,6 +168,7 @@ function handleImport(text) {
                 @open-module="(id) => controller.openModule(id)"
                 @new-module="openCreateModal"
                 @edit-module="openEditModal"
+                @fork-standard="(id) => controller.forkStandardModule(id)"
             />
             <div
                 class="v-resizer"
@@ -192,7 +193,30 @@ function handleImport(text) {
                             {{ m.name }}
                             <span v-if="m.isRoot" class="root-pill">ROOT</span>
                         </button>
+                        <button
+                            v-if="ui.activeStandardModule"
+                            class="tab active std-tab"
+                            @click="controller.openModule(ui.activeStandardModule.id)"
+                        >
+                            {{ ui.activeStandardModule.name }}
+                            <span class="std-pill">STD</span>
+                        </button>
                         <button class="tab add-tab" title="Create new submodule" @click="openCreateModal">+</button>
+                    </div>
+                </div>
+
+                <div v-if="ui.isReadOnlyView && ui.activeStandardModule" class="readonly-banner">
+                    <span>
+                        Inspecting built-in Standard IC <strong>{{ ui.activeStandardModule.name }}</strong> (read-only — click PORT diamonds to test live).
+                    </span>
+                    <div class="banner-actions">
+                        <button
+                            class="btn tiny primary"
+                            @click="controller.forkStandardModule(ui.activeStandardModule.id)"
+                        >
+                            Fork to My Modules
+                        </button>
+                        <button class="btn tiny" @click="controller.openModule('main')">Back to main</button>
                     </div>
                 </div>
 
@@ -225,6 +249,7 @@ function handleImport(text) {
                 @delete="controller.deleteSelection()"
                 @open-module="(id) => controller.openModule(id)"
                 @open-memory="(id) => controller.openMemoryDrawer(id)"
+                @fork-standard="(id) => controller.forkStandardModule(id)"
             />
         </div>
 
@@ -318,6 +343,34 @@ function handleImport(text) {
     border-radius: 3px;
     background: rgba(56, 189, 248, 0.18);
     color: var(--accent);
+}
+.std-pill {
+    font-size: 9px;
+    font-weight: 700;
+    padding: 1px 4px;
+    border-radius: 3px;
+    background: rgba(167, 139, 250, 0.2);
+    color: #c4b5fd;
+}
+.readonly-banner {
+    background: rgba(56, 189, 248, 0.12);
+    border-bottom: 1px solid rgba(56, 189, 248, 0.35);
+    padding: 5px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12px;
+    color: #bae6fd;
+}
+.banner-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.btn.tiny {
+    padding: 2px 8px;
+    font-size: 11px;
 }
 .canvas-wrap {
     flex: 1;

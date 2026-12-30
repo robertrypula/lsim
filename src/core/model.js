@@ -1,11 +1,19 @@
-import { DtlNodeType } from './dtlEngine.js';
-import { hexDigitsForBits, decDigitsForBits, clampDataBits } from './memoryFormat.js';
+import { NodeType } from './engine.js';
+import { hexDigitsForBits, decDigitsForBits, clampDataBits } from './memory-format.js';
 
 let _uidCounter = 1;
 export function nextId(prefix = 'id') {
     return `${prefix}_${Date.now().toString(36)}_${(_uidCounter++).toString(36)}`;
 }
 
+/**
+ * Pin electrical roles used by the compile-time Two-Net-Class ERC:
+ * - SIGNAL_DRIVER: Powered logic output (Inverter out, Switch, Button, Clock, ROM/RAM/Emulated out)
+ * - SIGNAL_LOAD:   Logic input (Diode cathode, LED, 7-Seg, Bus Display, ROM/RAM/Emulated in)
+ * - BASE_DRIVER:   Diode anode
+ * - BASE_LOAD:     Powered Inverter base
+ * - PORT:          Module boundary port (must remain on a clean Signal net)
+ */
 export const PinRole = Object.freeze({
     SIGNAL_DRIVER: 'signal_driver',
     SIGNAL_LOAD: 'signal_load',
@@ -21,7 +29,7 @@ export const PRIMITIVES = {
         name: 'Diode (DTL)',
         short: 'D',
         shortcut: '1',
-        dtlNodeType: DtlNodeType.DIODE,
+        nodeType: NodeType.DIODE,
         pins: [
             { name: 'in', dx: -4, dy: 0, role: PinRole.SIGNAL_LOAD },
             { name: 'out', dx: 4, dy: 0, role: PinRole.BASE_DRIVER },
@@ -36,10 +44,10 @@ export const PRIMITIVES = {
         name: 'Inverter (DTL)',
         short: 'INV',
         shortcut: '2',
-        dtlNodeType: DtlNodeType.INVERTER,
+        nodeType: NodeType.INVERTER,
         pins: [
-            { name: 'in', dx: -4, dy: 0, role: PinRole.BASE_LOAD, isPullUp: true },
-            { name: 'out', dx: 4, dy: 0, role: PinRole.SIGNAL_DRIVER, isPullUp: true },
+            { name: 'in', dx: -4, dy: 0, role: PinRole.BASE_LOAD },
+            { name: 'out', dx: 4, dy: 0, role: PinRole.SIGNAL_DRIVER },
         ],
         gridBounds: { minX: -4, minY: -4.4, maxX: 4, maxY: 4.4 },
         hitBox: { minX: -4.4, minY: -4.4, maxX: 4.4, maxY: 4.4 },
@@ -86,7 +94,6 @@ export const PRIMITIVES = {
         name: 'LED Probe',
         short: 'LED',
         shortcut: '6',
-        visualOnly: true,
         dynamicLayout: true,
         defaultProps: () => ({ label: 'OUT', lead: 1, size: 'md' }),
     },
@@ -97,7 +104,6 @@ export const PRIMITIVES = {
         name: '7-Segment Display',
         short: '7SEG',
         shortcut: '7',
-        visualOnly: true,
         dynamicLayout: true,
         defaultProps: () => ({
             label: '7SEG',
@@ -114,7 +120,6 @@ export const PRIMITIVES = {
         name: 'Bus Display',
         short: 'HEX',
         shortcut: '8',
-        visualOnly: true,
         dynamicLayout: true,
         defaultProps: () => ({
             label: 'BUS',
@@ -191,7 +196,6 @@ export const PRIMITIVES = {
         name: 'Text Note',
         short: 'TXT',
         shortcut: 't',
-        visualOnly: true,
         dynamicLayout: true,
         defaultProps: () => ({ text: 'LABEL', fontSize: 16 }),
     },
@@ -203,10 +207,15 @@ export function isPrimitive(moduleId) {
     return Object.prototype.hasOwnProperty.call(PRIMITIVES, moduleId);
 }
 
-export function normalizePitch(p, fallback = 2) {
+function normalizePitch(p, fallback = 2) {
     const n = Math.round(Number(p));
     if (!Number.isFinite(n) || n < 1) return fallback;
     return Math.max(1, Math.min(8, n));
+}
+
+function formatPinName(prefix, index, totalCount) {
+    const digits = totalCount > 10 ? 2 : 1;
+    return `${prefix}${String(index).padStart(digits, '0')}`;
 }
 
 function distributePinsOnSide(count, side, width, height, pitch, names, extraFn = null) {
@@ -232,9 +241,6 @@ function distributePinsOnSide(count, side, width, height, pitch, names, extraFn 
     return pins;
 }
 
-/**
- * Computes local pins, gridBounds, hitBox, and box dimensions for any primitive.
- */
 export function getPrimitiveLayout(comp) {
     const prim = PRIMITIVES[comp.moduleId];
     if (!prim) {
@@ -264,7 +270,7 @@ export function getPrimitiveLayout(comp) {
         const boxW = 6;
         const minX = -(lead + boxW);
         return {
-            pins: [{ name: 'out', dx: 0, dy: 0, role: PinRole.SIGNAL_DRIVER, isPullUp: true }],
+            pins: [{ name: 'out', dx: 0, dy: 0, role: PinRole.SIGNAL_DRIVER }],
             lead,
             boxW,
             width: lead + boxW,
@@ -347,7 +353,7 @@ export function getPrimitiveLayout(comp) {
         const width = Math.max(minW, Number(props.customWidth) || minW);
         const height = Math.max(minH, Number(props.customHeight) || minH);
 
-        const names = Array.from({ length: bits }, (_, i) => `B${i}`);
+        const names = Array.from({ length: bits }, (_, i) => formatPinName('B', i, bits));
         const pins = distributePinsOnSide(bits, side, width, height, pitch, names);
         return {
             pins,
@@ -362,7 +368,7 @@ export function getPrimitiveLayout(comp) {
         };
     }
 
-    // ROM: Address (A) strictly on Left, Outputs (D) strictly on Right
+    // ROM: Address (A) strictly on Left, Data Output (Q) strictly on Right, zero-padded when >10 pins
     if (comp.moduleId === 'ROM') {
         const addrBits = Math.max(1, Math.min(10, Number(props.addrBits) || 8));
         const dataBits = clampDataBits(props.dataBits ?? 5);
@@ -384,8 +390,8 @@ export function getPrimitiveLayout(comp) {
             width,
             height,
             pitch,
-            Array.from({ length: addrBits }, (_, i) => `A${i}`),
-            (i) => ({ kind: 'addr', bit: i, role: PinRole.SIGNAL_LOAD })
+            Array.from({ length: addrBits }, (_, i) => formatPinName('A', i, addrBits)),
+            () => ({ kind: 'addr', role: PinRole.SIGNAL_LOAD })
         );
         const dataPins = distributePinsOnSide(
             dataBits,
@@ -393,8 +399,8 @@ export function getPrimitiveLayout(comp) {
             width,
             height,
             pitch,
-            Array.from({ length: dataBits }, (_, i) => `D${i}`),
-            (i) => ({ kind: 'dataOut', bit: i, role: PinRole.SIGNAL_DRIVER, isPullUp: true })
+            Array.from({ length: dataBits }, (_, i) => formatPinName('Q', i, dataBits)),
+            () => ({ kind: 'dataOut', role: PinRole.SIGNAL_DRIVER })
         );
 
         return {
@@ -409,8 +415,8 @@ export function getPrimitiveLayout(comp) {
         };
     }
 
-    // RAM: Outputs (DO) strictly on Right; Left has 3 separated groups:
-    //      [CLK, WE] -- gap -- [A0..An] -- gap -- [DI0..Dm]
+    // RAM: Left has [CLK, WE] -- divider -- [A] -- divider -- [D];
+    //      Right has [Q] horizontally aligned row-for-row with [D]!
     if (comp.moduleId === 'RAM') {
         const addrBits = Math.max(1, Math.min(10, Number(props.addrBits) || 5));
         const dataBits = clampDataBits(props.dataBits ?? 5);
@@ -422,20 +428,17 @@ export function getPrimitiveLayout(comp) {
         ctrlGroup.push({ name: 'WE', kind: 'we' });
 
         const addrGroup = Array.from({ length: addrBits }, (_, i) => ({
-            name: `A${i}`,
+            name: formatPinName('A', i, addrBits),
             kind: 'addr',
-            bit: i,
         }));
         const dataInGroup = Array.from({ length: dataBits }, (_, i) => ({
-            name: `DI${i}`,
+            name: formatPinName('D', i, dataBits),
             kind: 'dataIn',
-            bit: i,
         }));
 
         const groups = [ctrlGroup, addrGroup, dataInGroup];
-        const groupGap = Math.max(2, pitch); // Extra empty grid units separating groups
+        const groupGap = Math.max(2, pitch);
 
-        // Measure total left-side vertical span
         let leftSpan = 0;
         for (let g = 0; g < groups.length; g++) {
             const cnt = groups[g].length;
@@ -445,19 +448,18 @@ export function getPrimitiveLayout(comp) {
             }
         }
 
-        const rightSpan = Math.max(0, (dataBits - 1) * pitch);
         const minW = 16;
-        const minH = Math.max(12, Math.max(leftSpan, rightSpan) + 4);
+        const minH = Math.max(12, leftSpan + 4);
         const defW = 18;
         const defH = minH;
 
         const width = Math.max(minW, Number(props.customWidth) || defW);
         const height = Math.max(minH, Number(props.customHeight) || defH);
 
-        // Place left-side groups centered vertically with subtle divider Y positions
         const leftStart = Math.max(2, Math.floor((height - leftSpan) / 2));
         let y = leftStart;
         const inPins = [];
+        const dataInYs = [];
         const dividers = [];
 
         for (let g = 0; g < groups.length; g++) {
@@ -470,6 +472,7 @@ export function getPrimitiveLayout(comp) {
                     side: 'left',
                     role: PinRole.SIGNAL_LOAD,
                 });
+                if (g === 2) dataInYs.push(y);
                 if (i < grp.length - 1) y += pitch;
             }
             if (g < groups.length - 1) {
@@ -479,15 +482,15 @@ export function getPrimitiveLayout(comp) {
             }
         }
 
-        const outPins = distributePinsOnSide(
-            dataBits,
-            'right',
-            width,
-            height,
-            pitch,
-            Array.from({ length: dataBits }, (_, i) => `DO${i}`),
-            (i) => ({ kind: 'dataOut', bit: i, role: PinRole.SIGNAL_DRIVER, isPullUp: true })
-        );
+        // Align every Q output pin on the Right to the EXACT same row (dy) as its matching D input pin!
+        const outPins = dataInYs.map((dy, i) => ({
+            name: formatPinName('Q', i, dataBits),
+            kind: 'dataOut',
+            dx: width,
+            dy,
+            side: 'right',
+            role: PinRole.SIGNAL_DRIVER,
+        }));
 
         return {
             pins: [...inPins, ...outPins],
@@ -539,7 +542,7 @@ export function createEmptyModule(name, { defaultScaleShift = 0, emulatorId = ''
 
 export function createBlankProject() {
     return {
-        version: 8,
+        version: 9,
         rootModuleId: 'main',
         modules: {
             main: {
@@ -554,31 +557,10 @@ export function createBlankProject() {
     };
 }
 
+/**
+ * Starter demo showcasing Standard IC `NAND2` at 1x and 1/2x (both gate-level & X-Ray ready).
+ */
 export function createStarterProject() {
-    const nandMod = {
-        id: 'mod_nand2',
-        name: 'NAND2',
-        defaultScaleShift: 0,
-        emulatorId: 'DTL_NAND2',
-        wires: [
-            { id: 'nw1', x1: 0, y1: 8, x2: 4, y2: 8 },
-            { id: 'nw2', x1: 0, y1: 16, x2: 4, y2: 16 },
-            { id: 'nw3', x1: 12, y1: 8, x2: 16, y2: 8 },
-            { id: 'nw4', x1: 12, y1: 16, x2: 16, y2: 16 },
-            { id: 'nw5', x1: 16, y1: 16, x2: 16, y2: 8 },
-            { id: 'nw6', x1: 16, y1: 8, x2: 20, y2: 8 },
-            { id: 'nw7', x1: 28, y1: 8, x2: 32, y2: 8 },
-        ],
-        components: [
-            { id: 'nc_pa', moduleId: 'PORT', x: 0, y: 8, rotation: 0, props: { portId: 'p_a', label: 'A' } },
-            { id: 'nc_pb', moduleId: 'PORT', x: 0, y: 16, rotation: 0, props: { portId: 'p_b', label: 'B' } },
-            { id: 'nc_d1', moduleId: 'DIODE', x: 8, y: 8, rotation: 0, props: {} },
-            { id: 'nc_d2', moduleId: 'DIODE', x: 8, y: 16, rotation: 0, props: {} },
-            { id: 'nc_q1', moduleId: 'INVERTER', x: 24, y: 8, rotation: 0, props: {} },
-            { id: 'nc_pq', moduleId: 'PORT', x: 32, y: 8, rotation: 0, props: { portId: 'p_q', label: 'Q' } },
-        ],
-    };
-
     const mainMod = {
         id: 'main',
         name: 'main',
@@ -600,7 +582,7 @@ export function createStarterProject() {
             { id: 'mc_swB', moduleId: 'INPUT_SWITCH', x: 8, y: 24, rotation: 0, props: { label: 'B', closed: false, hotkey: 'b', lead: 1 } },
             {
                 id: 'mc_n1',
-                moduleId: 'mod_nand2',
+                moduleId: 'std_nand2',
                 x: 16,
                 y: 8,
                 rotation: 0,
@@ -613,7 +595,7 @@ export function createStarterProject() {
             { id: 'mc_led1', moduleId: 'LED_PROBE', x: 64, y: 8, rotation: 0, props: { label: 'NAND', lead: 1, size: 'md' } },
             {
                 id: 'mc_n2',
-                moduleId: 'mod_nand2',
+                moduleId: 'std_nand2',
                 x: 64,
                 y: 12,
                 rotation: 0,
@@ -628,11 +610,10 @@ export function createStarterProject() {
     };
 
     return {
-        version: 8,
+        version: 9,
         rootModuleId: 'main',
         modules: {
             main: mainMod,
-            mod_nand2: nandMod,
         },
     };
 }

@@ -1,6 +1,7 @@
 import { isPrimitive, getPrimitiveLayout } from './model.js';
-import { getModuleMetrics, rotateOffset, buildBusWireSegments } from './geometry.js';
-import { formatWord, clampDataBits } from './memoryFormat.js';
+import { resolveModuleDef, getModuleMetrics, rotateOffset, buildBusWireSegments } from './geometry.js';
+import { formatWord, clampDataBits } from './memory-format.js';
+import { STANDARD_MODULES } from '../library/index.js';
 import { EMULATORS } from '../emulators/index.js';
 
 const COLOR_HIGH = '#22c55e';
@@ -30,7 +31,7 @@ export function renderCanvas(ctx, width, height, state) {
         standalonePortStates,
     } = state;
 
-    const moduleDef = project.modules[activeModuleId];
+    const moduleDef = resolveModuleDef(project, activeModuleId, STANDARD_MODULES);
     if (!moduleDef) return;
 
     ctx.save();
@@ -1161,10 +1162,10 @@ function drawModuleInstance(ctx, comp, opts) {
         depth,
     } = opts;
 
-    const mod = project.modules[comp.moduleId];
+    const mod = resolveModuleDef(project, comp.moduleId, STANDARD_MODULES);
     if (!mod) return;
 
-    const metrics = getModuleMetrics(mod, project, comp.scaleShift);
+    const metrics = getModuleMetrics(mod, project, comp.scaleShift, STANDARD_MODULES);
     const childPath = `${instancePath}/${comp.id}`;
     const childView = compilation?.instanceViews.get(childPath);
     const isEmulated = !!(comp.useEmulation && mod.emulatorId);
@@ -1179,7 +1180,7 @@ function drawModuleInstance(ctx, comp, opts) {
         comp.labelMode === 'hide' ? false :
         showModuleLabels;
 
-    const canXRay = effectiveXRay && !isEmulated && childView && depth < 5;
+    const canXRay = effectiveXRay && !isEmulated && childView && depth < 6;
 
     ctx.save();
     ctx.translate(comp.x * gs, comp.y * gs);

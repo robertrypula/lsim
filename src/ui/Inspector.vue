@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed } from 'vue';
-import { useScrollFade } from './useScrollFade.js';
+import { useScrollFade } from './use-scroll-fade.js';
 
 const props = defineProps({
     ui: { type: Object, required: true },
@@ -8,7 +8,7 @@ const props = defineProps({
     width: { type: Number, default: 266 },
 });
 
-const emit = defineEmits(['updateComp', 'rotate', 'duplicate', 'delete', 'openModule', 'openMemory']);
+const emit = defineEmits(['updateComp', 'rotate', 'duplicate', 'delete', 'openModule', 'openMemory', 'forkStandard']);
 
 const scrollRef = ref(null);
 const { fadeStart, fadeEnd } = useScrollFade(scrollRef, 'y');
@@ -434,6 +434,9 @@ function formatHz(hz) {
                             />
                             <span>Use Fast Emulator ({{ ui.selectedModuleDef.emulatorId }})</span>
                         </label>
+                        <span v-if="ui.selectedComponent.useEmulation" class="tiny-hint">
+                            Uncheck to simulate discrete DTL gates &amp; enable live X-Ray.
+                        </span>
                     </div>
                 </template>
 
@@ -445,7 +448,15 @@ function formatHz(hz) {
                         class="btn"
                         @click="emit('openModule', ui.selectedComponent.moduleId)"
                     >
-                        Edit Internals
+                        {{ ui.selectedModuleDef?.isStandard ? 'View Internals' : 'Edit Internals' }}
+                    </button>
+                    <button
+                        v-if="!ui.selectedComponent.isPrimitive && ui.selectedModuleDef?.isStandard"
+                        class="btn"
+                        title="Copy into My Modules to edit"
+                        @click="emit('forkStandard', ui.selectedComponent.moduleId)"
+                    >
+                        Fork
                     </button>
                     <button class="btn danger" @click="emit('delete')">Delete</button>
                 </div>
@@ -716,6 +727,10 @@ function formatHz(hz) {
 .tiny-warn {
     font-size: 10px;
     color: #fbbf24;
+}
+.tiny-hint {
+    font-size: 10px;
+    color: var(--muted);
 }
 .scale-grid-4 {
     display: grid;

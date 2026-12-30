@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue';
-import { formatWord, parseWord, exportHexDump } from '../core/memoryFormat.js';
-import { useScrollFade } from './useScrollFade.js';
+import { formatWord, parseWord, exportHexDump } from '../core/memory-format.js';
+import { useScrollFade } from './use-scroll-fade.js';
 
 const props = defineProps({
     memory: { type: Object, default: null },

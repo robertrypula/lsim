@@ -8,7 +8,7 @@ export function clampDataBits(bits) {
     return Math.max(1, Math.min(64, Number(bits) || 5));
 }
 
-export function bigMaskForBits(bits) {
+function bigMaskForBits(bits) {
     const b = clampDataBits(bits);
     return (1n << BigInt(b)) - 1n;
 }
@@ -21,7 +21,7 @@ export function decDigitsForBits(bits) {
     return bigMaskForBits(bits).toString(10).length;
 }
 
-export function toBigIntWord(value, bits = 64) {
+function toBigIntWord(value, bits = 64) {
     const mask = bigMaskForBits(bits);
     if (typeof value === 'bigint') return value & mask;
     if (typeof value === 'number') {
@@ -86,14 +86,6 @@ export function parseWord(str, bits, radix = 'hex') {
     }
 }
 
-/**
- * Parses a pasted hex dump into normalized uppercase zero-padded hex strings.
- * - Supports space/comma/newline separated hex words (`00 1f 0a`)
- * - Supports optional `0x` prefixes
- * - Supports repeat counts (`4*0a` -> four copies of 0x0a)
- * - Supports address jumps (`10: 05 06` -> starts writing at hex address 0x10)
- * - Ignores `#` and `//` line comments
- */
 export function parseHexDump(text, maxWords, dataBits) {
     const b = clampDataBits(dataBits);
     const mask = bigMaskForBits(b);

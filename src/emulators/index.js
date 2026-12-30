@@ -1,7 +1,6 @@
 /**
  * Auto-discovers all behavioral emulators placed in `src/emulators/*.js`.
- * To add a new emulated block (e.g. ALU_5BIT), drop a new file in this folder
- * with `export default { id, name, inPorts, outPorts, createState, emulate }`.
+ * Drop any new kebab-case file exporting `{ id, name, inPorts, outPorts, createState, emulate }`.
  */
 const modules = import.meta.glob(['./*.js', '!./index.js'], { eager: true });
 

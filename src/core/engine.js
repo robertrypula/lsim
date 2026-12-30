@@ -1,30 +1,29 @@
 /**
  * High-speed Pure-DTL (WeakHigh = 1, HardLow = 0) Event-Driven Simulation Engine.
  *
- * - Every pulled-up wire defaults to WeakHigh (1) when lowCount === 0, and drops to
+ * - Every active wire defaults to WeakHigh (1) when lowCount === 0, and drops to
  *   HardLow (0) whenever one or more diodes, inverters, external drivers, or behavioral
  *   outputs pull it to ground.
- * - Un-pulled nets and ERC-clamped illegal nets start with lowCount = 1 (permanent 0)
- *   at compile time — zero runtime overhead in `stepDelta()`.
+ * - Floating High-Z nets and ERC-clamped illegal nets are clamped via `clampWireLow()`
+ *   at compile time (`lowCount = 1`, permanent `0`) — zero runtime overhead in `stepDelta()`.
+ * - Cold-boot Gauss-Seidel pass breaks artificial lockstep symmetry in bistable latches
+ *   while preserving true odd-inverter ring oscillators.
  * - Warm-restart seeding preserves untouched discrete flip-flops across live edits.
  */
 
-export const DtlNodeType = Object.freeze({
+export const NodeType = Object.freeze({
     INVERTER: 0, // Pulls out LOW (1) when in === 1
     DIODE: 1,    // Pulls out LOW (1) when in === 0 (cathode = in, anode = out)
 });
 
-export class DtlEngine {
+export class SimEngine {
     constructor() {
-        // --- Build-time lists (cleared on compile) ---
         this._numWires = 0;
         this._tempNodes = [];      // { type, inWire, outWire }
         this._tempBehavioral = []; // { inWires, outWires, emulate, state }
         this._tempExt = [];        // { wireId, initialPull }
-        this._wireHasPullUp = [];  // boolean[]
-        this._wireClamped = [];    // boolean[] (ERC hard error clamp to 0)
+        this._wireClamped = [];    // boolean[] (floating or ERC error clamp to 0)
 
-        // --- Compiled flat TypedArrays ---
         this.numWires = 0;
         this.numPrimitives = 0;
         this.totalNodes = 0;
@@ -42,26 +41,21 @@ export class DtlEngine {
         this.extWire = new Int32Array(0);
         this.extPulls = new Uint8Array(0);
 
-        // CSR fanout graph: wire -> downstream nodes (primitives + behavioral)
         this.fanoutOffsets = new Int32Array(0);
         this.fanoutNodes = new Int32Array(0);
 
-        // Double-buffered delta-cycle queues with swapped dedup flags
         this.activeQueue = new Int32Array(0);
         this.nextQueue = new Int32Array(0);
         this.inActiveQueue = new Uint8Array(0);
         this.inNextQueue = new Uint8Array(0);
         this.activeCount = 0;
 
-        // Pending pull deltas (Phase 1 -> Phase 2A)
         this.pendingWireId = new Int32Array(0);
         this.pendingDelta = new Int8Array(0);
 
-        // Dirty wire deduplication (Phase 2A -> Phase 2B)
         this.dirtyWires = new Int32Array(0);
         this.isWireDirty = new Uint8Array(0);
 
-        // Diagnostics & timing stats
         this.deltaCount = 0;
         this.isOscillating = false;
         this.lastSettleDeltas = 0;
@@ -72,13 +66,8 @@ export class DtlEngine {
 
     addWire() {
         const id = this._numWires++;
-        this._wireHasPullUp.push(false);
         this._wireClamped.push(false);
         return id;
-    }
-
-    markPullUp(wireId) {
-        if (wireId >= 0) this._wireHasPullUp[wireId] = true;
     }
 
     clampWireLow(wireId) {
@@ -105,10 +94,6 @@ export class DtlEngine {
 
     // --- 2. Compile Phase ---
 
-    /**
-     * Flattens circuit into TypedArrays.
-     * `initialWireStates` is an optional Map<wireId, 0|1> for warm-restart latch preservation.
-     */
     compile({ initialWireStates = null } = {}) {
         const numWires = this._numWires;
         const numPrimitives = this._tempNodes.length;
@@ -119,21 +104,19 @@ export class DtlEngine {
         this.numPrimitives = numPrimitives;
         this.totalNodes = totalNodes;
 
-        // Every wire starts WeakHigh (1) unless un-pulled or ERC-clamped (permanent lowCount = 1)
         this.wireState = new Uint8Array(numWires);
         this.wireState.fill(1);
         this.lowCount = new Uint16Array(numWires);
 
         const forcedLow = new Uint8Array(numWires);
         for (let w = 0; w < numWires; w++) {
-            if (!this._wireHasPullUp[w] || this._wireClamped[w]) {
+            if (this._wireClamped[w]) {
                 this.lowCount[w] = 1;
                 this.wireState[w] = 0;
                 forcedLow[w] = 1;
             }
         }
 
-        // Apply external drivers (switches / clocks)
         const numExt = this._tempExt.length;
         this.extWire = new Int32Array(numExt);
         this.extPulls = new Uint8Array(numExt);
@@ -148,17 +131,16 @@ export class DtlEngine {
             }
         }
 
-        // Warm-restart: pre-seed non-forced wires with previous live states so untouched
-        // discrete latches retain their stored bits across breadboard edits.
+        const seededWires = new Uint8Array(numWires);
         if (initialWireStates) {
             for (const [wid, val] of initialWireStates) {
                 if (wid >= 0 && wid < numWires && forcedLow[wid] === 0) {
                     this.wireState[wid] = val ? 1 : 0;
+                    seededWires[wid] = 1;
                 }
             }
         }
 
-        // Flatten primitive nodes
         this.nodeType = new Uint8Array(numPrimitives);
         this.nodeIn = new Int32Array(numPrimitives);
         this.nodeOut = new Int32Array(numPrimitives);
@@ -176,7 +158,6 @@ export class DtlEngine {
             totalConnections++;
         }
 
-        // Flatten behavioral nodes & count unique input fanout connections
         this.behavioralNodes = new Array(numBehavioral);
         let totalBehavioralOutputs = 0;
 
@@ -209,13 +190,11 @@ export class DtlEngine {
             }
         }
 
-        // Build CSR fanout offsets
         this.fanoutOffsets = new Int32Array(numWires + 1);
         for (let w = 0; w < numWires; w++) {
             this.fanoutOffsets[w + 1] = this.fanoutOffsets[w] + fanoutCounts[w];
         }
 
-        // Populate CSR fanout array
         this.fanoutNodes = new Int32Array(totalConnections);
         const cursor = new Int32Array(this.fanoutOffsets.subarray(0, numWires));
 
@@ -237,7 +216,6 @@ export class DtlEngine {
             }
         }
 
-        // Allocate reusable runtime buffers
         this.activeQueue = new Int32Array(totalNodes);
         this.nextQueue = new Int32Array(totalNodes);
         this.inActiveQueue = new Uint8Array(totalNodes);
@@ -250,12 +228,18 @@ export class DtlEngine {
         this.dirtyWires = new Int32Array(numWires);
         this.isWireDirty = new Uint8Array(numWires);
 
-        // Compute consistent initial pulls against seeded wireState
+        // Initial pull pass with Gauss-Seidel update on unseeded wires:
+        // breaks artificial power-on lockstep symmetry in bistable latches while keeping
+        // untouched warm-restarted latches and odd-inverter ring oscillators intact.
         for (let i = 0; i < numPrimitives; i++) {
             const p = this.wireState[this.nodeIn[i]] ^ this.nodeType[i];
             this.nodePulls[i] = p;
             if (p === 1) {
-                this.lowCount[this.nodeOut[i]]++;
+                const ow = this.nodeOut[i];
+                this.lowCount[ow]++;
+                if (seededWires[ow] === 0 && forcedLow[ow] === 0) {
+                    this.wireState[ow] = 0;
+                }
             }
         }
 
@@ -269,13 +253,21 @@ export class DtlEngine {
                 node.outPulls[k] = p;
                 if (p === 1) {
                     this.lowCount[outWid]++;
+                    if (seededWires[outWid] === 0 && forcedLow[outWid] === 0) {
+                        this.wireState[outWid] = 0;
+                    }
                 }
             }
         }
 
-        // Reconcile any wire whose resolved lowCount differs from its seeded wireState
-        // and schedule only its fanout nodes for propagation.
         this.activeCount = 0;
+        const enqueue = (target) => {
+            if (this.inActiveQueue[target] === 0) {
+                this.inActiveQueue[target] = 1;
+                this.activeQueue[this.activeCount++] = target;
+            }
+        };
+
         for (let w = 0; w < numWires; w++) {
             const resolved = this.lowCount[w] === 0 ? 1 : 0;
             if (this.wireState[w] !== resolved) {
@@ -283,12 +275,14 @@ export class DtlEngine {
                 const start = this.fanoutOffsets[w];
                 const end = this.fanoutOffsets[w + 1];
                 for (let f = start; f < end; f++) {
-                    const target = this.fanoutNodes[f];
-                    if (this.inActiveQueue[target] === 0) {
-                        this.inActiveQueue[target] = 1;
-                        this.activeQueue[this.activeCount++] = target;
-                    }
+                    enqueue(this.fanoutNodes[f]);
                 }
+            }
+        }
+
+        for (let i = 0; i < numPrimitives; i++) {
+            if ((this.wireState[this.nodeIn[i]] ^ this.nodeType[i]) !== this.nodePulls[i]) {
+                enqueue(i);
             }
         }
 
@@ -297,19 +291,14 @@ export class DtlEngine {
         this.lastSettleDeltas = 0;
         this._burstDeltas = 0;
 
-        // Free build-time arrays
         this._tempNodes = [];
         this._tempBehavioral = [];
         this._tempExt = [];
-        this._wireHasPullUp = [];
         this._wireClamped = [];
     }
 
     // --- 3. Simulation Phase ---
 
-    /**
-     * Re-schedules a behavioral node (e.g. after live ROM/RAM word edit in the Memory Drawer).
-     */
     triggerBehavioralNode(behavioralIdx) {
         if (behavioralIdx < 0 || behavioralIdx >= this.behavioralNodes.length) return;
         const nid = this.numPrimitives + behavioralIdx;
@@ -366,13 +355,11 @@ export class DtlEngine {
 
         let pendingCount = 0;
 
-        // --- Phase 1: Evaluate all active primitives & behavioral nodes ---
         for (let i = 0; i < activeCount; i++) {
             const nid = actQ[i];
             inAct[nid] = 0;
 
             if (nid < numPrim) {
-                // Hot path: branchless DTL Diode / Inverter
                 const nextPull = wires[nIn[nid]] ^ nType[nid];
                 if (pulls[nid] !== nextPull) {
                     pulls[nid] = nextPull;
@@ -381,7 +368,6 @@ export class DtlEngine {
                     pendingCount++;
                 }
             } else {
-                // Behavioral module path
                 const node = this.behavioralNodes[nid - numPrim];
                 node.emulate(wires, node.inWires, node.outBuf, node.state);
 
@@ -402,7 +388,6 @@ export class DtlEngine {
             }
         }
 
-        // --- Phase 2A: Apply +1 / -1 pull deltas & collect unique dirty wires ---
         let dirtyCount = 0;
         const lowCount = this.lowCount;
         const isDirty = this.isWireDirty;
@@ -417,7 +402,6 @@ export class DtlEngine {
             }
         }
 
-        // --- Phase 2B: Flip wires crossing 0 <-> 1 & schedule fanout ---
         let nextCount = 0;
         const offsets = this.fanoutOffsets;
         const fanout = this.fanoutNodes;
@@ -446,7 +430,6 @@ export class DtlEngine {
             }
         }
 
-        // Swap active & next queues + their dedup flag arrays
         this.activeQueue = nextQ;
         this.nextQueue = actQ;
         this.inActiveQueue = inNext;
@@ -456,10 +439,6 @@ export class DtlEngine {
         return anyChanged;
     }
 
-    /**
-     * Runs delta-cycles until settled or maxIterations is reached.
-     * Tracks critical-path settle length (`lastSettleDeltas`) and oscillation status.
-     */
     propagate(maxIterations = 512) {
         if (this.activeCount === 0) {
             this.isOscillating = false;

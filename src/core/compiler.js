@@ -1,7 +1,13 @@
-import { DtlEngine, DtlNodeType } from './dtlEngine.js';
+import { SimEngine, NodeType } from './engine.js';
 import { PRIMITIVES, PinRole, isPrimitive } from './model.js';
-import { getComponentWorldPins, computeJunctionDots, analyzeWireHygiene } from './geometry.js';
-import { clampDataBits, bigIntToLoHi } from './memoryFormat.js';
+import {
+    resolveModuleDef,
+    getComponentWorldPins,
+    computeJunctionDots,
+    analyzeWireHygiene,
+} from './geometry.js';
+import { clampDataBits, bigIntToLoHi } from './memory-format.js';
+import { STANDARD_MODULES } from '../library/index.js';
 import { EMULATORS } from '../emulators/index.js';
 
 const ERC_SIGNAL_DRIVER = 1 << 0;
@@ -54,10 +60,6 @@ function loadRawIntoMem(raw, memLo, memHi, size, dataBits) {
     }
 }
 
-/**
- * Pure 32-bit dual-TypedArray ROM emulator (supports 1..64 data bits with zero BigInt overhead).
- * Stamps `state.heat[addr] = 255` on every access for live visited-address decay trails.
- */
 function createRomEmulator(addrBits, dataBits) {
     const size = 1 << addrBits;
     const { loBits, hiBits, maskLo, maskHi } = createMemoryMasks(dataBits);
@@ -93,9 +95,6 @@ function createRomEmulator(addrBits, dataBits) {
     };
 }
 
-/**
- * Pure 32-bit dual-TypedArray RAM emulator (supports 1..64 data bits, rising-edge or level-triggered).
- */
 function createRamEmulator(addrBits, dataBits, trigger) {
     const size = 1 << addrBits;
     const { loBits, hiBits, maskLo, maskHi } = createMemoryMasks(dataBits);
@@ -174,13 +173,12 @@ export function compileProject(
     const pendingPrimitives = [];
     const pendingBehavioral = [];
     const pendingExtDrivers = [];
-    const pullUpDsuNodes = [];
     const ercTags = [];
     const rawViews = new Map();
 
-    const rootMod = project.modules[activeModuleId];
+    const rootMod = resolveModuleDef(project, activeModuleId, STANDARD_MODULES);
     if (!rootMod) {
-        const emptyEngine = new DtlEngine();
+        const emptyEngine = new SimEngine();
         emptyEngine.compile();
         return {
             engine: emptyEngine,
@@ -220,7 +218,7 @@ export function compileProject(
         }
 
         for (const comp of moduleDef.components) {
-            const pins = getComponentWorldPins(comp, project);
+            const pins = getComponentWorldPins(comp, project, STANDARD_MODULES);
             const pinDsu = pins.map((p) => getPointDsu(p.wx, p.wy));
 
             if (isPrimitive(comp.moduleId)) {
@@ -228,9 +226,6 @@ export function compileProject(
 
                 for (let i = 0; i < pins.length; i++) {
                     const pin = pins[i];
-                    if (pin.isPullUp) {
-                        pullUpDsuNodes.push(pinDsu[i]);
-                    }
                     if (pin.role === PinRole.SIGNAL_DRIVER) {
                         addErcTag(pinDsu[i], ERC_SIGNAL_DRIVER, moduleDef.name);
                     } else if (pin.role === PinRole.SIGNAL_LOAD) {
@@ -249,7 +244,7 @@ export function compileProject(
                     if (parentPortDsuMap && parentPortDsuMap.has(portId)) {
                         dsu.union(pinDsu[0], parentPortDsuMap.get(portId));
                     } else if (!parentPortDsuMap) {
-                        pullUpDsuNodes.push(pinDsu[0]);
+                        addErcTag(pinDsu[0], ERC_SIGNAL_DRIVER, moduleDef.name);
                         const closed = !!portTestStates.get(comp.id);
                         pendingExtDrivers.push({
                             instancePath,
@@ -294,15 +289,15 @@ export function compileProject(
                         outDsu,
                         isBuiltInMemory: true,
                     });
-                } else if (prim.dtlNodeType !== undefined) {
+                } else if (prim.nodeType !== undefined) {
                     pendingPrimitives.push({
-                        type: prim.dtlNodeType,
+                        type: prim.nodeType,
                         inDsu: pinDsu[0],
                         outDsu: pinDsu[1],
                     });
                 }
             } else {
-                const childMod = project.modules[comp.moduleId];
+                const childMod = resolveModuleDef(project, comp.moduleId, STANDARD_MODULES);
                 if (!childMod || ancestors.has(childMod.id)) continue;
 
                 const childPath = `${instancePath}/${comp.id}`;
@@ -325,10 +320,7 @@ export function compileProject(
                         addErcTag(d, ERC_SIGNAL_LOAD, moduleDef.name);
                     }
                     for (const d of outDsu) {
-                        if (d >= 0) {
-                            pullUpDsuNodes.push(d);
-                            addErcTag(d, ERC_SIGNAL_DRIVER, moduleDef.name);
-                        }
+                        addErcTag(d, ERC_SIGNAL_DRIVER, moduleDef.name);
                     }
 
                     pendingBehavioral.push({
@@ -357,14 +349,13 @@ export function compileProject(
             moduleId: moduleDef.id,
             pointToDsu,
             wireToDsu,
-            junctionDots: computeJunctionDots(moduleDef, project),
+            junctionDots: computeJunctionDots(moduleDef, project, STANDARD_MODULES),
         });
     }
 
     visit(rootMod, 'root', null, new Set([rootMod.id]));
 
-    // --- Pass 2: Allocate dense engine wires, run ERC, & emit flat circuit ---
-    const engine = new DtlEngine();
+    const engine = new SimEngine();
     const rootToWire = new Map();
     const resolveWireId = (dsuNode) => {
         if (dsuNode < 0) return -1;
@@ -384,7 +375,6 @@ export function compileProject(
     }
 
     const totalWires = engine._numWires;
-
     const netMasks = new Uint8Array(totalWires);
     const baseLoadCounts = new Uint16Array(totalWires);
     const netScope = new Array(totalWires);
@@ -398,6 +388,7 @@ export function compileProject(
     }
 
     const errorWires = new Set();
+    const floatingWires = new Set();
     const ercErrors = [];
 
     for (let wid = 0; wid < totalWires; wid++) {
@@ -405,13 +396,14 @@ export function compileProject(
         const hasSignal = (mask & (ERC_SIGNAL_DRIVER | ERC_SIGNAL_LOAD)) !== 0;
         const hasBase = (mask & (ERC_BASE_DRIVER | ERC_BASE_LOAD)) !== 0;
         const hasPort = (mask & ERC_MODULE_PORT) !== 0;
+        const isPowered = (mask & (ERC_SIGNAL_DRIVER | ERC_BASE_LOAD)) !== 0;
         const scope = netScope[wid] || rootMod.name;
 
         const reasons = [];
 
         if (hasSignal && hasBase) {
             if ((mask & ERC_SIGNAL_DRIVER) && (mask & ERC_BASE_LOAD)) {
-                reasons.push('Signal driver (Inverter/Switch/Button/Clock/ROM/RAM) wired directly to Inverter base — insert a Diode.');
+                reasons.push('Signal driver wired directly to Inverter base — insert a Diode.');
             } else if ((mask & ERC_BASE_DRIVER) && (mask & ERC_SIGNAL_LOAD)) {
                 reasons.push('Diode output wired directly to a logic load — add an Inverter stage.');
             } else if ((mask & ERC_BASE_DRIVER) && (mask & ERC_SIGNAL_DRIVER)) {
@@ -435,22 +427,9 @@ export function compileProject(
             for (const message of reasons) {
                 ercErrors.push({ wireId: wid, scope, message });
             }
-        }
-    }
-
-    const pullUpWires = new Set();
-    for (const dsuNode of pullUpDsuNodes) {
-        const wid = resolveWireId(dsuNode);
-        if (wid >= 0) {
-            pullUpWires.add(wid);
-            engine.markPullUp(wid);
-        }
-    }
-
-    const floatingWires = new Set();
-    for (let wid = 0; wid < totalWires; wid++) {
-        if (!pullUpWires.has(wid) && !errorWires.has(wid)) {
+        } else if (!isPowered) {
             floatingWires.add(wid);
+            engine.clampWireLow(wid);
         }
     }
 
@@ -459,12 +438,12 @@ export function compileProject(
     for (const p of pendingPrimitives) {
         const inWid = resolveWireId(p.inDsu);
         const outWid = resolveWireId(p.outDsu);
-        if (p.type === DtlNodeType.DIODE && floatingWires.has(inWid)) {
+        if (p.type === NodeType.DIODE && floatingWires.has(inWid)) {
             continue;
         }
         engine.addNode(p.type, inWid, outWid);
-        if (p.type === DtlNodeType.DIODE) diodeCount++;
-        else if (p.type === DtlNodeType.INVERTER) inverterCount++;
+        if (p.type === NodeType.DIODE) diodeCount++;
+        else if (p.type === NodeType.INVERTER) inverterCount++;
     }
 
     const instanceViews = new Map();
@@ -500,6 +479,7 @@ export function compileProject(
     let ramCount = 0;
     let emulatedCount = 0;
     const activeBehavioralPaths = new Set();
+
     for (const b of pendingBehavioral) {
         activeBehavioralPaths.add(b.instancePath);
         if (b.isBuiltInMemory) {
@@ -508,8 +488,8 @@ export function compileProject(
         } else {
             emulatedCount++;
         }
-        let state = behavioralStates.get(b.instancePath);
 
+        let state = behavioralStates.get(b.instancePath);
         if (b.isBuiltInMemory) {
             const addrBits = Math.max(1, Math.min(10, Number(b.comp.props?.addrBits) || (b.comp.moduleId === 'ROM' ? 8 : 5)));
             const dataBits = clampDataBits(b.comp.props?.dataBits ?? 5);
@@ -568,7 +548,7 @@ export function compileProject(
         errorWires,
         floatingWires,
         ercErrors,
-        wireHygiene: analyzeWireHygiene(rootMod, project),
+        wireHygiene: analyzeWireHygiene(rootMod, project, STANDARD_MODULES),
         stats: {
             wires: engine.numWires,
             diodes: diodeCount,

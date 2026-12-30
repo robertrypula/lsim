@@ -8,6 +8,7 @@ import {
     createStarterProject,
 } from './model.js';
 import {
+    resolveModuleDef,
     getModuleMetrics,
     getComponentWorldPins,
     getComponentWorldBounds,
@@ -22,10 +23,11 @@ import {
 } from './geometry.js';
 import { compileProject } from './compiler.js';
 import { renderCanvas } from './renderer.js';
-import { clampDataBits, formatWord, loHiToBigInt, bigIntToLoHi, parseHexDump } from './memoryFormat.js';
+import { clampDataBits, formatWord, loHiToBigInt, bigIntToLoHi, parseHexDump } from './memory-format.js';
+import { STANDARD_MODULES, STANDARD_MODULE_LIST, isStandardModule } from '../library/index.js';
 import { EMULATORS } from '../emulators/index.js';
 
-const STORAGE_KEY = 'lsim_project_v8_1';
+const STORAGE_KEY = 'lsim_project_v9';
 const FRAME_SIM_BUDGET_MS = 10; // Caps simulation CPU time per frame so 60 FPS UI never freezes
 
 function createEmptySelection() {
@@ -177,7 +179,11 @@ export class SimulatorController {
     }
 
     getActiveModule() {
-        return this.project.modules[this.activeModuleId];
+        return resolveModuleDef(this.project, this.activeModuleId, STANDARD_MODULES);
+    }
+
+    isReadOnlyView() {
+        return isStandardModule(this.activeModuleId);
     }
 
     // --- Screen-space hit tolerance helper (keeps 8px grid effortless to click at any zoom) ---
@@ -247,7 +253,7 @@ export class SimulatorController {
         const pointsToSplit = [];
         for (const comp of mod.components) {
             if (this.selection.components.has(comp.id)) {
-                for (const p of getComponentWorldPins(comp, this.project)) {
+                for (const p of getComponentWorldPins(comp, this.project, STANDARD_MODULES)) {
                     pointsToSplit.push([p.wx, p.wy]);
                 }
             }
@@ -279,11 +285,12 @@ export class SimulatorController {
     // --- Wire Hygiene Cleanup ---
 
     cleanActiveWires() {
+        if (this.isReadOnlyView()) return;
         const mod = this.getActiveModule();
         if (!mod) return;
         const before = mod.wires.length;
         this._pushUndo(this._snapshot());
-        mod.wires = mergeCollinearWires(mod.wires, mod.components, this.project);
+        mod.wires = mergeCollinearWires(mod.wires, mod.components, this.project, STANDARD_MODULES);
         this.clearSelection();
         this.statusMessage = `Cleaned wires (${before} → ${mod.wires.length} segments).`;
         this.recompile();
@@ -514,13 +521,14 @@ export class SimulatorController {
     }
 
     pasteClipboard({ dxOverride = null, dyOverride = null } = {}) {
+        if (this.isReadOnlyView()) return;
         if (!this.clipboard) return false;
         const mod = this.getActiveModule();
         if (!mod) return false;
 
         const allowedComps = this.clipboard.components.filter((c) => {
             if (isPrimitive(c.moduleId)) return true;
-            return !wouldCreateCycle(this.project, this.activeModuleId, c.moduleId);
+            return !wouldCreateCycle(this.project, this.activeModuleId, c.moduleId, STANDARD_MODULES);
         });
         const wires = this.clipboard.wires;
         if (allowedComps.length === 0 && wires.length === 0) return false;
@@ -575,6 +583,7 @@ export class SimulatorController {
     }
 
     duplicateSelection() {
+        if (this.isReadOnlyView()) return;
         const mod = this.getActiveModule();
         if (!mod) return false;
         const comps = mod.components.filter((c) => this.selection.components.has(c.id));
@@ -663,7 +672,7 @@ export class SimulatorController {
     setTool(tool, moduleId = null) {
         this.statusMessage = '';
         if (tool === 'place' && moduleId && !isPrimitive(moduleId)) {
-            if (wouldCreateCycle(this.project, this.activeModuleId, moduleId)) {
+            if (wouldCreateCycle(this.project, this.activeModuleId, moduleId, STANDARD_MODULES)) {
                 this.statusMessage = 'Blocked: placing that module here would create a circular reference.';
                 this._emitUi();
                 return;
@@ -689,7 +698,7 @@ export class SimulatorController {
     }
 
     openModule(moduleId) {
-        if (!this.project.modules[moduleId]) return;
+        if (!resolveModuleDef(this.project, moduleId, STANDARD_MODULES)) return;
         this.activeModuleId = moduleId;
         this.clearSelection();
         this.openMemoryCompId = null;
@@ -700,12 +709,28 @@ export class SimulatorController {
         this.standalonePortStates.clear();
         this.transistorTracker.clear();
         if (this.tool === 'place' && this.placeModuleId && !isPrimitive(this.placeModuleId)) {
-            if (wouldCreateCycle(this.project, moduleId, this.placeModuleId)) {
+            if (wouldCreateCycle(this.project, moduleId, this.placeModuleId, STANDARD_MODULES)) {
                 this.tool = 'select';
                 this.placeModuleId = null;
             }
         }
         this.recompile({ warmRestart: false });
+    }
+
+    forkStandardModule(stdModuleId) {
+        const src = STANDARD_MODULES[stdModuleId];
+        if (!src) return null;
+        this._pushUndo(this._snapshot());
+        const cloned = JSON.parse(JSON.stringify(src));
+        cloned.id = nextId('mod');
+        cloned.isStandard = false;
+        cloned.name = `${src.name}_Custom`;
+        this.project.modules[cloned.id] = cloned;
+        this.activeModuleId = cloned.id;
+        this.clearSelection();
+        this.statusMessage = `Forked ${src.name} into My Modules as ${cloned.name}.`;
+        this.recompile({ warmRestart: false });
+        return cloned.id;
     }
 
     createModule(name, defaultScaleShift = 0, emulatorId = '', autoPorts = true) {
@@ -793,6 +818,7 @@ export class SimulatorController {
     }
 
     updateSelectedComponent(patch) {
+        if (this.isReadOnlyView()) return;
         if (this.selection.components.size !== 1) return;
         const [compId] = this.selection.components;
         const mod = this.getActiveModule();
@@ -831,7 +857,8 @@ export class SimulatorController {
     }
 
     rotateAction() {
-        if (this.tool === 'wire') {
+        if (this.isReadOnlyView()) return;
+        if (this.tool === 'wire' && !this.isReadOnlyView()) {
             this.wireFlipCorner = !this.wireFlipCorner;
             if (this.wireDraft) this.wireDraft.flipCorner = this.wireFlipCorner;
             return;
@@ -854,6 +881,7 @@ export class SimulatorController {
     }
 
     deleteSelection() {
+        if (this.isReadOnlyView()) return;
         if (this._selectionCount() === 0) return;
         const mod = this.getActiveModule();
         this._pushUndo(this._snapshot());
@@ -875,6 +903,7 @@ export class SimulatorController {
     }
 
     nudgeSelection(dx, dy) {
+        if (this.isReadOnlyView()) return;
         if (this._selectionCount() === 0) return;
         this._pushUndo(this._snapshot());
         this._moveSelectionBy(dx, dy);
@@ -1021,7 +1050,7 @@ export class SimulatorController {
             maxY = Math.max(maxY, w.y1, w.y2);
         }
         for (const c of mod.components) {
-            const b = getComponentWorldBounds(c, this.project);
+            const b = getComponentWorldBounds(c, this.project, STANDARD_MODULES);
             minX = Math.min(minX, b.minX);
             minY = Math.min(minY, b.minY);
             maxX = Math.max(maxX, b.maxX);
@@ -1203,12 +1232,12 @@ export class SimulatorController {
         const [gx, gy] = [Math.round(gfx), Math.round(gfy)];
         const additive = e.shiftKey;
 
-        if (this.tool === 'place' && this.placeModuleId) {
+        if (this.tool === 'place' && this.placeModuleId && !this.isReadOnlyView()) {
             this._pushUndo(this._snapshot());
             const comp = this._createInstance(this.placeModuleId, gx, gy, this.placeRotation);
             mod.components.push(comp);
 
-            const pins = getComponentWorldPins(comp, this.project);
+            const pins = getComponentWorldPins(comp, this.project, STANDARD_MODULES);
             for (const p of pins) {
                 mod.wires = splitWiresAtPoint(mod.wires, p.wx, p.wy);
             }
@@ -1260,7 +1289,7 @@ export class SimulatorController {
         // 2. Hit-test components (topmost first)
         for (let i = mod.components.length - 1; i >= 0; i--) {
             const comp = mod.components[i];
-            if (hitTestComponent(comp, gfx, gfy, this.project)) {
+            if (hitTestComponent(comp, gfx, gfy, this.project, STANDARD_MODULES)) {
                 if (additive) {
                     if (this.selection.components.has(comp.id)) {
                         this.selection.components.delete(comp.id);
@@ -1405,7 +1434,7 @@ export class SimulatorController {
             return;
         }
 
-        if (mode === 'dragSelection') {
+        if (mode === 'dragSelection' && !this.isReadOnlyView()) {
             const dx = gx - this._pointer.lastSnapGx;
             const dy = gy - this._pointer.lastSnapGy;
             if (dx !== 0 || dy !== 0) {
@@ -1447,7 +1476,7 @@ export class SimulatorController {
             : createEmptySelection();
 
         for (const comp of mod.components) {
-            const cb = getComponentWorldBounds(comp, this.project);
+            const cb = getComponentWorldBounds(comp, this.project, STANDARD_MODULES);
             if (rectsIntersect(box, cb)) {
                 next.components.add(comp.id);
             }
@@ -1505,7 +1534,7 @@ export class SimulatorController {
                     mod.wires.push({ id: nextId('w'), x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2 });
                 }
                 for (const comp of mod.components) {
-                    for (const p of getComponentWorldPins(comp, this.project)) {
+                    for (const p of getComponentWorldPins(comp, this.project, STANDARD_MODULES)) {
                         mod.wires = splitWiresAtPoint(mod.wires, p.wx, p.wy);
                     }
                 }
@@ -1573,7 +1602,7 @@ export class SimulatorController {
         const [gfx, gfy] = this._screenToGridFloat(e.clientX, e.clientY);
         for (let i = mod.components.length - 1; i >= 0; i--) {
             const comp = mod.components[i];
-            if (!hitTestComponent(comp, gfx, gfy, this.project)) continue;
+            if (!hitTestComponent(comp, gfx, gfy, this.project, STANDARD_MODULES)) continue;
             if (comp.moduleId === 'ROM' || comp.moduleId === 'RAM') {
                 this.openMemoryDrawer(comp.id);
                 return;
@@ -1712,8 +1741,11 @@ export class SimulatorController {
                 props: prim.defaultProps ? prim.defaultProps() : {},
             };
         }
-        const mod = this.project.modules[moduleId];
+        const mod = resolveModuleDef(this.project, moduleId, STANDARD_MODULES);
         const hasInternalLogic = mod?.components.some((c) => c.moduleId !== 'PORT');
+        const defaultEmu = mod?.isStandard
+            ? !!mod.defaultEmulated
+            : !!(mod?.emulatorId && !hasInternalLogic);
         return {
             id: nextId('m'),
             moduleId,
@@ -1721,7 +1753,7 @@ export class SimulatorController {
             y,
             rotation,
             scaleShift: mod?.defaultScaleShift ?? 0,
-            useEmulation: !!(mod?.emulatorId && !hasInternalLogic),
+            useEmulation: defaultEmu,
             xrayMode: 'inherit',
             labelMode: 'inherit',
             props: { label: '' },
@@ -1918,16 +1950,16 @@ export class SimulatorController {
                             pinPitch: primLayout.pinPitch ?? null,
                         }
                         : null,
-                    worldPins: getComponentWorldPins(c, this.project).map((p) => ({
+                    worldPins: getComponentWorldPins(c, this.project, STANDARD_MODULES).map((p) => ({
                         name: p.name,
                         x: p.wx,
                         y: p.wy,
                     })),
                 };
                 if (!selectedComponent.isPrimitive) {
-                    selectedModuleDef = this.project.modules[c.moduleId] || null;
+                    selectedModuleDef = resolveModuleDef(this.project, c.moduleId, STANDARD_MODULES);
                     if (selectedModuleDef) {
-                        const m = getModuleMetrics(selectedModuleDef, this.project, c.scaleShift);
+                        const m = getModuleMetrics(selectedModuleDef, this.project, c.scaleShift, STANDARD_MODULES);
                         selectedModuleSize = { width: m.width, height: m.height, div: m.div };
                     }
                 }
@@ -1952,16 +1984,33 @@ export class SimulatorController {
             id: m.id,
             name: m.name,
             isRoot: m.id === this.project.rootModuleId,
+            isStandard: false,
             defaultScaleShift: m.defaultScaleShift ?? 0,
             emulatorId: m.emulatorId || '',
             componentCount: m.components.length,
         }));
+
+        const standardModules = STANDARD_MODULE_LIST.map((m) => ({
+            id: m.id,
+            name: m.name,
+            category: m.category,
+            isStandard: true,
+            defaultScaleShift: m.defaultScaleShift ?? 0,
+            emulatorId: m.emulatorId || '',
+        }));
+
+        const activeStandardModule = isStandardModule(this.activeModuleId)
+            ? STANDARD_MODULES[this.activeModuleId]
+            : null;
 
         const engine = this.compilation?.engine;
         const hygiene = this.compilation?.wireHygiene || { overlaps: [], redundantSplits: [] };
 
         return {
             modules,
+            standardModules,
+            activeStandardModule,
+            isReadOnlyView: this.isReadOnlyView(),
             activeModuleId: this.activeModuleId,
             isSubmoduleView: this.activeModuleId !== this.project.rootModuleId,
             tool: this.tool,
