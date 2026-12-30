@@ -2,9 +2,9 @@ import { PRIMITIVES, isPrimitive, nextId } from './model.js';
 
 export function rotateOffset(dx, dy, rotation) {
     switch (rotation & 3) {
-        case 1: return [-dy, dx];  // 90 deg CW
-        case 2: return [-dx, -dy]; // 180 deg
-        case 3: return [dy, -dx];  // 270 deg CW
+        case 1: return [-dy, dx];
+        case 2: return [-dx, -dy];
+        case 3: return [dy, -dx];
         default: return [dx, dy];
     }
 }
@@ -18,10 +18,6 @@ export function inverseRotateOffset(dx, dy, rotation) {
     }
 }
 
-/**
- * Checks whether placing `candidateModuleId` inside `targetModuleId` would create
- * a circular module hierarchy.
- */
 export function wouldCreateCycle(project, targetModuleId, candidateModuleId) {
     if (targetModuleId === candidateModuleId) return true;
     const visited = new Set();
@@ -46,11 +42,8 @@ export function wouldCreateCycle(project, targetModuleId, candidateModuleId) {
 
 /**
  * Computes a user module's bounding box and power-of-2 scaled pins directly from its internals.
- *
- * - Default scaleShift = 0 -> 1:1 with internals.
- * - scaleShift = 1, 2, 3 -> 1/2x, 1/4x, 1/8x.
- * - Origin is floored to a multiple of `div = 1 << scaleShift` so pins placed on
- *   major grid intersections stay cleanly aligned without half-grid drift.
+ * Guarantees padding around corner ports (including empty modules containing only PORTs)
+ * so pins never sit awkwardly on box corners.
  */
 export function getModuleMetrics(moduleDef, project, scaleShiftOverride, _visiting = new Set()) {
     const shift = Math.max(0, Math.min(3, scaleShiftOverride ?? moduleDef.defaultScaleShift ?? 0));
@@ -126,15 +119,36 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, _visiti
         minX = 0; minY = 0; maxX = 4; maxY = 4;
     }
 
-    // Add breathing room on top/bottom when no PORT sits flush on that edge
-    const hasTopPort = ports.some((p) => p.y <= minY + 0.01);
-    const hasBottomPort = ports.some((p) => p.y >= maxY - 0.01);
-    const padMinY = hasTopPort ? minY : minY - 0.4;
-    const padMaxY = hasBottomPort ? maxY : maxY + 0.4;
+    const eps = 0.01;
+    const hasInteriorTopPort = ports.some((p) => p.y <= minY + eps && p.x > minX + eps && p.x < maxX - eps);
+    const hasInteriorBotPort = ports.some((p) => p.y >= maxY - eps && p.x > minX + eps && p.x < maxX - eps);
+    const hasCornerTopPort = ports.some((p) => p.y <= minY + eps && (p.x <= minX + eps || p.x >= maxX - eps));
+    const hasCornerBotPort = ports.some((p) => p.y >= maxY - eps && (p.x <= minX + eps || p.x >= maxX - eps));
 
-    const originX = Math.floor(minX / div) * div;
+    const padMinX = minX;
+    const padMaxX = (maxX - minX < eps) ? maxX + 2 * div : maxX;
+
+    let padMinY;
+    if (hasInteriorTopPort) {
+        padMinY = minY;
+    } else if (hasCornerTopPort) {
+        padMinY = minY - div;
+    } else {
+        padMinY = minY - 0.4;
+    }
+
+    let padMaxY;
+    if (hasInteriorBotPort) {
+        padMaxY = maxY;
+    } else if (hasCornerBotPort) {
+        padMaxY = maxY + div;
+    } else {
+        padMaxY = maxY + 0.4;
+    }
+
+    const originX = Math.floor(padMinX / div) * div;
     const originY = Math.floor(padMinY / div) * div;
-    const width = Math.max(2, Math.ceil((maxX - originX) / div));
+    const width = Math.max(2, Math.ceil((padMaxX - originX) / div));
     const height = Math.max(2, Math.ceil((padMaxY - originY) / div));
 
     const seenPinCoords = new Set();
@@ -150,7 +164,6 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, _visiti
         return {
             portId: p.props.portId,
             name: p.props.label || 'P',
-            dir: p.props.dir || 'inout',
             dx,
             dy,
             rawX: p.x,
@@ -195,6 +208,32 @@ export function getComponentLocalHitBox(comp, project) {
     if (!mod) return { minX: 0, minY: 0, maxX: 2, maxY: 2 };
     const m = getModuleMetrics(mod, project, comp.scaleShift);
     return { minX: -0.2, minY: -0.2, maxX: m.width + 0.2, maxY: m.height + 0.2 };
+}
+
+export function getComponentWorldBounds(comp, project) {
+    const b = getComponentLocalHitBox(comp, project);
+    const corners = [
+        [b.minX, b.minY], [b.maxX, b.minY],
+        [b.minX, b.maxY], [b.maxX, b.maxY],
+    ];
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const [cx, cy] of corners) {
+        const [rx, ry] = rotateOffset(cx, cy, comp.rotation);
+        const wx = comp.x + rx;
+        const wy = comp.y + ry;
+        if (wx < minX) minX = wx;
+        if (wy < minY) minY = wy;
+        if (wx > maxX) maxX = wx;
+        if (wy > maxY) maxY = wy;
+    }
+    return { minX, minY, maxX, maxY };
+}
+
+export function rectsIntersect(a, b) {
+    return a.minX <= b.maxX && a.maxX >= b.minX && a.minY <= b.maxY && a.maxY >= b.minY;
 }
 
 export function hitTestComponent(comp, gx, gy, project) {

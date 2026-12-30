@@ -1,5 +1,7 @@
 <script setup>
-defineProps({
+import { computed } from 'vue';
+
+const props = defineProps({
     ui: { type: Object, required: true },
 });
 
@@ -11,6 +13,13 @@ const SCALE_OPTIONS = [
     { shift: 2, label: '1/4x' },
     { shift: 3, label: '1/8x' },
 ];
+
+const RESERVED_KEYS = new Set(['v', 'w', 'r', '1', '2', '3', '4', '5', '6']);
+
+const hotkeyOverridesTool = computed(() => {
+    const k = props.ui.selectedComponent?.props?.hotkey?.toLowerCase();
+    return !!k && RESERVED_KEYS.has(k);
+});
 </script>
 
 <template>
@@ -37,17 +46,27 @@ const SCALE_OPTIONS = [
                 />
             </div>
 
-            <div v-if="ui.selectedComponent.moduleId === 'PORT'" class="field">
-                <label>Port Direction</label>
-                <select
-                    class="select"
-                    :value="ui.selectedComponent.props?.dir || 'inout'"
-                    @change="emit('updateComp', { props: { dir: $event.target.value } })"
-                >
-                    <option value="in">Input (in)</option>
-                    <option value="out">Output (out)</option>
-                    <option value="inout">Bidirectional / Wired-AND (inout)</option>
-                </select>
+            <div v-if="ui.selectedComponent.moduleId === 'INPUT_SWITCH'" class="field">
+                <label>Toggle Hotkey (single key)</label>
+                <div class="hotkey-row">
+                    <input
+                        class="input hotkey-input"
+                        maxlength="1"
+                        placeholder="e.g. A"
+                        :value="(ui.selectedComponent.props?.hotkey || '').toUpperCase()"
+                        @input="emit('updateComp', { props: { hotkey: $event.target.value } })"
+                    />
+                    <button
+                        v-if="ui.selectedComponent.props?.hotkey"
+                        class="btn"
+                        @click="emit('updateComp', { props: { hotkey: '' } })"
+                    >
+                        Clear
+                    </button>
+                </div>
+                <span v-if="hotkeyOverridesTool" class="tiny-warn">
+                    Overrides built-in shortcut while in this module.
+                </span>
             </div>
 
             <div v-if="!ui.selectedComponent.isPrimitive" class="field">
@@ -89,16 +108,22 @@ const SCALE_OPTIONS = [
             </div>
         </div>
 
-        <div v-else-if="ui.selection?.type === 'wire'" class="card">
-            <div class="comp-header"><strong>Wire Segment</strong></div>
-            <div class="hint">Drag either blue endpoint to adjust, or press Delete to remove.</div>
+        <div v-else-if="ui.selectionSummary.total > 0" class="card">
+            <div class="comp-header"><strong>Selection</strong></div>
+            <div class="hint">
+                <span v-if="ui.selectionSummary.components">{{ ui.selectionSummary.components }} component(s)<br /></span>
+                <span v-if="ui.selectionSummary.wires">{{ ui.selectionSummary.wires }} wire(s)<br /></span>
+                <span v-if="ui.selectionSummary.wireEnds">{{ ui.selectionSummary.wireEnds }} wire endpoint(s)<br /></span>
+                Drag or use <strong>Arrow keys</strong> (step {{ ui.arrowStep }}) to move / stretch together.
+            </div>
             <div class="actions">
-                <button class="btn danger" @click="emit('delete')">Delete Wire</button>
+                <button v-if="ui.selectionSummary.components > 0" class="btn" @click="emit('rotate')">Rotate (R)</button>
+                <button class="btn danger" @click="emit('delete')">Delete All</button>
             </div>
         </div>
 
         <div v-else class="empty">
-            Select any component or wire to inspect properties.
+            Click or drag a box to select components, wires, or individual bus wire endpoints.
         </div>
 
         <div v-if="ui.ercErrors.length > 0" class="erc-box">
@@ -115,8 +140,10 @@ const SCALE_OPTIONS = [
             <div class="stat-row"><span>Emulated ICs</span><strong>{{ ui.stats.behavioral }}</strong></div>
             <div class="stat-row">
                 <span>State</span>
-                <strong :class="ui.stats.isOscillating ? 'text-warn' : 'text-ok'">
-                    {{ ui.stats.isOscillating ? 'OSCILLATING' : 'STABLE' }}
+                <strong
+                    :class="ui.stats.isOscillating ? 'text-warn' : ui.stats.isPropagating ? 'text-info' : 'text-ok'"
+                >
+                    {{ ui.stats.isOscillating ? 'OSCILLATING' : ui.stats.isPropagating ? 'PROPAGATING' : 'STABLE' }}
                 </strong>
             </div>
             <div class="stat-row"><span>Last Settle</span><strong>{{ ui.stats.lastSettleDeltas }} Δ</strong></div>
@@ -171,6 +198,21 @@ const SCALE_OPTIONS = [
 .field > label {
     font-size: 11px;
     color: var(--muted);
+}
+.hotkey-row {
+    display: flex;
+    gap: 6px;
+}
+.hotkey-input {
+    text-transform: uppercase;
+    font-family: monospace;
+    font-weight: 700;
+    text-align: center;
+    width: 68px;
+}
+.tiny-warn {
+    font-size: 10px;
+    color: #fbbf24;
 }
 .scale-grid {
     display: grid;
@@ -245,6 +287,9 @@ const SCALE_OPTIONS = [
 }
 .text-warn {
     color: #fbbf24 !important;
+}
+.text-info {
+    color: #38bdf8 !important;
 }
 .text-ok {
     color: #4ade80 !important;

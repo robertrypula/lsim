@@ -465,7 +465,7 @@ export class DtlEngine {
             this.lastSettleDeltas = this._burstDeltas;
             this._burstDeltas = 0;
             this.isOscillating = false;
-        } else {
+        } else if (this._burstDeltas >= 64) {
             this.isOscillating = true;
         }
 

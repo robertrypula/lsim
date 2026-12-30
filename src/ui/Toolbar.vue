@@ -10,7 +10,8 @@ const emit = defineEmits([
     'toggleRun',
     'stepDelta',
     'tickClocks',
-    'setDeltasPerFrame',
+    'setSimRate',
+    'setArrowStep',
     'setClockHz',
     'toggleShowInternals',
     'undo',
@@ -20,6 +21,18 @@ const emit = defineEmits([
     'exportJson',
     'importJson',
 ]);
+
+const SPEED_PRESETS = [
+    { value: 0.5, label: '0.5 Δ/s (Ultra Slow)' },
+    { value: 1, label: '1 Δ/s (Slow)' },
+    { value: 2, label: '2 Δ/s (Slow)' },
+    { value: 5, label: '5 Δ/s (Wave)' },
+    { value: 15, label: '15 Δ/s' },
+    { value: 60, label: '60 Δ/s' },
+    { value: 1000, label: '1,000 Δ/s (Normal)' },
+    { value: 10000, label: '10k Δ/s (Fast)' },
+    { value: 100000, label: '100k Δ/s (Turbo)' },
+];
 
 const fileInput = ref(null);
 
@@ -44,7 +57,7 @@ function handleFile(e) {
             <button
                 class="btn"
                 :class="{ active: ui.tool === 'select' }"
-                title="Select / Drag / Toggle Switch (V)"
+                title="Select / Box-Select / Drag / Toggle Switch (V)"
                 @click="emit('setTool', 'select')"
             >
                 Select (V)
@@ -57,6 +70,17 @@ function handleFile(e) {
             >
                 Wire (W)
             </button>
+            <label class="inline-field" title="Grid step moved per Arrow key press">
+                <span>Arrow</span>
+                <input
+                    type="number"
+                    min="1"
+                    max="32"
+                    class="mini-input narrow"
+                    :value="ui.arrowStep"
+                    @change="emit('setArrowStep', $event.target.value)"
+                />
+            </label>
         </div>
 
         <div class="sep"></div>
@@ -71,16 +95,17 @@ function handleFile(e) {
             <button class="btn" title="Toggle all CLOCK elements" @click="emit('tickClocks')">
                 Tick CLK
             </button>
-            <label class="inline-field" title="Max delta-cycles per animation frame">
-                <span>Δ/f</span>
-                <input
-                    type="number"
-                    min="1"
-                    max="5000"
-                    class="mini-input"
-                    :value="ui.deltasPerFrame"
-                    @change="emit('setDeltasPerFrame', $event.target.value)"
-                />
+            <label class="inline-field" title="Simulation speed in delta-cycles per second (use 1-5 Δ/s to watch oscillator waves)">
+                <span>Speed</span>
+                <select
+                    class="speed-select"
+                    :value="ui.simRate"
+                    @change="emit('setSimRate', Number($event.target.value))"
+                >
+                    <option v-for="p in SPEED_PRESETS" :key="p.value" :value="p.value">
+                        {{ p.label }}
+                    </option>
+                </select>
             </label>
             <label class="inline-field" title="Auto clock frequency (0 = manual)">
                 <span>CLK Hz</span>
@@ -109,6 +134,9 @@ function handleFile(e) {
             </button>
             <span v-if="ui.stats.isOscillating" class="pill warn" title="Circuit has not stabilized">
                 OSCILLATING
+            </span>
+            <span v-else-if="ui.stats.isPropagating" class="pill info" title="Wave propagating in slow motion">
+                WAVE
             </span>
             <span v-if="ui.ercErrors.length > 0" class="pill err" title="Illegal DTL wiring clamped to 0">
                 ERC: {{ ui.ercErrors.length }}
@@ -165,12 +193,21 @@ function handleFile(e) {
     font-size: 11px;
 }
 .mini-input {
-    width: 54px;
+    width: 52px;
     background: #0f172a;
     border: 1px solid var(--border);
     border-radius: 4px;
     padding: 3px 5px;
     text-align: right;
+}
+.mini-input.narrow {
+    width: 42px;
+}
+.speed-select {
+    background: #0f172a;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 3px 6px;
 }
 .pill {
     font-size: 10px;
@@ -184,6 +221,11 @@ function handleFile(e) {
     background: rgba(245, 158, 11, 0.18);
     border: 1px solid rgba(245, 158, 11, 0.6);
     color: #fde68a;
+}
+.pill.info {
+    background: rgba(56, 189, 248, 0.16);
+    border: 1px solid rgba(56, 189, 248, 0.6);
+    color: #bae6fd;
 }
 .pill.err {
     background: rgba(239, 68, 68, 0.18);

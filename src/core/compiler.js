@@ -1,4 +1,4 @@
-import { DtlEngine } from './dtlEngine.js';
+import { DtlEngine, DtlNodeType } from './dtlEngine.js';
 import { PRIMITIVES, PinRole, isPrimitive } from './model.js';
 import { getComponentWorldPins, computeJunctionDots } from './geometry.js';
 import { EMULATORS } from '../emulators/index.js';
@@ -69,6 +69,7 @@ export function compileProject(
             instanceViews: new Map(),
             clocks: [],
             errorWires: new Set(),
+            floatingWires: new Set(),
             ercErrors: [],
             stats: { wires: 0, primitives: 0, behavioral: 0 },
         };
@@ -295,14 +296,31 @@ export function compileProject(
         }
     }
 
-    // Mark pull-ups (zero runtime cost)
+    // Mark pull-ups (zero runtime cost) and identify floating (High-Z) nets
+    const pullUpWires = new Set();
     for (const dsuNode of pullUpDsuNodes) {
-        engine.markPullUp(resolveWireId(dsuNode));
+        const wid = resolveWireId(dsuNode);
+        if (wid >= 0) {
+            pullUpWires.add(wid);
+            engine.markPullUp(wid);
+        }
     }
 
-    // Emit primitives
+    const floatingWires = new Set();
+    for (let wid = 0; wid < totalWires; wid++) {
+        if (!pullUpWires.has(wid) && !errorWires.has(wid)) {
+            floatingWires.add(wid);
+        }
+    }
+
+    // Emit primitives — skip diodes with a floating cathode (open wire cannot sink base current)
     for (const p of pendingPrimitives) {
-        engine.addNode(p.type, resolveWireId(p.inDsu), resolveWireId(p.outDsu));
+        const inWid = resolveWireId(p.inDsu);
+        const outWid = resolveWireId(p.outDsu);
+        if (p.type === DtlNodeType.DIODE && floatingWires.has(inWid)) {
+            continue;
+        }
+        engine.addNode(p.type, inWid, outWid);
     }
 
     // Emit behavioral nodes with persistent state isolated per instancePath
@@ -315,7 +333,10 @@ export function compileProject(
             behavioralStates.set(b.instancePath, state);
         }
         engine.addBehavioralNode({
-            inWires: b.inDsu.map((d) => resolveWireId(d)),
+            inWires: b.inDsu.map((d) => {
+                const wid = resolveWireId(d);
+                return wid >= 0 && floatingWires.has(wid) ? -1 : wid;
+            }),
             outWires: b.outDsu.map((d) => resolveWireId(d)),
             emulate: b.emulator.emulate,
             state,
@@ -371,6 +392,7 @@ export function compileProject(
         instanceViews,
         clocks,
         errorWires,
+        floatingWires,
         ercErrors,
         stats: {
             wires: engine.numWires,

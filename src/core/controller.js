@@ -7,6 +7,8 @@ import {
 } from './model.js';
 import {
     getComponentWorldPins,
+    getComponentWorldBounds,
+    rectsIntersect,
     hitTestComponent,
     pointToSegmentDist,
     splitWiresAtPoint,
@@ -17,7 +19,15 @@ import { compileProject } from './compiler.js';
 import { renderCanvas } from './renderer.js';
 import { EMULATORS } from '../emulators/index.js';
 
-const STORAGE_KEY = 'dtl_sim_alpha_project_v3';
+const STORAGE_KEY = 'dtl_sim_alpha_project_v4';
+
+function createEmptySelection() {
+    return {
+        components: new Set(),
+        wires: new Set(),
+        wireEnds: new Set(),
+    };
+}
 
 export class SimulatorController {
     constructor(onUiChange) {
@@ -28,7 +38,6 @@ export class SimulatorController {
         this.project = this._loadInitialProject();
         this.activeModuleId = this.project.rootModuleId;
 
-        // Camera
         this.camera = {
             gridSize: 28,
             zoom: 1.15,
@@ -36,17 +45,17 @@ export class SimulatorController {
             offsetY: 80,
         };
 
-        // Editor state
-        this.tool = 'select'; // 'select' | 'wire' | 'place'
+        this.tool = 'select';
         this.placeModuleId = null;
         this.placeRotation = 0;
-        this.selection = null;
+        this.selection = createEmptySelection();
+        this.arrowStep = 1;
         this.showInternals = false;
         this.statusMessage = '';
 
-        // Simulation state
         this.running = true;
-        this.deltasPerFrame = 32;
+        this.simRate = 1000;
+        this._deltaAccum = 0;
         this.clockHz = 2;
         this._clockAccum = 0;
         this._lastFrameTs = 0;
@@ -54,31 +63,28 @@ export class SimulatorController {
         this._deltasSinceStat = 0;
         this.deltasPerSec = 0;
 
-        // Persistent behavioral states keyed by instancePath
         this.behavioralStates = new Map();
-        // Standalone submodule clickable PORT test states
         this.standalonePortStates = new Map();
 
-        // Undo / Redo snapshots
         this.undoStack = [];
         this.redoStack = [];
 
-        // Pointer interaction scratchpad
         this._pointer = {
-            mode: null, // 'pan' | 'dragComp' | 'dragWireEnd' | 'wire'
+            mode: null,
             startScreenX: 0,
             startScreenY: 0,
             lastScreenX: 0,
             lastScreenY: 0,
+            lastSnapGx: 0,
+            lastSnapGy: 0,
             moved: false,
-            dragComp: null,
-            dragOffsetGx: 0,
-            dragOffsetGy: 0,
-            dragWire: null,
-            dragWireEnd: null,
+            clickedComp: null,
             beforeSnapshot: null,
+            marqueeAdditive: false,
+            marqueeBaseSelection: null,
         };
         this.wireDraft = null;
+        this.marquee = null;
         this.ghost = null;
         this._spaceDown = false;
         this._rafId = null;
@@ -86,8 +92,6 @@ export class SimulatorController {
         this.compilation = null;
         this.recompile({ warmRestart: false });
     }
-
-    // --- Lifecycle ---
 
     mount(canvas) {
         this.canvas = canvas;
@@ -118,8 +122,6 @@ export class SimulatorController {
         this.canvas.style.height = `${rect.height}px`;
     }
 
-    // --- Project & Persistence ---
-
     _loadInitialProject() {
         try {
             const raw = localStorage.getItem(STORAGE_KEY);
@@ -147,7 +149,93 @@ export class SimulatorController {
         return this.project.modules[this.activeModuleId];
     }
 
-    // --- Compilation (with warm-restart latch preservation) ---
+    clearSelection() {
+        this.selection = createEmptySelection();
+    }
+
+    _selectionCount() {
+        return (
+            this.selection.components.size +
+            this.selection.wires.size +
+            this.selection.wireEnds.size
+        );
+    }
+
+    _cloneSelection(sel) {
+        return {
+            components: new Set(sel.components),
+            wires: new Set(sel.wires),
+            wireEnds: new Set(sel.wireEnds),
+        };
+    }
+
+    _moveSelectionBy(dx, dy) {
+        if (dx === 0 && dy === 0) return false;
+        const mod = this.getActiveModule();
+        if (!mod || this._selectionCount() === 0) return false;
+
+        for (const comp of mod.components) {
+            if (this.selection.components.has(comp.id)) {
+                comp.x += dx;
+                comp.y += dy;
+            }
+        }
+
+        for (const w of mod.wires) {
+            if (this.selection.wires.has(w.id)) {
+                w.x1 += dx;
+                w.y1 += dy;
+                w.x2 += dx;
+                w.y2 += dy;
+            } else {
+                if (this.selection.wireEnds.has(`${w.id}:1`)) {
+                    w.x1 += dx;
+                    w.y1 += dy;
+                }
+                if (this.selection.wireEnds.has(`${w.id}:2`)) {
+                    w.x2 += dx;
+                    w.y2 += dy;
+                }
+            }
+        }
+        return true;
+    }
+
+    _finalizeMovedGeometry() {
+        const mod = this.getActiveModule();
+        if (!mod) return;
+
+        const pointsToSplit = [];
+        for (const comp of mod.components) {
+            if (this.selection.components.has(comp.id)) {
+                for (const p of getComponentWorldPins(comp, this.project)) {
+                    pointsToSplit.push([p.wx, p.wy]);
+                }
+            }
+        }
+        for (const w of mod.wires) {
+            if (this.selection.wires.has(w.id)) {
+                pointsToSplit.push([w.x1, w.y1], [w.x2, w.y2]);
+            } else {
+                if (this.selection.wireEnds.has(`${w.id}:1`)) pointsToSplit.push([w.x1, w.y1]);
+                if (this.selection.wireEnds.has(`${w.id}:2`)) pointsToSplit.push([w.x2, w.y2]);
+            }
+        }
+
+        for (const [px, py] of pointsToSplit) {
+            mod.wires = splitWiresAtPoint(mod.wires, px, py);
+        }
+        mod.wires = cleanWires(mod.wires);
+
+        const validWireIds = new Set(mod.wires.map((w) => w.id));
+        for (const wid of Array.from(this.selection.wires)) {
+            if (!validWireIds.has(wid)) this.selection.wires.delete(wid);
+        }
+        for (const key of Array.from(this.selection.wireEnds)) {
+            const wid = key.slice(0, key.lastIndexOf(':'));
+            if (!validWireIds.has(wid)) this.selection.wireEnds.delete(key);
+        }
+    }
 
     _captureWireStatesByPos() {
         if (!this.compilation?.engine?.wireState) return null;
@@ -174,8 +262,6 @@ export class SimulatorController {
         this._emitUi();
     }
 
-    // --- Undo / Redo ---
-
     _snapshot() {
         return JSON.stringify(this.project);
     }
@@ -193,7 +279,7 @@ export class SimulatorController {
         if (!this.project.modules[this.activeModuleId]) {
             this.activeModuleId = this.project.rootModuleId;
         }
-        this.selection = null;
+        this.clearSelection();
         this.recompile();
     }
 
@@ -204,11 +290,9 @@ export class SimulatorController {
         if (!this.project.modules[this.activeModuleId]) {
             this.activeModuleId = this.project.rootModuleId;
         }
-        this.selection = null;
+        this.clearSelection();
         this.recompile();
     }
-
-    // --- Public UI Actions ---
 
     setTool(tool, moduleId = null) {
         this.statusMessage = '';
@@ -222,6 +306,7 @@ export class SimulatorController {
         this.tool = tool;
         this.placeModuleId = tool === 'place' ? moduleId : null;
         this.wireDraft = null;
+        this.marquee = null;
         this.ghost = null;
         this._emitUi();
     }
@@ -229,8 +314,9 @@ export class SimulatorController {
     openModule(moduleId) {
         if (!this.project.modules[moduleId]) return;
         this.activeModuleId = moduleId;
-        this.selection = null;
+        this.clearSelection();
         this.wireDraft = null;
+        this.marquee = null;
         this.ghost = null;
         this.statusMessage = '';
         this.standalonePortStates.clear();
@@ -251,7 +337,7 @@ export class SimulatorController {
         }
         this.project.modules[mod.id] = mod;
         this.activeModuleId = mod.id;
-        this.selection = null;
+        this.clearSelection();
         this.recompile({ warmRestart: false });
         return mod.id;
     }
@@ -270,7 +356,6 @@ export class SimulatorController {
                 .filter((c) => c.moduleId === 'PORT')
                 .map((c) => c.props?.label)
         );
-        // Even grid spacing (step 2) keeps 1/2x power-of-2 scaling grid-aligned
         const width = 8;
         let inY = 2;
         for (const label of emu.inPorts) {
@@ -281,7 +366,7 @@ export class SimulatorController {
                     x: 0,
                     y: inY,
                     rotation: 0,
-                    props: { portId: nextId('port'), label, dir: 'in' },
+                    props: { portId: nextId('port'), label },
                 });
             }
             inY += 2;
@@ -295,7 +380,7 @@ export class SimulatorController {
                     x: width,
                     y: outY,
                     rotation: 0,
-                    props: { portId: nextId('port'), label, dir: 'out' },
+                    props: { portId: nextId('port'), label },
                 });
             }
             outY += 2;
@@ -322,14 +407,15 @@ export class SimulatorController {
         if (this.activeModuleId === moduleId) {
             this.activeModuleId = this.project.rootModuleId;
         }
-        this.selection = null;
+        this.clearSelection();
         this.recompile({ warmRestart: false });
     }
 
     updateSelectedComponent(patch) {
-        if (!this.selection || this.selection.type !== 'component') return;
+        if (this.selection.components.size !== 1) return;
+        const [compId] = this.selection.components;
         const mod = this.getActiveModule();
-        const comp = mod.components.find((c) => c.id === this.selection.id);
+        const comp = mod.components.find((c) => c.id === compId);
         if (!comp) return;
 
         this._pushUndo(this._snapshot());
@@ -337,7 +423,11 @@ export class SimulatorController {
         if (patch.scaleShift !== undefined) comp.scaleShift = patch.scaleShift;
         if (patch.useEmulation !== undefined) comp.useEmulation = !!patch.useEmulation;
         if (patch.props) {
-            comp.props = { ...(comp.props || {}), ...patch.props };
+            const nextProps = { ...(comp.props || {}), ...patch.props };
+            if (typeof nextProps.hotkey === 'string') {
+                nextProps.hotkey = nextProps.hotkey.trim().slice(-1).toLowerCase();
+            }
+            comp.props = nextProps;
         }
         this.recompile();
     }
@@ -348,28 +438,44 @@ export class SimulatorController {
             if (this.ghost) this.ghost.rotation = this.placeRotation;
             return;
         }
-        if (this.selection?.type === 'component') {
+        if (this.selection.components.size > 0) {
             const mod = this.getActiveModule();
-            const comp = mod.components.find((c) => c.id === this.selection.id);
-            if (comp) {
-                this._pushUndo(this._snapshot());
-                comp.rotation = (comp.rotation + 1) & 3;
-                this.recompile();
+            this._pushUndo(this._snapshot());
+            for (const comp of mod.components) {
+                if (this.selection.components.has(comp.id)) {
+                    comp.rotation = (comp.rotation + 1) & 3;
+                }
             }
+            this.recompile();
         }
     }
 
     deleteSelection() {
-        if (!this.selection) return;
+        if (this._selectionCount() === 0) return;
         const mod = this.getActiveModule();
         this._pushUndo(this._snapshot());
 
-        if (this.selection.type === 'component') {
-            mod.components = mod.components.filter((c) => c.id !== this.selection.id);
-        } else if (this.selection.type === 'wire') {
-            mod.wires = mod.wires.filter((w) => w.id !== this.selection.id);
+        if (this.selection.components.size > 0) {
+            mod.components = mod.components.filter((c) => !this.selection.components.has(c.id));
         }
-        this.selection = null;
+
+        const wireIdsToRemove = new Set(this.selection.wires);
+        for (const key of this.selection.wireEnds) {
+            wireIdsToRemove.add(key.slice(0, key.lastIndexOf(':')));
+        }
+        if (wireIdsToRemove.size > 0) {
+            mod.wires = mod.wires.filter((w) => !wireIdsToRemove.has(w.id));
+        }
+
+        this.clearSelection();
+        this.recompile();
+    }
+
+    nudgeSelection(dx, dy) {
+        if (this._selectionCount() === 0) return;
+        this._pushUndo(this._snapshot());
+        this._moveSelectionBy(dx, dy);
+        this._finalizeMovedGeometry();
         this.recompile();
     }
 
@@ -380,7 +486,7 @@ export class SimulatorController {
 
     stepDelta() {
         this.running = false;
-        this.compilation.engine.stepDelta();
+        this.compilation.engine.propagate(1);
         this._emitUi();
     }
 
@@ -401,8 +507,18 @@ export class SimulatorController {
         this._emitUi();
     }
 
-    setDeltasPerFrame(val) {
-        this.deltasPerFrame = Math.max(1, Number(val) || 1);
+    setSimRate(val) {
+        const n = Number(val);
+        if (!Number.isFinite(n) || n <= 0) return;
+        this.simRate = Math.max(0.25, Math.min(200000, n));
+        this._deltaAccum = 0;
+        this._emitUi();
+    }
+
+    setArrowStep(val) {
+        const n = Math.round(Number(val));
+        if (!Number.isFinite(n) || n < 1) return;
+        this.arrowStep = Math.max(1, Math.min(32, n));
         this._emitUi();
     }
 
@@ -428,7 +544,7 @@ export class SimulatorController {
         this.activeModuleId = this.project.rootModuleId;
         this.behavioralStates.clear();
         this.standalonePortStates.clear();
-        this.selection = null;
+        this.clearSelection();
         this.statusMessage = '';
         this.resetView();
         this.recompile({ warmRestart: false });
@@ -448,12 +564,10 @@ export class SimulatorController {
         this.activeModuleId = parsed.rootModuleId;
         this.behavioralStates.clear();
         this.standalonePortStates.clear();
-        this.selection = null;
+        this.clearSelection();
         this.statusMessage = '';
         this.recompile({ warmRestart: false });
     }
-
-    // --- Coordinate helpers ---
 
     _screenToGridFloat(clientX, clientY) {
         const rect = this.canvas.getBoundingClientRect();
@@ -465,13 +579,6 @@ export class SimulatorController {
             (sy - this.camera.offsetY) / scale,
         ];
     }
-
-    _screenToGridSnap(clientX, clientY) {
-        const [gx, gy] = this._screenToGridFloat(clientX, clientY);
-        return [Math.round(gx), Math.round(gy)];
-    }
-
-    // --- Pointer & Keyboard Events ---
 
     _bindEvents() {
         this._onPointerDown = (e) => this._handlePointerDown(e);
@@ -521,8 +628,8 @@ export class SimulatorController {
         const mod = this.getActiveModule();
         const [gfx, gfy] = this._screenToGridFloat(e.clientX, e.clientY);
         const [gx, gy] = [Math.round(gfx), Math.round(gfy)];
+        const additive = e.shiftKey;
 
-        // --- Place mode ---
         if (this.tool === 'place' && this.placeModuleId) {
             this._pushUndo(this._snapshot());
             const comp = this._createInstance(this.placeModuleId, gx, gy, this.placeRotation);
@@ -533,60 +640,90 @@ export class SimulatorController {
                 mod.wires = splitWiresAtPoint(mod.wires, p.wx, p.wy);
             }
             mod.wires = cleanWires(mod.wires);
-            this.selection = { type: 'component', id: comp.id };
+            this.clearSelection();
+            this.selection.components.add(comp.id);
             this.recompile();
             return;
         }
 
-        // --- Wire mode ---
         if (this.tool === 'wire') {
             this._pointer.mode = 'wire';
             this.wireDraft = { x1: gx, y1: gy, x2: gx, y2: gy };
             return;
         }
 
-        // --- Select / Drag mode ---
-        if (this.selection?.type === 'wire') {
-            const selWire = mod.wires.find((w) => w.id === this.selection.id);
-            if (selWire) {
-                if (Math.hypot(gfx - selWire.x1, gfy - selWire.y1) < 0.45) {
-                    this._pointer.mode = 'dragWireEnd';
-                    this._pointer.dragWire = selWire;
-                    this._pointer.dragWireEnd = 1;
-                    this._pointer.beforeSnapshot = this._snapshot();
-                    this._pointer.moved = false;
-                    return;
-                }
-                if (Math.hypot(gfx - selWire.x2, gfy - selWire.y2) < 0.45) {
-                    this._pointer.mode = 'dragWireEnd';
-                    this._pointer.dragWire = selWire;
-                    this._pointer.dragWireEnd = 2;
-                    this._pointer.beforeSnapshot = this._snapshot();
-                    this._pointer.moved = false;
-                    return;
-                }
+        // 1. Hit-test any already-selected wire endpoint handle first
+        const hitSelectedEnds = [];
+        for (const w of mod.wires) {
+            if ((this.selection.wires.has(w.id) || this.selection.wireEnds.has(`${w.id}:1`)) &&
+                Math.hypot(gfx - w.x1, gfy - w.y1) < 0.42) {
+                hitSelectedEnds.push(`${w.id}:1`);
+            }
+            if ((this.selection.wires.has(w.id) || this.selection.wireEnds.has(`${w.id}:2`)) &&
+                Math.hypot(gfx - w.x2, gfy - w.y2) < 0.42) {
+                hitSelectedEnds.push(`${w.id}:2`);
             }
         }
+        if (hitSelectedEnds.length > 0 && !additive) {
+            if (this.selection.components.size === 0 && this.selection.wires.size === 1 && this.selection.wireEnds.size === 0) {
+                this.clearSelection();
+                for (const key of hitSelectedEnds) this.selection.wireEnds.add(key);
+            }
+            this._beginDragSelection(gx, gy, null);
+            return;
+        }
 
+        // 2. Hit-test components (topmost first)
         for (let i = mod.components.length - 1; i >= 0; i--) {
             const comp = mod.components[i];
             if (hitTestComponent(comp, gfx, gfy, this.project)) {
-                this.selection = { type: 'component', id: comp.id };
-                this._pointer.mode = 'dragComp';
-                this._pointer.dragComp = comp;
-                this._pointer.dragOffsetGx = gx - comp.x;
-                this._pointer.dragOffsetGy = gy - comp.y;
-                this._pointer.startScreenX = e.clientX;
-                this._pointer.startScreenY = e.clientY;
-                this._pointer.beforeSnapshot = this._snapshot();
-                this._pointer.moved = false;
+                if (additive) {
+                    if (this.selection.components.has(comp.id)) {
+                        this.selection.components.delete(comp.id);
+                    } else {
+                        this.selection.components.add(comp.id);
+                    }
+                    this._emitUi();
+                    return;
+                }
+                if (!this.selection.components.has(comp.id)) {
+                    this.clearSelection();
+                    this.selection.components.add(comp.id);
+                }
+                this._beginDragSelection(gx, gy, comp);
                 this._emitUi();
                 return;
             }
         }
 
+        // 3. Hit-test wire endpoints (direct node / corner selection)
+        const hitEnds = [];
+        for (const w of mod.wires) {
+            if (Math.hypot(gfx - w.x1, gfy - w.y1) < 0.34) hitEnds.push(`${w.id}:1`);
+            if (Math.hypot(gfx - w.x2, gfy - w.y2) < 0.34) hitEnds.push(`${w.id}:2`);
+        }
+        if (hitEnds.length > 0) {
+            if (additive) {
+                const allPresent = hitEnds.every((k) => this.selection.wireEnds.has(k));
+                for (const k of hitEnds) {
+                    if (allPresent) this.selection.wireEnds.delete(k);
+                    else this.selection.wireEnds.add(k);
+                }
+                this._emitUi();
+                return;
+            }
+            if (!hitEnds.every((k) => this.selection.wireEnds.has(k))) {
+                this.clearSelection();
+                for (const k of hitEnds) this.selection.wireEnds.add(k);
+            }
+            this._beginDragSelection(gx, gy, null);
+            this._emitUi();
+            return;
+        }
+
+        // 4. Hit-test wire bodies
         let bestWire = null;
-        let bestDist = 0.35;
+        let bestDist = 0.32;
         for (const w of mod.wires) {
             const d = pointToSegmentDist(gfx, gfy, w.x1, w.y1, w.x2, w.y2);
             if (d < bestDist) {
@@ -594,18 +731,46 @@ export class SimulatorController {
                 bestWire = w;
             }
         }
-
         if (bestWire) {
-            this.selection = { type: 'wire', id: bestWire.id };
-        } else {
-            this.selection = null;
+            if (additive) {
+                if (this.selection.wires.has(bestWire.id)) this.selection.wires.delete(bestWire.id);
+                else this.selection.wires.add(bestWire.id);
+                this._emitUi();
+                return;
+            }
+            if (!this.selection.wires.has(bestWire.id)) {
+                this.clearSelection();
+                this.selection.wires.add(bestWire.id);
+            }
+            this._beginDragSelection(gx, gy, null);
+            this._emitUi();
+            return;
         }
+
+        // 5. Empty canvas -> start marquee box selection
+        if (!additive) {
+            this.clearSelection();
+        }
+        this._pointer.mode = 'marquee';
+        this._pointer.marqueeAdditive = additive;
+        this._pointer.marqueeBaseSelection = this._cloneSelection(this.selection);
+        this.marquee = { x1: gfx, y1: gfy, x2: gfx, y2: gfy };
         this._emitUi();
+    }
+
+    _beginDragSelection(gx, gy, clickedComp) {
+        this._pointer.mode = 'dragSelection';
+        this._pointer.lastSnapGx = gx;
+        this._pointer.lastSnapGy = gy;
+        this._pointer.clickedComp = clickedComp;
+        this._pointer.beforeSnapshot = this._snapshot();
+        this._pointer.moved = false;
     }
 
     _handlePointerMove(e) {
         if (!this.canvas) return;
-        const [gx, gy] = this._screenToGridSnap(e.clientX, e.clientY);
+        const [gfx, gfy] = this._screenToGridFloat(e.clientX, e.clientY);
+        const [gx, gy] = [Math.round(gfx), Math.round(gfy)];
 
         if (this.tool === 'place' && this.placeModuleId) {
             if (!this.ghost || this.ghost.moduleId !== this.placeModuleId) {
@@ -651,32 +816,63 @@ export class SimulatorController {
             return;
         }
 
-        // Breadboard-safe drag: move visual position without shorting live clocks mid-drag;
-        // recompile happens cleanly on drop (pointerup).
-        if (mode === 'dragComp' && this._pointer.dragComp) {
-            const comp = this._pointer.dragComp;
-            const nx = gx - this._pointer.dragOffsetGx;
-            const ny = gy - this._pointer.dragOffsetGy;
-            if (nx !== comp.x || ny !== comp.y) {
-                comp.x = nx;
-                comp.y = ny;
+        if (mode === 'dragSelection') {
+            const dx = gx - this._pointer.lastSnapGx;
+            const dy = gy - this._pointer.lastSnapGy;
+            if (dx !== 0 || dy !== 0) {
+                this._moveSelectionBy(dx, dy);
+                this._pointer.lastSnapGx = gx;
+                this._pointer.lastSnapGy = gy;
                 this._pointer.moved = true;
             }
             return;
         }
 
-        if (mode === 'dragWireEnd' && this._pointer.dragWire) {
-            const w = this._pointer.dragWire;
-            if (this._pointer.dragWireEnd === 1 && (w.x1 !== gx || w.y1 !== gy)) {
-                w.x1 = gx;
-                w.y1 = gy;
-                this._pointer.moved = true;
-            } else if (this._pointer.dragWireEnd === 2 && (w.x2 !== gx || w.y2 !== gy)) {
-                w.x2 = gx;
-                w.y2 = gy;
-                this._pointer.moved = true;
+        if (mode === 'marquee' && this.marquee) {
+            this.marquee.x2 = gfx;
+            this.marquee.y2 = gfy;
+            this._updateMarqueeSelection();
+        }
+    }
+
+    _updateMarqueeSelection() {
+        const mod = this.getActiveModule();
+        if (!mod || !this.marquee) return;
+
+        const box = {
+            minX: Math.min(this.marquee.x1, this.marquee.x2),
+            minY: Math.min(this.marquee.y1, this.marquee.y2),
+            maxX: Math.max(this.marquee.x1, this.marquee.x2),
+            maxY: Math.max(this.marquee.y1, this.marquee.y2),
+        };
+        const inside = (x, y) => x >= box.minX && x <= box.maxX && y >= box.minY && y <= box.maxY;
+
+        const next = this._pointer.marqueeAdditive
+            ? this._cloneSelection(this._pointer.marqueeBaseSelection)
+            : createEmptySelection();
+
+        for (const comp of mod.components) {
+            const cb = getComponentWorldBounds(comp, this.project);
+            if (rectsIntersect(box, cb)) {
+                next.components.add(comp.id);
             }
         }
+
+        for (const w of mod.wires) {
+            const in1 = inside(w.x1, w.y1);
+            const in2 = inside(w.x2, w.y2);
+            if (in1 && in2) {
+                next.wires.add(w.id);
+                next.wireEnds.delete(`${w.id}:1`);
+                next.wireEnds.delete(`${w.id}:2`);
+            } else if (in1) {
+                if (!next.wires.has(w.id)) next.wireEnds.add(`${w.id}:1`);
+            } else if (in2) {
+                if (!next.wires.has(w.id)) next.wireEnds.add(`${w.id}:2`);
+            }
+        }
+
+        this.selection = next;
     }
 
     _handlePointerUp(e) {
@@ -716,32 +912,36 @@ export class SimulatorController {
             }
         }
 
-        if (mode === 'dragComp' && this._pointer.dragComp) {
-            const comp = this._pointer.dragComp;
+        if (mode === 'dragSelection') {
             if (this._pointer.moved) {
                 this._pushUndo(this._pointer.beforeSnapshot);
-                for (const p of getComponentWorldPins(comp, this.project)) {
-                    mod.wires = splitWiresAtPoint(mod.wires, p.wx, p.wy);
-                }
-                mod.wires = cleanWires(mod.wires);
+                this._finalizeMovedGeometry();
                 this.recompile();
-            } else {
-                this._handleComponentClick(comp);
+            } else if (this._pointer.clickedComp) {
+                this._handleComponentClick(this._pointer.clickedComp);
             }
         }
 
-        if (mode === 'dragWireEnd' && this._pointer.dragWire && this._pointer.moved) {
-            const w = this._pointer.dragWire;
-            this._pushUndo(this._pointer.beforeSnapshot);
-            mod.wires = splitWiresAtPoint(mod.wires, w.x1, w.y1);
-            mod.wires = splitWiresAtPoint(mod.wires, w.x2, w.y2);
-            mod.wires = cleanWires(mod.wires);
-            this.recompile();
+        if (mode === 'marquee') {
+            this.marquee = null;
+            this._emitUi();
         }
 
         this._pointer.mode = null;
-        this._pointer.dragComp = null;
-        this._pointer.dragWire = null;
+        this._pointer.clickedComp = null;
+    }
+
+    _toggleSwitchComponent(comp) {
+        const rootView = this.compilation?.instanceViews.get('root');
+        if (!rootView) return;
+        const nextClosed = !comp.props?.closed;
+        comp.props = { ...(comp.props || {}), closed: nextClosed };
+        const extId = rootView.compToExtDriverId.get(comp.id);
+        if (extId !== undefined) {
+            this.compilation.engine.setExternalDriver(extId, nextClosed);
+            if (!this.running) this.compilation.engine.propagate(256);
+        }
+        this._saveProject();
     }
 
     _handleComponentClick(comp) {
@@ -749,14 +949,7 @@ export class SimulatorController {
         if (!rootView) return;
 
         if (comp.moduleId === 'INPUT_SWITCH') {
-            const nextClosed = !comp.props?.closed;
-            comp.props = { ...(comp.props || {}), closed: nextClosed };
-            const extId = rootView.compToExtDriverId.get(comp.id);
-            if (extId !== undefined) {
-                this.compilation.engine.setExternalDriver(extId, nextClosed);
-                if (!this.running) this.compilation.engine.propagate(256);
-            }
-            this._saveProject();
+            this._toggleSwitchComponent(comp);
             this._emitUi();
             return;
         }
@@ -822,13 +1015,48 @@ export class SimulatorController {
             return;
         }
 
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+            if (this._selectionCount() > 0) {
+                e.preventDefault();
+                const step = this.arrowStep;
+                if (e.key === 'ArrowUp') this.nudgeSelection(0, -step);
+                else if (e.key === 'ArrowDown') this.nudgeSelection(0, step);
+                else if (e.key === 'ArrowLeft') this.nudgeSelection(-step, 0);
+                else if (e.key === 'ArrowRight') this.nudgeSelection(step, 0);
+            }
+            return;
+        }
+
         const k = e.key.toLowerCase();
+
+        // Check user-bound INPUT_SWITCH hotkeys first (ignore key repeat)
+        if (!e.ctrlKey && !e.metaKey && !e.altKey && k.length === 1) {
+            const mod = this.getActiveModule();
+            const boundSwitches = mod.components.filter(
+                (c) => c.moduleId === 'INPUT_SWITCH' && c.props?.hotkey && c.props.hotkey.toLowerCase() === k
+            );
+            if (boundSwitches.length > 0) {
+                e.preventDefault();
+                if (!e.repeat) {
+                    for (const sw of boundSwitches) {
+                        this._toggleSwitchComponent(sw);
+                    }
+                    this._emitUi();
+                }
+                return;
+            }
+        }
+
         if (k === 'v') this.setTool('select');
         else if (k === 'w') this.setTool('wire');
         else if (k === 'r') this.rotateAction();
-        else if (k === 'escape') this.setTool('select');
-        else if (k === 'delete' || k === 'backspace') this.deleteSelection();
-        else if (k >= '1' && k <= '6') {
+        else if (k === 'escape') {
+            this.setTool('select');
+            this.clearSelection();
+            this._emitUi();
+        } else if (k === 'delete' || k === 'backspace') {
+            this.deleteSelection();
+        } else if (k >= '1' && k <= '6') {
             const prim = Object.values(PRIMITIVES).find((p) => p.shortcut === k);
             if (prim) this.setTool('place', prim.id);
         }
@@ -864,8 +1092,6 @@ export class SimulatorController {
         };
     }
 
-    // --- Main Loop ---
-
     _tick(ts) {
         const dt = Math.min(0.1, (ts - this._lastFrameTs) / 1000);
         this._lastFrameTs = ts;
@@ -880,11 +1106,21 @@ export class SimulatorController {
                 }
             }
 
-            const steps = this.compilation.engine.propagate(this.deltasPerFrame);
-            this._deltasSinceStat += steps;
+            const engine = this.compilation.engine;
+            if (engine.activeCount > 0) {
+                this._deltaAccum += dt * this.simRate;
+                if (this._deltaAccum >= 1) {
+                    const budget = Math.min(Math.floor(this._deltaAccum), 5000);
+                    this._deltaAccum -= Math.floor(this._deltaAccum);
+                    const steps = engine.propagate(budget);
+                    this._deltasSinceStat += steps;
+                }
+            } else {
+                this._deltaAccum = Math.min(1, this._deltaAccum + dt * this.simRate);
+                engine.isOscillating = false;
+            }
         }
 
-        // Throttled stats update (~4 Hz)
         this._statsTimer += dt;
         if (this._statsTimer >= 0.25) {
             this.deltasPerSec = Math.round(this._deltasSinceStat / this._statsTimer);
@@ -905,6 +1141,7 @@ export class SimulatorController {
                 selection: this.selection,
                 tool: this.tool,
                 wireDraft: this.wireDraft,
+                marquee: this.marquee,
                 ghost: this.ghost,
                 showInternals: this.showInternals,
                 standalonePortStates: this.standalonePortStates,
@@ -915,15 +1152,19 @@ export class SimulatorController {
         this._rafId = requestAnimationFrame((nextTs) => this._tick(nextTs));
     }
 
-    // --- UI Snapshot ---
-
     getUiSnapshot() {
         const activeMod = this.getActiveModule();
         let selectedComponent = null;
         let selectedModuleDef = null;
 
-        if (this.selection?.type === 'component' && activeMod) {
-            const c = activeMod.components.find((item) => item.id === this.selection.id);
+        if (
+            this.selection.components.size === 1 &&
+            this.selection.wires.size === 0 &&
+            this.selection.wireEnds.size === 0 &&
+            activeMod
+        ) {
+            const [compId] = this.selection.components;
+            const c = activeMod.components.find((item) => item.id === compId);
             if (c) {
                 selectedComponent = {
                     ...c,
@@ -954,12 +1195,18 @@ export class SimulatorController {
             tool: this.tool,
             placeModuleId: this.placeModuleId,
             running: this.running,
-            deltasPerFrame: this.deltasPerFrame,
+            simRate: this.simRate,
+            arrowStep: this.arrowStep,
             clockHz: this.clockHz,
             showInternals: this.showInternals,
             canUndo: this.undoStack.length > 0,
             canRedo: this.redoStack.length > 0,
-            selection: this.selection,
+            selectionSummary: {
+                total: this._selectionCount(),
+                components: this.selection.components.size,
+                wires: this.selection.wires.size,
+                wireEnds: this.selection.wireEnds.size,
+            },
             selectedComponent,
             selectedModuleDef,
             statusMessage: this.statusMessage,
@@ -969,6 +1216,7 @@ export class SimulatorController {
                 deltasPerSec: this.deltasPerSec,
                 activeQueue: engine?.activeCount || 0,
                 isOscillating: !!engine?.isOscillating,
+                isPropagating: (engine?.activeCount || 0) > 0 && !engine?.isOscillating,
                 lastSettleDeltas: engine?.lastSettleDeltas || 0,
             },
         };

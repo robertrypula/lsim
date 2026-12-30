@@ -18,6 +18,7 @@ export function renderCanvas(ctx, width, height, state) {
         selection,
         tool,
         wireDraft,
+        marquee,
         ghost,
         showInternals,
         standalonePortStates,
@@ -33,12 +34,9 @@ export function renderCanvas(ctx, width, height, state) {
     const gridPx = camera.gridSize * camera.zoom;
     ctx.translate(camera.offsetX, camera.offsetY);
 
-    // 1. Grid with subtle major 2-cell & 4-cell lines (for clean power-of-2 module scaling)
     drawGrid(ctx, width, height, camera);
-
     ctx.scale(camera.zoom, camera.zoom);
 
-    // 2. Main schematic content
     const rootView = compilation.instanceViews.get('root');
     drawSchematicContent(ctx, {
         moduleDef,
@@ -56,12 +54,26 @@ export function renderCanvas(ctx, width, height, state) {
         depth: 0,
     });
 
-    // 3. Active wire draft preview
     if (wireDraft) {
         drawWireDraft(ctx, wireDraft, camera.gridSize);
     }
 
-    // 4. Component placement ghost preview
+    if (marquee) {
+        const gs = camera.gridSize;
+        const x = Math.min(marquee.x1, marquee.x2) * gs;
+        const y = Math.min(marquee.y1, marquee.y2) * gs;
+        const w = Math.abs(marquee.x2 - marquee.x1) * gs;
+        const h = Math.abs(marquee.y2 - marquee.y1) * gs;
+        ctx.save();
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
+        ctx.strokeStyle = COLOR_ACCENT;
+        ctx.lineWidth = 1.4 / camera.zoom;
+        ctx.setLineDash([5 / camera.zoom, 3 / camera.zoom]);
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeRect(x, y, w, h);
+        ctx.restore();
+    }
+
     if (tool === 'place' && ghost) {
         ctx.save();
         ctx.globalAlpha = 0.65;
@@ -141,9 +153,6 @@ function drawGrid(ctx, width, height, camera) {
     }
 }
 
-/**
- * Minimal European (IEC rectangular) pull-up resistor + small (+) circle.
- */
 function drawMinimalPullUp(ctx, x, y, gs, pinColor) {
     ctx.strokeStyle = pinColor;
     ctx.lineWidth = 1.6;
@@ -209,16 +218,17 @@ function getNetColor(wid, compilation) {
 
 function getPointNetInfo(view, compilation, gx, gy) {
     if (!view || !compilation?.engine?.wireState) {
-        return { wid: -1, val: 0, isError: false, color: COLOR_LOW };
+        return { wid: -1, val: 0, isError: false, isFloating: true, color: COLOR_LOW };
     }
     const wid = view.pointToEngineId.get(`${gx},${gy}`);
     if (wid === undefined || wid < 0) {
-        return { wid: -1, val: 0, isError: false, color: COLOR_LOW };
+        return { wid: -1, val: 0, isError: false, isFloating: true, color: COLOR_LOW };
     }
     const isError = !!compilation.errorWires?.has(wid);
+    const isFloating = !!compilation.floatingWires?.has(wid);
     const val = compilation.engine.wireState[wid];
     const color = isError ? COLOR_ERROR : val === 1 ? COLOR_HIGH : COLOR_LOW;
-    return { wid, val, isError, color };
+    return { wid, val, isError, isFloating, color };
 }
 
 function drawSchematicContent(ctx, opts) {
@@ -238,12 +248,13 @@ function drawSchematicContent(ctx, opts) {
         depth,
     } = opts;
 
-    // 1. Wires
     ctx.lineCap = 'round';
     for (const w of moduleDef.wires) {
         const wid = view?.wireToEngineId.get(w.id);
         const isErr = wid !== undefined && compilation?.errorWires?.has(wid);
-        const isSel = isRoot && selection?.type === 'wire' && selection.id === w.id;
+        const isSel = isRoot && !!selection?.wires?.has(w.id);
+        const end1Sel = isRoot && !!selection?.wireEnds?.has(`${w.id}:1`);
+        const end2Sel = isRoot && !!selection?.wireEnds?.has(`${w.id}:2`);
 
         ctx.strokeStyle = isSel ? COLOR_ACCENT : getNetColor(wid, compilation);
         ctx.lineWidth = isSel ? 3.5 : isErr ? 3.0 : 2.4;
@@ -252,20 +263,30 @@ function drawSchematicContent(ctx, opts) {
         ctx.lineTo(w.x2 * gridSize, w.y2 * gridSize);
         ctx.stroke();
 
-        if (isSel) {
+        if (isSel || end1Sel) {
             ctx.fillStyle = COLOR_ACCENT;
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.4;
             ctx.beginPath();
-            ctx.arc(w.x1 * gridSize, w.y1 * gridSize, 4.5, 0, Math.PI * 2);
-            ctx.arc(w.x2 * gridSize, w.y2 * gridSize, 4.5, 0, Math.PI * 2);
+            ctx.arc(w.x1 * gridSize, w.y1 * gridSize, 5, 0, Math.PI * 2);
             ctx.fill();
+            ctx.stroke();
+        }
+        if (isSel || end2Sel) {
+            ctx.fillStyle = COLOR_ACCENT;
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.arc(w.x2 * gridSize, w.y2 * gridSize, 5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
         }
     }
 
-    // 2. Components
     for (const comp of moduleDef.components) {
         if (!isRoot && comp.moduleId === 'PORT') continue;
 
-        const isSel = isRoot && selection?.type === 'component' && selection.id === comp.id;
+        const isSel = isRoot && !!selection?.components?.has(comp.id);
         drawComponent(ctx, comp, {
             project,
             compilation,
@@ -282,7 +303,6 @@ function drawSchematicContent(ctx, opts) {
         });
     }
 
-    // 3. Falstad junction dots (3+ endpoints meeting)
     if (view?.junctionDots) {
         for (const [jx, jy] of view.junctionDots) {
             const info = getPointNetInfo(view, compilation, jx, jy);
@@ -380,12 +400,8 @@ function drawPrimitive(ctx, comp, opts) {
         case 'DIODE': {
             const inInfo = pinInfos[0];
             const outInfo = pinInfos[1];
-            const conducting = inInfo.val === 0 && !outInfo.isError;
-            const bodyColor = (inInfo.isError || outInfo.isError)
-                ? COLOR_ERROR
-                : conducting
-                    ? '#facc15'
-                    : '#cbd5e1';
+            const hasErr = inInfo.isError || outInfo.isError;
+            const bodyColor = hasErr ? COLOR_ERROR : '#cbd5e1';
 
             ctx.lineWidth = 2.2;
             ctx.strokeStyle = inInfo.color;
@@ -400,9 +416,9 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.lineTo(gs, 0);
             ctx.stroke();
 
-            // Cathode bar on LEFT (Signal input) + triangle pointing LEFT
+            // Cathode bar on LEFT + neutral triangle pointing LEFT (no misleading yellow fill)
             ctx.strokeStyle = bodyColor;
-            ctx.fillStyle = conducting ? 'rgba(250, 204, 21, 0.22)' : '#1e293b';
+            ctx.fillStyle = hasErr ? 'rgba(239, 68, 68, 0.2)' : '#1e293b';
             ctx.lineWidth = 2;
             ctx.beginPath();
             ctx.moveTo(-gs * 0.32, -gs * 0.34);
@@ -424,7 +440,6 @@ function drawPrimitive(ctx, comp, opts) {
             const outInfo = pinInfos[1];
             const on = inInfo.val === 1;
 
-            // Base lead
             ctx.lineWidth = 2.2;
             ctx.strokeStyle = inInfo.color;
             ctx.beginPath();
@@ -432,14 +447,12 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.lineTo(-gs * 0.25, 0);
             ctx.stroke();
 
-            // Integrated minimal European pull-up on BASE (input) side
             drawMinimalPullUp(ctx, -gs * 0.62, 0, gs * 0.85, inInfo.color);
             ctx.fillStyle = inInfo.color;
             ctx.beginPath();
             ctx.arc(-gs * 0.62, 0, 2.1, 0, Math.PI * 2);
             ctx.fill();
 
-            // Collector lead to output pin
             ctx.lineWidth = 2.2;
             ctx.strokeStyle = outInfo.color;
             ctx.beginPath();
@@ -449,14 +462,12 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.lineTo(gs, 0);
             ctx.stroke();
 
-            // Integrated minimal European pull-up on COLLECTOR (output) side
             drawMinimalPullUp(ctx, gs * 0.56, -gs * 0.24, gs * 0.85, outInfo.color);
             ctx.fillStyle = outInfo.color;
             ctx.beginPath();
             ctx.arc(gs * 0.56, -gs * 0.24, 2.1, 0, Math.PI * 2);
             ctx.fill();
 
-            // Transistor circle
             ctx.fillStyle = on ? 'rgba(34, 197, 94, 0.14)' : '#1e293b';
             ctx.strokeStyle = (inInfo.isError || outInfo.isError)
                 ? COLOR_ERROR
@@ -469,7 +480,6 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.fill();
             ctx.stroke();
 
-            // Base bar + collector/emitter legs
             ctx.strokeStyle = '#e2e8f0';
             ctx.lineWidth = 2.2;
             ctx.beginPath();
@@ -486,7 +496,6 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.lineTo(gs * 0.15, gs * 0.72);
             ctx.stroke();
 
-            // Integrated minimal GND on emitter
             drawMinimalGnd(ctx, gs * 0.15, gs * 0.72, gs);
             break;
         }
@@ -528,6 +537,22 @@ function drawPrimitive(ctx, comp, opts) {
                     ctx.fillStyle = '#cbd5e1';
                     ctx.font = `${Math.round(gs * 0.42)}px sans-serif`;
                     ctx.fillText(comp.props.label, -gs * 1.22, -gs * 0.78);
+                }
+
+                if (!isClock && comp.props?.hotkey) {
+                    const keyTxt = comp.props.hotkey.toUpperCase();
+                    ctx.fillStyle = '#0f172a';
+                    ctx.strokeStyle = COLOR_ACCENT;
+                    ctx.lineWidth = 1;
+                    const kw = gs * 0.54;
+                    const kh = gs * 0.46;
+                    ctx.beginPath();
+                    ctx.roundRect(-gs * 1.22 - kw / 2, gs * 0.58, kw, kh, 3);
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.fillStyle = '#bae6fd';
+                    ctx.font = `bold ${Math.round(gs * 0.34)}px monospace`;
+                    ctx.fillText(keyTxt, -gs * 1.22, gs * 0.58 + kh / 2 + 0.5);
                 }
             }
             break;
@@ -605,7 +630,6 @@ function drawPrimitive(ctx, comp, opts) {
         }
     }
 
-    // Pin terminals
     if (effectiveGridPx >= 12) {
         for (let i = 0; i < prim.pins.length; i++) {
             const p = prim.pins[i];
@@ -662,7 +686,6 @@ function drawModuleInstance(ctx, comp, opts) {
     ctx.fill();
     ctx.stroke();
 
-    // Recursive X-Ray internals preview
     if (canXRay) {
         ctx.save();
         ctx.beginPath();
@@ -690,7 +713,6 @@ function drawModuleInstance(ctx, comp, opts) {
         ctx.restore();
     }
 
-    // Header label & badges
     if (effectiveGridPx >= 9) {
         const title = comp.props?.label ? `${mod.name} (${comp.props.label})` : mod.name;
         const scaleTag = metrics.div > 1 ? ` 1/${metrics.div}x` : '';
@@ -718,7 +740,6 @@ function drawModuleInstance(ctx, comp, opts) {
         }
     }
 
-    // External pin terminals & labels
     for (const pin of metrics.pins) {
         const [rx, ry] = rotateOffset(pin.dx, pin.dy, comp.rotation);
         const info = getPointNetInfo(view, compilation, comp.x + rx, comp.y + ry);
