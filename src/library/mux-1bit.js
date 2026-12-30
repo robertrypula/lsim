@@ -13,7 +13,7 @@ export function createMux1Bit(lib) {
     const uA = b.inst(lib, 'std_nand2', 32, 16, 1, 'NA');
     const uB = b.inst(lib, 'std_nand2', 32, 28, 1, 'NB');
     const uOut = b.inst(lib, 'std_nand2', 56, 20, 1, 'NO');
-    const pQ = b.port('Q', 76, 24);
+    const pQ = b.port('Q', 80, 24);
 
     b.path(pS, [6, 8], invS.A);
     b.path([6, 8], [6, 36], uB.B);

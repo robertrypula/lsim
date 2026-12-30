@@ -1,4 +1,4 @@
-import { isPrimitive, getPrimitiveLayout } from './model.js';
+import { isPrimitive, getPrimitiveLayout, getDisplayColor } from './model.js';
 import { resolveModuleDef, getModuleMetrics, rotateOffset, buildBusWireSegments } from './geometry.js';
 import { formatWord, clampDataBits } from './memory-format.js';
 import { STANDARD_MODULES } from '../library/index.js';
@@ -240,6 +240,57 @@ function drawMinimalPullUp(ctx, x, y, u, pinColor) {
     ctx.stroke();
 }
 
+function drawMinimalPullUpHoriz(ctx, leftX, rightX, y, hScale, pinColor) {
+    const cR = Math.max(2.2, hScale * 0.14);
+    const cX = leftX + cR;
+    const rStart = cX + cR + hScale * 0.1;
+    const rEnd = Math.max(rStart + 4, rightX - hScale * 0.2);
+    const rH = Math.max(3.6, hScale * 0.2);
+
+    // (+) circle on the left
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = COLOR_HIGH;
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.arc(cX, y, cR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    const plus = cR * 0.55;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(cX - plus, y);
+    ctx.lineTo(cX + plus, y);
+    ctx.moveTo(cX, y - plus);
+    ctx.lineTo(cX, y + plus);
+    ctx.stroke();
+
+    // High-side lead into resistor
+    ctx.strokeStyle = COLOR_HIGH;
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(cX + cR, y);
+    ctx.lineTo(rStart, y);
+    ctx.stroke();
+
+    // Horizontal European rectangular resistor
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = COLOR_STROKE;
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.rect(rStart, y - rH / 2, rEnd - rStart, rH);
+    ctx.fill();
+    ctx.stroke();
+
+    // Output-side lead from resistor to right node X
+    ctx.strokeStyle = pinColor;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(rEnd, y);
+    ctx.lineTo(rightX, y);
+    ctx.stroke();
+}
+
 function drawMinimalGnd(ctx, x, y, u) {
     ctx.strokeStyle = COLOR_LOW;
     ctx.lineWidth = 1.6;
@@ -438,7 +489,7 @@ function drawComponent(ctx, comp, opts) {
 /**
  * Draws an aspect-ratio-preserved 7-segment digit centered inside `(x, y, maxW, maxH)`.
  */
-function drawSevenSegmentGlyph(ctx, x, y, maxW, maxH, segVals) {
+function drawSevenSegmentGlyph(ctx, x, y, maxW, maxH, segVals, onColor = COLOR_HIGH) {
     if (maxW < 8 || maxH < 12) return;
     const ASPECT = 0.56; // Classic 7-segment width / height ratio
     let w = maxW;
@@ -460,7 +511,7 @@ function drawSevenSegmentGlyph(ctx, x, y, maxW, maxH, segVals) {
     const g = t * 0.34;
 
     const drawH = (lx, rx, cy, on) => {
-        ctx.fillStyle = on ? COLOR_HIGH : '#1e293b';
+        ctx.fillStyle = on ? onColor : '#1e293b';
         ctx.beginPath();
         ctx.moveTo(lx + g, cy);
         ctx.lineTo(lx + g + t * 0.45, cy - t / 2);
@@ -473,7 +524,7 @@ function drawSevenSegmentGlyph(ctx, x, y, maxW, maxH, segVals) {
     };
 
     const drawV = (cx, ty, by, on) => {
-        ctx.fillStyle = on ? COLOR_HIGH : '#1e293b';
+        ctx.fillStyle = on ? onColor : '#1e293b';
         ctx.beginPath();
         ctx.moveTo(cx, ty + g);
         ctx.lineTo(cx + t / 2, ty + g + t * 0.45);
@@ -528,7 +579,7 @@ function getSwitchPulse(tracker, key, active, nowMs) {
         rec.toActive = active;
     }
     const elapsed = nowMs - rec.switchedAt;
-    const PULSE_MS = 240;
+    const PULSE_MS = 320;
     if (elapsed >= 0 && elapsed < PULSE_MS) {
         return { alpha: 1 - elapsed / PULSE_MS, toActive: rec.toActive };
     }
@@ -615,8 +666,8 @@ function drawPrimitive(ctx, comp, opts) {
                 fillStyle = 'rgba(239, 68, 68, 0.2)';
             } else if (pulse.alpha > 0) {
                 fillStyle = pulse.toActive
-                    ? `rgba(34, 197, 94, ${(0.22 + pulse.alpha * 0.22).toFixed(3)})`
-                    : `rgba(56, 189, 248, ${(pulse.alpha * 0.2).toFixed(3)})`;
+                    ? `rgba(34, 197, 94, ${(0.24 + pulse.alpha * 0.34).toFixed(3)})`
+                    : `rgba(56, 189, 248, ${(pulse.alpha * 0.32).toFixed(3)})`;
             } else if (conducting) {
                 fillStyle = fx === 'off' ? 'rgba(34, 197, 94, 0.14)' : 'rgba(34, 197, 94, 0.22)';
             }
@@ -659,10 +710,10 @@ function drawPrimitive(ctx, comp, opts) {
             // Compact perimeter pulse outline on switch transition (stays tight, never like LED bloom)
             if (pulse.alpha > 0 && !hasErr) {
                 ctx.strokeStyle = pulse.toActive
-                    ? `rgba(34, 197, 94, ${(pulse.alpha * 0.55).toFixed(3)})`
-                    : `rgba(56, 189, 248, ${(pulse.alpha * 0.55).toFixed(3)})`;
-                ctx.lineWidth = 1.3;
-                const s = 1 + (1 - pulse.alpha) * 0.2;
+                    ? `rgba(34, 197, 94, ${(pulse.alpha * 0.82).toFixed(3)})`
+                    : `rgba(56, 189, 248, ${(pulse.alpha * 0.82).toFixed(3)})`;
+                ctx.lineWidth = 1.9;
+                const s = 1 + (1 - pulse.alpha) * 0.28;
                 ctx.beginPath();
                 ctx.moveTo(u * 0.32 * s, -u * 0.32 * s);
                 ctx.lineTo(u * 0.32 * s, u * 0.32 * s);
@@ -726,11 +777,11 @@ function drawPrimitive(ctx, comp, opts) {
 
             // Compact perimeter pulse ring on switch transition (subtle, no LED-style outer glow)
             if (pulse.alpha > 0 && !hasErr) {
-                const ringR = u * (0.41 + (1 - pulse.alpha) * 0.11);
+                const ringR = u * (0.42 + (1 - pulse.alpha) * 0.18);
                 ctx.strokeStyle = pulse.toActive
-                    ? `rgba(34, 197, 94, ${(pulse.alpha * 0.55).toFixed(3)})`
-                    : `rgba(56, 189, 248, ${(pulse.alpha * 0.55).toFixed(3)})`;
-                ctx.lineWidth = 1.4;
+                    ? `rgba(34, 197, 94, ${(pulse.alpha * 0.85).toFixed(3)})`
+                    : `rgba(56, 189, 248, ${(pulse.alpha * 0.85).toFixed(3)})`;
+                ctx.lineWidth = 2.0;
                 ctx.beginPath();
                 ctx.arc(0, 0, ringR, 0, Math.PI * 2);
                 ctx.stroke();
@@ -740,8 +791,8 @@ function drawPrimitive(ctx, comp, opts) {
             const bodyAlpha = fx === 'off' ? 0.14 : 0.22;
             ctx.fillStyle = pulse.alpha > 0 && !hasErr
                 ? (pulse.toActive
-                    ? `rgba(34, 197, 94, ${(0.22 + pulse.alpha * 0.22).toFixed(3)})`
-                    : `rgba(56, 189, 248, ${(pulse.alpha * 0.2).toFixed(3)})`)
+                    ? `rgba(34, 197, 94, ${(0.24 + pulse.alpha * 0.34).toFixed(3)})`
+                    : `rgba(56, 189, 248, ${(pulse.alpha * 0.32).toFixed(3)})`)
                 : on
                     ? `rgba(34, 197, 94, ${bodyAlpha})`
                     : '#1e293b';
@@ -809,7 +860,7 @@ function drawPrimitive(ctx, comp, opts) {
             }
 
             if (!isClock && showSwitchInternals) {
-                // Real DTL switch internals: VCC pull-up (+) -> node -> SPST switch -> GND
+                // Real DTL switch internals: pull-up (+) -> node -> SPST switch -> GND
                 ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
                 ctx.strokeStyle = info.isError ? COLOR_ERROR : closed ? '#64748b' : COLOR_HIGH;
                 ctx.lineWidth = 1.3;
@@ -818,53 +869,109 @@ function drawPrimitive(ctx, comp, opts) {
                 if (showModuleBg) ctx.fill();
                 ctx.stroke();
 
-                const s = Math.min(boxW / 6, boxH / 4) * 3.1;
-                const nodeX = boxX + boxW * 0.64;
-                const swLeftX = boxX + boxW * 0.28;
-                const swRightX = nodeX;
+                const isWide = boxW >= boxH * 1.15;
+                if (isWide) {
+                    // Horizontal pull-up along upper lane -> generous open space for moving switch below
+                    const topY = -boxH * 0.28;
+                    const swY = boxH * 0.14;
+                    const nodeX = boxX + boxW * 0.80;
+                    const swLeftX = boxX + boxW * 0.22;
+                    const swRightX = boxX + boxW * 0.72;
+                    const hScale = Math.min(boxH * 0.85, boxW * 0.55);
 
-                // Output wire from node to right edge of box
-                ctx.strokeStyle = info.color;
-                ctx.lineWidth = 1.7;
-                ctx.beginPath();
-                ctx.moveTo(nodeX, 0);
-                ctx.lineTo(boxX + boxW, 0);
-                ctx.stroke();
+                    drawMinimalPullUpHoriz(ctx, boxX + boxW * 0.14, nodeX, topY, hScale, info.color);
 
-                // Pull-up resistor + (+) above node
-                drawMinimalPullUp(ctx, nodeX, 0, s * 0.56, info.color);
-                ctx.fillStyle = info.color;
-                ctx.beginPath();
-                ctx.arc(nodeX, 0, 1.8, 0, Math.PI * 2);
-                ctx.fill();
+                    // Node vertical spine (topY -> 0 -> swY) + output lead to right edge
+                    ctx.strokeStyle = info.color;
+                    ctx.lineWidth = 1.6;
+                    ctx.beginPath();
+                    ctx.moveTo(nodeX, topY);
+                    ctx.lineTo(nodeX, swY);
+                    ctx.lineTo(swRightX, swY);
+                    ctx.moveTo(nodeX, 0);
+                    ctx.lineTo(boxX + boxW, 0);
+                    ctx.stroke();
 
-                // Left GND leg + minimal GND symbol
-                ctx.strokeStyle = COLOR_LOW;
-                ctx.lineWidth = 1.6;
-                ctx.beginPath();
-                ctx.moveTo(swLeftX, 0);
-                ctx.lineTo(swLeftX, boxH * 0.26);
-                ctx.stroke();
-                drawMinimalGnd(ctx, swLeftX, boxH * 0.26, s * 0.55);
+                    ctx.fillStyle = info.color;
+                    ctx.beginPath();
+                    ctx.arc(nodeX, 0, 1.8, 0, Math.PI * 2);
+                    ctx.fill();
 
-                // SPST switch lever (closed = horizontal to GND, open = angled up)
-                ctx.strokeStyle = '#e2e8f0';
-                ctx.lineWidth = 1.8;
-                ctx.beginPath();
-                ctx.moveTo(swLeftX, 0);
-                if (closed) {
-                    ctx.lineTo(swRightX, 0);
+                    // GND below left switch contact
+                    ctx.strokeStyle = COLOR_LOW;
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.moveTo(swLeftX, swY);
+                    ctx.lineTo(swLeftX, boxH * 0.30);
+                    ctx.stroke();
+                    drawMinimalGnd(ctx, swLeftX, boxH * 0.30, hScale * 0.48);
+
+                    // SPST switch lever (plenty of clearance below horizontal resistor)
+                    ctx.strokeStyle = '#e2e8f0';
+                    ctx.lineWidth = 1.8;
+                    ctx.beginPath();
+                    ctx.moveTo(swLeftX, swY);
+                    if (closed) {
+                        ctx.lineTo(swRightX, swY);
+                    } else {
+                        ctx.lineTo(swRightX - (swRightX - swLeftX) * 0.12, swY - boxH * 0.22);
+                    }
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#e2e8f0';
+                    ctx.beginPath();
+                    ctx.arc(swLeftX, swY, 1.7, 0, Math.PI * 2);
+                    ctx.arc(swRightX, swY, 1.7, 0, Math.PI * 2);
+                    ctx.fill();
                 } else {
-                    ctx.lineTo(swRightX - (swRightX - swLeftX) * 0.14, -boxH * 0.26);
-                }
-                ctx.stroke();
+                    // Tall / square aspect ratio: vertical pull-up on far right, switch clearly left of it
+                    const s = Math.min(boxW / 5, boxH / 4.2) * 2.8;
+                    const nodeX = boxX + boxW * 0.76;
+                    const swLeftX = boxX + boxW * 0.20;
+                    const swRightX = boxX + boxW * 0.62;
+                    const swY = boxH * 0.12;
 
-                // Switch contact dots
-                ctx.fillStyle = '#e2e8f0';
-                ctx.beginPath();
-                ctx.arc(swLeftX, 0, 1.7, 0, Math.PI * 2);
-                ctx.arc(swRightX, 0, 1.7, 0, Math.PI * 2);
-                ctx.fill();
+                    ctx.strokeStyle = info.color;
+                    ctx.lineWidth = 1.6;
+                    ctx.beginPath();
+                    ctx.moveTo(nodeX, 0);
+                    ctx.lineTo(boxX + boxW, 0);
+                    ctx.moveTo(nodeX, 0);
+                    ctx.lineTo(nodeX, swY);
+                    ctx.lineTo(swRightX, swY);
+                    ctx.stroke();
+
+                    drawMinimalPullUp(ctx, nodeX, 0, s * 0.52, info.color);
+                    ctx.fillStyle = info.color;
+                    ctx.beginPath();
+                    ctx.arc(nodeX, 0, 1.8, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.strokeStyle = COLOR_LOW;
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.moveTo(swLeftX, swY);
+                    ctx.lineTo(swLeftX, boxH * 0.30);
+                    ctx.stroke();
+                    drawMinimalGnd(ctx, swLeftX, boxH * 0.30, s * 0.48);
+
+                    ctx.strokeStyle = '#e2e8f0';
+                    ctx.lineWidth = 1.8;
+                    ctx.beginPath();
+                    ctx.moveTo(swLeftX, swY);
+                    if (closed) {
+                        ctx.lineTo(swRightX, swY);
+                    } else {
+                        ctx.lineTo(swRightX - (swRightX - swLeftX) * 0.12, swY - boxH * 0.22);
+                    }
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#e2e8f0';
+                    ctx.beginPath();
+                    ctx.arc(swLeftX, swY, 1.7, 0, Math.PI * 2);
+                    ctx.arc(swRightX, swY, 1.7, 0, Math.PI * 2);
+                    ctx.fill();
+                }
             } else {
                 ctx.fillStyle = info.isError
                     ? 'rgba(239, 68, 68, 0.2)'
@@ -942,7 +1049,7 @@ function drawPrimitive(ctx, comp, opts) {
             }
 
             if (showSwitchInternals) {
-                // Real DTL push-button internals: VCC pull-up (+) -> node -> pushbutton bridge -> GND
+                // Real DTL push-button internals: pull-up (+) -> node -> pushbutton bridge -> GND
                 ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
                 ctx.strokeStyle = info.isError ? COLOR_ERROR : pressed ? COLOR_ACCENT : '#64748b';
                 ctx.lineWidth = 1.3;
@@ -951,48 +1058,104 @@ function drawPrimitive(ctx, comp, opts) {
                 if (showModuleBg) ctx.fill();
                 ctx.stroke();
 
-                const s = Math.min(boxW / 6, boxH / 4) * 3.1;
-                const nodeX = boxX + boxW * 0.66;
-                const swLeftX = boxX + boxW * 0.26;
+                const isWide = boxW >= boxH * 1.15;
+                if (isWide) {
+                    const topY = -boxH * 0.28;
+                    const swY = boxH * 0.16;
+                    const nodeX = boxX + boxW * 0.80;
+                    const swLeftX = boxX + boxW * 0.22;
+                    const swRightX = boxX + boxW * 0.70;
+                    const hScale = Math.min(boxH * 0.85, boxW * 0.55);
 
-                ctx.strokeStyle = info.color;
-                ctx.lineWidth = 1.7;
-                ctx.beginPath();
-                ctx.moveTo(nodeX, 0);
-                ctx.lineTo(boxX + boxW, 0);
-                ctx.stroke();
+                    drawMinimalPullUpHoriz(ctx, boxX + boxW * 0.14, nodeX, topY, hScale, info.color);
 
-                drawMinimalPullUp(ctx, nodeX, 0, s * 0.56, info.color);
-                ctx.fillStyle = info.color;
-                ctx.beginPath();
-                ctx.arc(nodeX, 0, 1.8, 0, Math.PI * 2);
-                ctx.fill();
+                    ctx.strokeStyle = info.color;
+                    ctx.lineWidth = 1.6;
+                    ctx.beginPath();
+                    ctx.moveTo(nodeX, topY);
+                    ctx.lineTo(nodeX, swY);
+                    ctx.lineTo(swRightX, swY);
+                    ctx.moveTo(nodeX, 0);
+                    ctx.lineTo(boxX + boxW, 0);
+                    ctx.stroke();
 
-                ctx.strokeStyle = COLOR_LOW;
-                ctx.lineWidth = 1.6;
-                ctx.beginPath();
-                ctx.moveTo(swLeftX, 0);
-                ctx.lineTo(swLeftX, boxH * 0.26);
-                ctx.stroke();
-                drawMinimalGnd(ctx, swLeftX, boxH * 0.26, s * 0.55);
+                    ctx.fillStyle = info.color;
+                    ctx.beginPath();
+                    ctx.arc(nodeX, 0, 1.8, 0, Math.PI * 2);
+                    ctx.fill();
 
-                // Push-button bridge bar + stem (touches contacts when gndClosed, lifted when open)
-                const barY = gndClosed ? -1.5 : -boxH * 0.22;
-                const midX = (swLeftX + nodeX) / 2;
-                ctx.strokeStyle = '#e2e8f0';
-                ctx.lineWidth = 1.8;
-                ctx.beginPath();
-                ctx.moveTo(swLeftX - 1, barY);
-                ctx.lineTo(nodeX + 1, barY);
-                ctx.moveTo(midX, barY);
-                ctx.lineTo(midX, barY - boxH * 0.22);
-                ctx.stroke();
+                    ctx.strokeStyle = COLOR_LOW;
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.moveTo(swLeftX, swY);
+                    ctx.lineTo(swLeftX, boxH * 0.31);
+                    ctx.stroke();
+                    drawMinimalGnd(ctx, swLeftX, boxH * 0.31, hScale * 0.48);
 
-                ctx.fillStyle = '#e2e8f0';
-                ctx.beginPath();
-                ctx.arc(swLeftX, 0, 1.7, 0, Math.PI * 2);
-                ctx.arc(nodeX, 0, 1.7, 0, Math.PI * 2);
-                ctx.fill();
+                    const barY = gndClosed ? swY - 1.5 : swY - boxH * 0.16;
+                    const midX = (swLeftX + swRightX) / 2;
+                    ctx.strokeStyle = '#e2e8f0';
+                    ctx.lineWidth = 1.8;
+                    ctx.beginPath();
+                    ctx.moveTo(swLeftX - 1, barY);
+                    ctx.lineTo(swRightX + 1, barY);
+                    ctx.moveTo(midX, barY);
+                    ctx.lineTo(midX, barY - boxH * 0.14);
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#e2e8f0';
+                    ctx.beginPath();
+                    ctx.arc(swLeftX, swY, 1.7, 0, Math.PI * 2);
+                    ctx.arc(swRightX, swY, 1.7, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    const s = Math.min(boxW / 5, boxH / 4.2) * 2.8;
+                    const nodeX = boxX + boxW * 0.76;
+                    const swLeftX = boxX + boxW * 0.20;
+                    const swRightX = boxX + boxW * 0.60;
+                    const swY = boxH * 0.14;
+
+                    ctx.strokeStyle = info.color;
+                    ctx.lineWidth = 1.6;
+                    ctx.beginPath();
+                    ctx.moveTo(nodeX, 0);
+                    ctx.lineTo(boxX + boxW, 0);
+                    ctx.moveTo(nodeX, 0);
+                    ctx.lineTo(nodeX, swY);
+                    ctx.lineTo(swRightX, swY);
+                    ctx.stroke();
+
+                    drawMinimalPullUp(ctx, nodeX, 0, s * 0.52, info.color);
+                    ctx.fillStyle = info.color;
+                    ctx.beginPath();
+                    ctx.arc(nodeX, 0, 1.8, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.strokeStyle = COLOR_LOW;
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.moveTo(swLeftX, swY);
+                    ctx.lineTo(swLeftX, boxH * 0.30);
+                    ctx.stroke();
+                    drawMinimalGnd(ctx, swLeftX, boxH * 0.30, s * 0.48);
+
+                    const barY = gndClosed ? swY - 1.5 : swY - boxH * 0.16;
+                    const midX = (swLeftX + swRightX) / 2;
+                    ctx.strokeStyle = '#e2e8f0';
+                    ctx.lineWidth = 1.8;
+                    ctx.beginPath();
+                    ctx.moveTo(swLeftX - 1, barY);
+                    ctx.lineTo(swRightX + 1, barY);
+                    ctx.moveTo(midX, barY);
+                    ctx.lineTo(midX, barY - boxH * 0.14);
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#e2e8f0';
+                    ctx.beginPath();
+                    ctx.arc(swLeftX, swY, 1.7, 0, Math.PI * 2);
+                    ctx.arc(swRightX, swY, 1.7, 0, Math.PI * 2);
+                    ctx.fill();
+                }
             } else {
                 ctx.fillStyle = info.isError
                     ? 'rgba(239, 68, 68, 0.2)'
@@ -1058,15 +1221,16 @@ function drawPrimitive(ctx, comp, opts) {
                 ctx.stroke();
             }
 
+            const dc = getDisplayColor(comp.props?.color);
             if (info.val === 1 && !info.isError) {
-                ctx.fillStyle = 'rgba(34, 197, 94, 0.28)';
+                ctx.fillStyle = dc.glow;
                 ctx.beginPath();
                 ctx.arc(cx, 0, r * 1.45, 0, Math.PI * 2);
                 ctx.fill();
             }
 
-            ctx.fillStyle = info.isError ? 'rgba(239, 68, 68, 0.38)' : info.val === 1 ? '#22c55e' : '#1e293b';
-            ctx.strokeStyle = info.isError ? COLOR_ERROR : info.val === 1 ? '#86efac' : '#64748b';
+            ctx.fillStyle = info.isError ? 'rgba(239, 68, 68, 0.38)' : info.val === 1 ? dc.on : '#1e293b';
+            ctx.strokeStyle = info.isError ? COLOR_ERROR : info.val === 1 ? dc.border : '#64748b';
             ctx.lineWidth = 1.8;
             ctx.beginPath();
             ctx.arc(cx, 0, r, 0, Math.PI * 2);
@@ -1103,7 +1267,8 @@ function drawPrimitive(ctx, comp, opts) {
             const padB = layout.side === 'bottom' ? gs * 2.4 : gs * 1.2;
 
             const segVals = pinInfos.map((p) => (p.isError ? 0 : p.val));
-            drawSevenSegmentGlyph(ctx, padL, padT, bw - padL - padR, bh - padT - padB, segVals);
+            const dc = getDisplayColor(comp.props?.color);
+            drawSevenSegmentGlyph(ctx, padL, padT, bw - padL - padR, bh - padT - padB, segVals, dc.on);
 
             if (effectiveGridPx >= 4) {
                 ctx.fillStyle = '#94a3b8';
@@ -1143,7 +1308,8 @@ function drawPrimitive(ctx, comp, opts) {
             const maxFontByH = (bh - 6) * 0.72;
             const fontPx = Math.max(9, Math.min(22, Math.floor(Math.min(maxFontByW, maxFontByH))));
 
-            ctx.fillStyle = hasErr ? COLOR_ERROR : '#4ade80';
+            const dc = getDisplayColor(comp.props?.color);
+            ctx.fillStyle = hasErr ? COLOR_ERROR : dc.text;
             ctx.font = `bold ${fontPx}px monospace`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
@@ -1200,21 +1366,6 @@ function drawPrimitive(ctx, comp, opts) {
                 ctx.fillStyle = '#4ade80';
                 ctx.font = `bold ${Math.max(8, Math.round(gs * 1.15))}px monospace`;
                 ctx.fillText(`@${addrHex}`, bw / 2, bh / 2 + gs * 2.0);
-            }
-
-            // Subtle group dividers on the left side of RAM (CLK/WE | Address | Data In)
-            if (layout.dividers?.length) {
-                ctx.save();
-                ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
-                ctx.lineWidth = 1;
-                ctx.setLineDash([3, 3]);
-                for (const dy of layout.dividers) {
-                    ctx.beginPath();
-                    ctx.moveTo(3, dy * gs);
-                    ctx.lineTo(bw * 0.48, dy * gs);
-                    ctx.stroke();
-                }
-                ctx.restore();
             }
 
             if (effectiveGridPx >= 4) {

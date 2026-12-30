@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed } from 'vue';
+import { DISPLAY_COLOR_LIST } from '../core/model.js';
 import { useScrollFade } from './use-scroll-fade.js';
 
 const props = defineProps({
@@ -251,6 +252,26 @@ function formatHz(hz) {
                         <option value="high">Pulse 1 (rests at 0)</option>
                         <option value="low">Pulse 0 (rests at 1 / Active-Low)</option>
                     </select>
+                </div>
+
+                <!-- Display color swatches (LED, 7-Segment, Bus Display) -->
+                <div
+                    v-if="['LED_PROBE', 'SEVEN_SEG', 'BUS_DISPLAY'].includes(ui.selectedComponent.moduleId)"
+                    class="field"
+                >
+                    <label>Display Color</label>
+                    <div class="color-swatches">
+                        <button
+                            v-for="c in DISPLAY_COLOR_LIST"
+                            :key="c.id"
+                            class="swatch-btn"
+                            :class="{ active: (ui.selectedComponent.props?.color || 'green') === c.id }"
+                            :title="c.label"
+                            @click="emit('updateComp', { props: { color: c.id } })"
+                        >
+                            <span class="swatch-dot" :style="{ background: c.on }"></span>
+                        </button>
+                    </div>
                 </div>
 
                 <!-- LED_PROBE continuous radius stepper -->
@@ -704,6 +725,35 @@ function formatHz(hz) {
 }
 .link-btn:hover {
     text-decoration: underline;
+}
+.color-swatches {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 5px;
+}
+.swatch-btn {
+    background: #0f172a;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    height: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+}
+.swatch-btn:hover {
+    border-color: #64748b;
+}
+.swatch-btn.active {
+    border-color: var(--accent);
+    background: var(--accent-dim);
+}
+.swatch-dot {
+    width: 13px;
+    height: 13px;
+    border-radius: 999px;
+    box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.7);
 }
 .dim-steppers {
     display: grid;

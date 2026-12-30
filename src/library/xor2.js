@@ -12,7 +12,7 @@ export function createXor2(lib) {
     const u2 = b.inst(lib, 'std_nand2', 34, 4, 1, 'N2');
     const u3 = b.inst(lib, 'std_nand2', 34, 20, 1, 'N3');
     const u4 = b.inst(lib, 'std_nand2', 56, 12, 1, 'N4');
-    const pQ = b.port('Q', 76, 16);
+    const pQ = b.port('Q', 80, 16);
 
     b.path(pA, [6, 8], u2.A);
     b.path([6, 8], [6, 16], u1.A);

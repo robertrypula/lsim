@@ -8,11 +8,11 @@ export function createHalfAdder(lib) {
     });
     const pA = b.port('A', 0, 8);
     const pB = b.port('B', 0, 24);
-    const uX = b.inst(lib, 'std_xor2', 12, 4, 1, 'XOR');
+    const uX = b.inst(lib, 'std_xor2', 12, 5, 1, 'XOR');
     const uN = b.inst(lib, 'std_nand2', 12, 24, 1, 'NAND');
     const uI = b.inst(lib, 'std_not', 34, 24, 1, 'INV');
-    const pQ = b.port('Q', 56, uX.Q[1]);
-    const pCO = b.port('CO', 56, uI.Q[1]);
+    const pQ = b.port('Q', 56, 12);
+    const pCO = b.port('CO', 56, 28);
 
     b.path(pA, [6, 8], [6, uX.A[1]], uX.A);
     b.path([6, 8], [6, uN.A[1]], uN.A);

@@ -12,6 +12,7 @@ import { createRegister5Bit } from './register-5bit.js';
 import { createRegister8Bit } from './register-8bit.js';
 import { createIncrementer5Bit } from './incrementer-5bit.js';
 import { createIncrementer8Bit } from './incrementer-8bit.js';
+import { createAdder5Bit } from './adder-5bit.js';
 import { createAdder8Bit } from './adder-8bit.js';
 
 function buildStandardLibrary() {
@@ -30,6 +31,7 @@ function buildStandardLibrary() {
     lib.std_reg_8bit = createRegister8Bit(lib);
     lib.std_inc_5bit = createIncrementer5Bit(lib);
     lib.std_inc_8bit = createIncrementer8Bit(lib);
+    lib.std_adder_5bit = createAdder5Bit(lib);
     lib.std_adder_8bit = createAdder8Bit(lib);
     return lib;
 }
@@ -51,6 +53,7 @@ export const STANDARD_MODULE_LIST = [
     STANDARD_MODULES.std_full_adder,
     STANDARD_MODULES.std_inc_5bit,
     STANDARD_MODULES.std_inc_8bit,
+    STANDARD_MODULES.std_adder_5bit,
     STANDARD_MODULES.std_adder_8bit,
 ];
 

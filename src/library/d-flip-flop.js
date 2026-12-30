@@ -9,10 +9,10 @@ export function createDFlipFlop(lib) {
     const pCLK = b.port('CLK', 0, 8);
     const pD = b.port('D', 0, 20);
     const invC = b.inst(lib, 'std_not', 8, 4, 1, 'INVC');
-    const uM = b.inst(lib, 'std_d_latch', 24, 6, 1, 'MASTER');
-    const uS = b.inst(lib, 'std_d_latch', 72, 6, 1, 'SLAVE');
-    const pQ = b.port('Q', 118, uS.Q[1]);
-    const pQN = b.port('QN', 118, uS.QN[1]);
+    const uM = b.inst(lib, 'std_d_latch', 24, 5, 1, 'MASTER');
+    const uS = b.inst(lib, 'std_d_latch', 72, 5, 1, 'SLAVE');
+    const pQ = b.port('Q', 120, 8);
+    const pQN = b.port('QN', 120, 20);
 
     b.path(pCLK, [4, 8], invC.A);
     b.path([4, 8], [4, 2], [68, 2], [68, uS.EN[1]], uS.EN);
@@ -20,6 +20,6 @@ export function createDFlipFlop(lib) {
     b.path(pD, [20, 20], [20, uM.D[1]], uM.D);
     b.path(uM.Q, [66, uM.Q[1]], [66, uS.D[1]], uS.D);
     b.path(uS.Q, pQ);
-    b.path(uS.QN, pQN);
+    b.path(uS.QN, [116, uS.QN[1]], [116, 20], pQN);
     return b.build(lib);
 }

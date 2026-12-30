@@ -14,6 +14,21 @@ export function nextId(prefix = 'id') {
  * - BASE_LOAD:     Powered Inverter base
  * - PORT:          Module boundary port (must remain on a clean Signal net)
  */
+export const DISPLAY_COLORS = Object.freeze({
+    green: { id: 'green', label: 'Green', on: '#22c55e', border: '#86efac', glow: 'rgba(34, 197, 94, 0.28)', text: '#4ade80' },
+    red:   { id: 'red',   label: 'Red',   on: '#ef4444', border: '#fca5a5', glow: 'rgba(239, 68, 68, 0.28)', text: '#f87171' },
+    amber: { id: 'amber', label: 'Amber', on: '#f59e0b', border: '#fde68a', glow: 'rgba(245, 158, 11, 0.28)', text: '#fbbf24' },
+    cyan:  { id: 'cyan',  label: 'Cyan',  on: '#06b6d4', border: '#a5f3fc', glow: 'rgba(6, 182, 212, 0.28)', text: '#22d3ee' },
+    blue:  { id: 'blue',  label: 'Blue',  on: '#3b82f6', border: '#93c5fd', glow: 'rgba(59, 130, 246, 0.30)', text: '#60a5fa' },
+    white: { id: 'white', label: 'White', on: '#f8fafc', border: '#e2e8f0', glow: 'rgba(248, 250, 252, 0.24)', text: '#f8fafc' },
+});
+
+export const DISPLAY_COLOR_LIST = Object.values(DISPLAY_COLORS);
+
+export function getDisplayColor(colorId) {
+    return DISPLAY_COLORS[colorId] || DISPLAY_COLORS.green;
+}
+
 export const PinRole = Object.freeze({
     SIGNAL_DRIVER: 'signal_driver',
     SIGNAL_LOAD: 'signal_load',
@@ -87,7 +102,7 @@ export const PRIMITIVES = {
         short: 'LED',
         shortcut: '6',
         dynamicLayout: true,
-        defaultProps: () => ({ label: 'OUT', lead: 1, radius: 1.5 }),
+        defaultProps: () => ({ label: 'OUT', lead: 1, radius: 1.5, color: 'green' }),
     },
 
     SEVEN_SEG: {
@@ -101,6 +116,7 @@ export const PRIMITIVES = {
             label: '7SEG',
             pinPitch: 2,
             pinSide: 'left',
+            color: 'green',
             customWidth: 0,
             customHeight: 0,
         }),
@@ -119,6 +135,7 @@ export const PRIMITIVES = {
             format: 'hex',
             pinPitch: 1,
             pinSide: 'left',
+            color: 'green',
             customWidth: 0,
             customHeight: 0,
         }),
@@ -477,7 +494,8 @@ export function getPrimitiveLayout(comp) {
         }));
 
         const groups = [ctrlGroup, addrGroup, dataInGroup];
-        const groupGap = Math.max(2, pitch);
+        // Clean 1-pin empty gap between groups (step = 2 * pitch from last pin of group to first pin of next)
+        const groupGap = pitch;
 
         let leftSpan = 0;
         for (let g = 0; g < groups.length; g++) {
@@ -500,7 +518,6 @@ export function getPrimitiveLayout(comp) {
         let y = leftStart;
         const inPins = [];
         const dataInYs = [];
-        const dividers = [];
 
         for (let g = 0; g < groups.length; g++) {
             const grp = groups[g];
@@ -516,9 +533,7 @@ export function getPrimitiveLayout(comp) {
                 if (i < grp.length - 1) y += pitch;
             }
             if (g < groups.length - 1) {
-                const nextY = y + pitch + groupGap;
-                dividers.push((y + nextY) / 2);
-                y = nextY;
+                y += pitch + groupGap;
             }
         }
 
@@ -534,7 +549,6 @@ export function getPrimitiveLayout(comp) {
 
         return {
             pins: [...inPins, ...outPins],
-            dividers,
             pinPitch: pitch,
             width,
             height,
