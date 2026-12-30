@@ -9,6 +9,11 @@ npm install
 npm run dev
 ```
 
+## Highlights (v10.2)
+
+- **X/Y Component Flipping (`X` / `Y`)** — Mirror any primitive, diagonal diode, or submodule horizontally (`X`) or vertically (`Y`) in screen space (both during placement and on selected components) while keeping component footprints in place and all labels, pin names, and displays upright.
+- **GitHub Link in Header** — Added a quick GitHub repository icon link (`https://github.com/robertrypula/lsim`) next to the `lsim.pl` brand header.
+
 ## Highlights (v10.0)
 
 - **Diagonal Free-Endpoint Diodes** — Click-drag with the Diode tool (`1`) to place a diode at any angle between two grid intersections (press `R` mid-drag to flip polarity), ideal for dense diode-matrix ROMs. Single-click still places a standard horizontal diode, and dragging any selected diode's blue pin handles freely stretches or angles its legs. Marquee selection captures individual diode legs alongside bus wires for synchronized Arrow-key nudging.

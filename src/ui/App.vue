@@ -247,6 +247,7 @@ function handleImport(text) {
                 :width="inspectorWidth"
                 @update-comp="(patch) => controller.updateSelectedComponent(patch)"
                 @rotate="controller.rotateAction()"
+                @flip="(axis) => controller.flipAction(axis)"
                 @reverse-diode="controller.reverseSelectedDiode()"
                 @duplicate="controller.duplicateSelection()"
                 @delete="controller.deleteSelection()"

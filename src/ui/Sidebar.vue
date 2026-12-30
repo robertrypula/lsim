@@ -130,6 +130,7 @@ function itemsInGroup(groupId) {
                 <div>• Double-click <strong>ROM/RAM</strong> for live editor</div>
                 <div>• Uncheck <strong>Fast Emulator</strong> to X-Ray ICs</div>
                 <div>• <code>Ctrl+C/V/D</code> copy, paste, duplicate</div>
+                <div>• <code>R</code> rotate, <code>X</code> / <code>Y</code> flip X/Y</div>
                 <div>• Box-drag bus ends + <code>Arrows</code></div>
                 <div v-if="ui.isSubmoduleView" class="sub-tip">
                     Submodule view: click any <strong>PORT</strong> diamond to toggle a test input.

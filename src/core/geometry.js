@@ -39,6 +39,8 @@ export function promoteToFreeEndpointDiode(comp, project, standardModules = null
     comp.x2 = pins[1].wx;
     comp.y2 = pins[1].wy;
     comp.rotation = 0;
+    comp.flipX = false;
+    comp.flipY = false;
     return true;
 }
 
@@ -66,6 +68,70 @@ function inverseRotateOffset(dx, dy, rotation) {
         case 3: return [-dy, dx];
         default: return [dx, dy];
     }
+}
+
+/**
+ * Applies local flip (flipX, flipY) followed by 90-degree rotation — matching Canvas2D's
+ * `translate -> rotate -> scale(sx, sy)` order.
+ */
+export function transformOffset(dx, dy, rotation, flipX = false, flipY = false) {
+    const sx = flipX ? -1 : 1;
+    const sy = flipY ? -1 : 1;
+    return rotateOffset(dx * sx, dy * sy, rotation);
+}
+
+function inverseTransformOffset(dx, dy, rotation, flipX = false, flipY = false) {
+    const sx = flipX ? -1 : 1;
+    const sy = flipY ? -1 : 1;
+    const [ux, uy] = inverseRotateOffset(dx, dy, rotation);
+    return [ux * sx, uy * sy];
+}
+
+/**
+ * Toggles screen-space horizontal ('x') or vertical ('y') mirror flags on a
+ * `{ rotation, flipX, flipY }` orientation.
+ */
+export function applyScreenFlipFlags(rotation, flipX, flipY, axis) {
+    const oddRot = (rotation & 1) === 1;
+    if (axis === 'x') {
+        return oddRot
+            ? { flipX: !!flipX, flipY: !flipY }
+            : { flipX: !flipX, flipY: !!flipY };
+    }
+    return oddRot
+        ? { flipX: !flipX, flipY: !!flipY }
+        : { flipX: !!flipX, flipY: !flipY };
+}
+
+/**
+ * Flips a component along screen-space 'x' (horizontal) or 'y' (vertical) axis
+ * while preserving its exact world bounding-box footprint in place.
+ */
+export function flipComponentInPlace(comp, axis, project, standardModules = null) {
+    if (!comp) return;
+    if (isFreeEndpointComp(comp)) {
+        if (axis === 'x') {
+            const tx = comp.x;
+            comp.x = comp.x2;
+            comp.x2 = tx;
+        } else {
+            const ty = comp.y;
+            comp.y = comp.y2;
+            comp.y2 = ty;
+        }
+        return;
+    }
+
+    const oldBounds = getComponentWorldBounds(comp, project, standardModules);
+    const nextFlags = applyScreenFlipFlags(comp.rotation, comp.flipX, comp.flipY, axis);
+    comp.flipX = nextFlags.flipX;
+    comp.flipY = nextFlags.flipY;
+    const newBounds = getComponentWorldBounds(comp, project, standardModules);
+
+    const dx = Math.round(((oldBounds.minX + oldBounds.maxX) - (newBounds.minX + newBounds.maxX)) / 2);
+    const dy = Math.round(((oldBounds.minY + oldBounds.maxY) - (newBounds.minY + newBounds.maxY)) / 2);
+    comp.x += dx;
+    comp.y += dy;
 }
 
 export function wouldCreateCycle(project, targetModuleId, candidateModuleId, standardModules = null) {
@@ -191,7 +257,7 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, standar
                     [b.minX, b.maxY], [b.maxX, b.maxY],
                 ];
                 for (const [cx, cy] of corners) {
-                    const [rx, ry] = rotateOffset(cx, cy, comp.rotation);
+                    const [rx, ry] = transformOffset(cx, cy, comp.rotation, comp.flipX, comp.flipY);
                     include(comp.x + rx, comp.y + ry);
                 }
             }
@@ -207,7 +273,7 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, standar
                     [0, cm.height], [cm.width, cm.height],
                 ];
                 for (const [cx, cy] of corners) {
-                    const [rx, ry] = rotateOffset(cx, cy, comp.rotation);
+                    const [rx, ry] = transformOffset(cx, cy, comp.rotation, comp.flipX, comp.flipY);
                     include(comp.x + rx, comp.y + ry);
                 }
             }
@@ -311,7 +377,7 @@ export function getComponentWorldPins(comp, project, standardModules = null) {
     if (isPrimitive(comp.moduleId)) {
         const layout = getPrimitiveLayout(comp);
         return layout.pins.map((pin) => {
-            const [rx, ry] = rotateOffset(pin.dx, pin.dy, comp.rotation);
+            const [rx, ry] = transformOffset(pin.dx, pin.dy, comp.rotation, comp.flipX, comp.flipY);
             return {
                 ...pin,
                 wx: comp.x + rx,
@@ -324,7 +390,7 @@ export function getComponentWorldPins(comp, project, standardModules = null) {
     if (!mod) return [];
     const metrics = getModuleMetrics(mod, project, comp.scaleShift, standardModules);
     return metrics.pins.map((pin) => {
-        const [rx, ry] = rotateOffset(pin.dx, pin.dy, comp.rotation);
+        const [rx, ry] = transformOffset(pin.dx, pin.dy, comp.rotation, comp.flipX, comp.flipY);
         return {
             ...pin,
             wx: comp.x + rx,
@@ -365,7 +431,7 @@ export function getComponentWorldBounds(comp, project, standardModules = null) {
     let maxX = -Infinity;
     let maxY = -Infinity;
     for (const [cx, cy] of corners) {
-        const [rx, ry] = rotateOffset(cx, cy, comp.rotation);
+        const [rx, ry] = transformOffset(cx, cy, comp.rotation, comp.flipX, comp.flipY);
         const wx = comp.x + rx;
         const wy = comp.y + ry;
         if (wx < minX) minX = wx;
@@ -386,7 +452,7 @@ export function hitTestComponent(comp, gx, gy, project, standardModules = null) 
         const hitR = Math.max(0.65, Math.min(1.5, len * 0.28));
         return pointToSegmentDist(gx, gy, comp.x, comp.y, comp.x2, comp.y2) <= hitR;
     }
-    const [lx, ly] = inverseRotateOffset(gx - comp.x, gy - comp.y, comp.rotation);
+    const [lx, ly] = inverseTransformOffset(gx - comp.x, gy - comp.y, comp.rotation, comp.flipX, comp.flipY);
     const box = getComponentLocalHitBox(comp, project, standardModules);
     return lx >= box.minX && lx <= box.maxX && ly >= box.minY && ly <= box.maxY;
 }

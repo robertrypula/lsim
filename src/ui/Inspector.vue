@@ -9,7 +9,7 @@ const props = defineProps({
     width: { type: Number, default: 266 },
 });
 
-const emit = defineEmits(['updateComp', 'rotate', 'reverseDiode', 'duplicate', 'delete', 'openModule', 'openMemory', 'forkStandard']);
+const emit = defineEmits(['updateComp', 'rotate', 'flip', 'reverseDiode', 'duplicate', 'delete', 'openModule', 'openMemory', 'forkStandard']);
 
 const scrollRef = ref(null);
 const { fadeStart, fadeEnd } = useScrollFade(scrollRef, 'y');
@@ -44,7 +44,7 @@ function stepPitch(delta) {
 
 const ADDR_BITS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const DATA_BITS = [1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 40, 48, 64];
-const RESERVED_KEYS = new Set(['v', 'w', 'r', 'p', 't', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0']);
+const RESERVED_KEYS = new Set(['v', 'w', 'r', 'x', 'y', 'p', 't', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0']);
 
 const hotkeyOverridesTool = computed(() => {
     const k = props.ui.selectedComponent?.props?.hotkey?.toLowerCase();
@@ -514,7 +514,23 @@ function formatHz(hz) {
                 </div>
 
                 <div class="actions">
-                    <button class="btn" @click="emit('rotate')">Rotate (R)</button>
+                    <button class="btn" title="Rotate 90° clockwise (R)" @click="emit('rotate')">Rotate (R)</button>
+                    <button
+                        class="btn"
+                        :class="{ active: !!ui.selectedComponent.flipX }"
+                        title="Mirror horizontally (X)"
+                        @click="emit('flip', 'x')"
+                    >
+                        Flip X
+                    </button>
+                    <button
+                        class="btn"
+                        :class="{ active: !!ui.selectedComponent.flipY }"
+                        title="Mirror vertically (Y)"
+                        @click="emit('flip', 'y')"
+                    >
+                        Flip Y
+                    </button>
                     <button
                         v-if="ui.selectedComponent.moduleId === 'DIODE'"
                         class="btn"
@@ -582,6 +598,8 @@ function formatHz(hz) {
                 </div>
                 <div class="actions">
                     <button v-if="ui.selectionSummary.components > 0" class="btn" @click="emit('rotate')">Rotate (R)</button>
+                    <button v-if="ui.selectionSummary.components > 0" class="btn" title="Mirror horizontally (X)" @click="emit('flip', 'x')">Flip X</button>
+                    <button v-if="ui.selectionSummary.components > 0" class="btn" title="Mirror vertically (Y)" @click="emit('flip', 'y')">Flip Y</button>
                     <button
                         v-if="ui.selectionSummary.components > 0 || ui.selectionSummary.wires > 0"
                         class="btn"

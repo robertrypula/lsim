@@ -15,6 +15,8 @@ import {
     isFreeEndpointComp,
     rotateFreeEndpoints,
     promoteToFreeEndpointDiode,
+    applyScreenFlipFlags,
+    flipComponentInPlace,
     buildBusWireSegments,
     mergeCollinearWires,
     rectsIntersect,
@@ -65,6 +67,8 @@ export class SimulatorController {
         this.tool = 'select';
         this.placeModuleId = null;
         this.placeRotation = 0;
+        this.placeFlipX = false;
+        this.placeFlipY = false;
         this.selection = createEmptySelection();
         this.arrowStep = 2; // 16px default coarse step; pick 1 (8px) for ultra-dense buses
         this.busLanes = 1;
@@ -880,6 +884,8 @@ export class SimulatorController {
 
         this._pushUndo(this._snapshot());
         if (patch.rotation !== undefined) comp.rotation = patch.rotation & 3;
+        if (patch.flipX !== undefined) comp.flipX = !!patch.flipX;
+        if (patch.flipY !== undefined) comp.flipY = !!patch.flipY;
         if (patch.scaleShift !== undefined) comp.scaleShift = patch.scaleShift;
         if (patch.useEmulation !== undefined) comp.useEmulation = !!patch.useEmulation;
         if (patch.xrayMode !== undefined) comp.xrayMode = patch.xrayMode;
@@ -939,6 +945,36 @@ export class SimulatorController {
                 } else {
                     comp.rotation = (comp.rotation + 1) & 3;
                 }
+            }
+            this._finalizeMovedGeometry();
+            this.recompile();
+        }
+    }
+
+    flipAction(axis) {
+        if (this.isReadOnlyView()) return;
+        if (axis !== 'x' && axis !== 'y') return;
+
+        if (this._pointer.mode === 'placeDiode' && this.diodeDraft) {
+            this.diodeDraft.reversed = !this.diodeDraft.reversed;
+            return;
+        }
+        if (this.tool === 'place') {
+            const next = applyScreenFlipFlags(this.placeRotation, this.placeFlipX, this.placeFlipY, axis);
+            this.placeFlipX = next.flipX;
+            this.placeFlipY = next.flipY;
+            if (this.ghost) {
+                this.ghost.flipX = this.placeFlipX;
+                this.ghost.flipY = this.placeFlipY;
+            }
+            return;
+        }
+        if (this.selection.components.size > 0) {
+            const mod = this.getActiveModule();
+            this._pushUndo(this._snapshot());
+            for (const comp of mod.components) {
+                if (!this.selection.components.has(comp.id)) continue;
+                flipComponentInPlace(comp, axis, this.project, STANDARD_MODULES);
             }
             this._finalizeMovedGeometry();
             this.recompile();
@@ -1546,6 +1582,8 @@ export class SimulatorController {
                 this.ghost.x = gx;
                 this.ghost.y = gy;
                 this.ghost.rotation = this.placeRotation;
+                this.ghost.flipX = this.placeFlipX;
+                this.ghost.flipY = this.placeFlipY;
             }
         }
 
@@ -1909,6 +1947,8 @@ export class SimulatorController {
         if (k === 'v') this.setTool('select');
         else if (k === 'w') this.setTool('wire');
         else if (k === 'r') this.rotateAction();
+        else if (k === 'x') this.flipAction('x');
+        else if (k === 'y') this.flipAction('y');
         else if (k === 'escape') {
             this.setTool('select');
             this.clearSelection();
@@ -1938,7 +1978,7 @@ export class SimulatorController {
         }
     }
 
-    _createInstance(moduleId, x, y, rotation) {
+    _createInstance(moduleId, x, y, rotation, flipX = this.placeFlipX, flipY = this.placeFlipY) {
         if (isPrimitive(moduleId)) {
             const prim = PRIMITIVES[moduleId];
             return {
@@ -1947,6 +1987,8 @@ export class SimulatorController {
                 x,
                 y,
                 rotation,
+                flipX: !!flipX,
+                flipY: !!flipY,
                 props: prim.defaultProps ? prim.defaultProps() : {},
             };
         }
@@ -1961,6 +2003,8 @@ export class SimulatorController {
             x,
             y,
             rotation,
+            flipX: !!flipX,
+            flipY: !!flipY,
             scaleShift: mod?.defaultScaleShift ?? 0,
             useEmulation: defaultEmu,
             xrayMode: 'inherit',

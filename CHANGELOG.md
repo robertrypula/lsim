@@ -2,6 +2,16 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.2] - 2026-12-30
+
+### Added
+- **X/Y Component Flipping** (`flipX`, `flipY`) for all primitives, diagonal diodes, and submodules via **`X`** (Flip X / Horizontal) and **`Y`** (Flip Y / Vertical) hotkeys and Inspector buttons (works both on placement ghosts and selected components).
+- In-place screen-space mirroring (`flipComponentInPlace`) so non-centered boxes (`ROM`, `RAM`, `SEVEN_SEG`, `BUS_DISPLAY`, switches, and submodules) mirror cleanly inside their exact existing footprint without shifting across the canvas.
+- Upright text and 7-segment rendering (`drawUprightText`) so labels, pin names, bus values, and digits remain readable and properly aligned inside flipped components.
+- GitHub repository icon link (`https://github.com/robertrypula/lsim`) in the toolbar header next to the `lsim.pl` version badge.
+
+---
+
 ## [0.10.1] - 2026-12-30
 
 ### Added

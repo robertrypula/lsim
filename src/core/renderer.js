@@ -1,5 +1,5 @@
 import { isPrimitive, getPrimitiveLayout, getDisplayColor } from './model.js';
-import { resolveModuleDef, getModuleMetrics, getComponentWorldPins, isFreeEndpointComp, rotateOffset, buildBusWireSegments } from './geometry.js';
+import { resolveModuleDef, getModuleMetrics, getComponentWorldPins, isFreeEndpointComp, transformOffset, buildBusWireSegments } from './geometry.js';
 import { formatWord, clampDataBits } from './memory-format.js';
 import { STANDARD_MODULES } from '../library/index.js';
 import { EMULATORS } from '../emulators/index.js';
@@ -617,25 +617,47 @@ function drawSevenSegmentGlyph(ctx, x, y, maxW, maxH, segVals, onColor = COLOR_H
     drawH(x0, x1, ym, segVals[6] === 1);
 }
 
-function drawPinLabelInsideBox(ctx, pin, gs) {
+/**
+ * Draws text upright even inside a flipped (`sx = -1` / `sy = -1`) component transform,
+ * automatically mirroring text alignment so inside-box labels stay tucked inside the box.
+ */
+function drawUprightText(ctx, text, x, y, sx = 1, sy = 1, align = 'center', baseline = 'middle') {
+    if (sx === 1 && sy === 1) {
+        ctx.textAlign = align;
+        ctx.textBaseline = baseline;
+        ctx.fillText(text, x, y);
+        return;
+    }
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(sx, sy);
+    let effAlign = align;
+    if (sx === -1) {
+        if (align === 'left') effAlign = 'right';
+        else if (align === 'right') effAlign = 'left';
+    }
+    let effBase = baseline;
+    if (sy === -1) {
+        if (baseline === 'top') effBase = 'bottom';
+        else if (baseline === 'bottom') effBase = 'top';
+    }
+    ctx.textAlign = effAlign;
+    ctx.textBaseline = effBase;
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
+}
+
+function drawPinLabelInsideBox(ctx, pin, gs, sx = 1, sy = 1) {
     const px = pin.dx * gs;
     const py = pin.dy * gs;
     if (pin.side === 'left') {
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(pin.name, px + 5, py);
+        drawUprightText(ctx, pin.name, px + 5, py, sx, sy, 'left', 'middle');
     } else if (pin.side === 'right') {
-        ctx.textAlign = 'right';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(pin.name, px - 5, py);
+        drawUprightText(ctx, pin.name, px - 5, py, sx, sy, 'right', 'middle');
     } else if (pin.side === 'top') {
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        ctx.fillText(pin.name, px, py + 4);
+        drawUprightText(ctx, pin.name, px, py + 4, sx, sy, 'center', 'top');
     } else {
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'bottom';
-        ctx.fillText(pin.name, px, py - 4);
+        drawUprightText(ctx, pin.name, px, py - 4, sx, sy, 'center', 'bottom');
     }
 }
 
@@ -808,14 +830,17 @@ function drawPrimitive(ctx, comp, opts) {
         return;
     }
 
+    const sx = comp.flipX ? -1 : 1;
+    const sy = comp.flipY ? -1 : 1;
     const pinInfos = layout.pins.map((p) => {
-        const [rx, ry] = rotateOffset(p.dx, p.dy, comp.rotation);
+        const [rx, ry] = transformOffset(p.dx, p.dy, comp.rotation, comp.flipX, comp.flipY);
         return getPointNetInfo(view, compilation, comp.x + rx, comp.y + ry);
     });
 
     ctx.save();
     ctx.translate(comp.x * gs, comp.y * gs);
     ctx.rotate((comp.rotation * Math.PI) / 2);
+    if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
 
     if (isSelected) {
         const b = layout.hitBox;
@@ -1279,9 +1304,7 @@ function drawPrimitive(ctx, comp, opts) {
                     const fontPx = Math.max(8, Math.min(boxH * 0.52, (boxW - 6) / (txt.length * 0.65)));
                     ctx.fillStyle = closed ? '#94a3b8' : '#bbf7d0';
                     ctx.font = `bold ${Math.round(fontPx)}px monospace`;
-                    ctx.textAlign = 'center';
-                    ctx.textBaseline = 'middle';
-                    ctx.fillText(txt, cx, 0.5);
+                    drawUprightText(ctx, txt, cx, 0.5, sx, sy, 'center', 'middle');
                 }
             }
 
@@ -1289,9 +1312,7 @@ function drawPrimitive(ctx, comp, opts) {
                 if (showLabels && comp.props?.label && !isClock) {
                     ctx.fillStyle = '#cbd5e1';
                     ctx.font = `${Math.round(gs * 1.55)}px sans-serif`;
-                    ctx.textAlign = 'center';
-                    ctx.textBaseline = 'middle';
-                    ctx.fillText(comp.props.label, cx, -boxH / 2 - gs * 1.1);
+                    drawUprightText(ctx, comp.props.label, cx, -boxH / 2 - gs * 1.1, sx, sy, 'center', 'middle');
                 }
 
                 if (!isClock && comp.props?.hotkey) {
@@ -1309,9 +1330,7 @@ function drawPrimitive(ctx, comp, opts) {
                     ctx.stroke();
                     ctx.fillStyle = '#bae6fd';
                     ctx.font = `bold ${Math.max(8, Math.round(kh * 0.64))}px monospace`;
-                    ctx.textAlign = 'center';
-                    ctx.textBaseline = 'middle';
-                    ctx.fillText(keyTxt, kx + kw / 2, 0.5);
+                    drawUprightText(ctx, keyTxt, kx + kw / 2, 0.5, sx, sy, 'center', 'middle');
                 }
             }
             break;
@@ -1472,9 +1491,7 @@ function drawPrimitive(ctx, comp, opts) {
                 if (showLabels && comp.props?.label) {
                     ctx.fillStyle = '#cbd5e1';
                     ctx.font = `${Math.round(gs * 1.55)}px sans-serif`;
-                    ctx.textAlign = 'center';
-                    ctx.textBaseline = 'middle';
-                    ctx.fillText(comp.props.label, cx, -boxH / 2 - gs * 1.1);
+                    drawUprightText(ctx, comp.props.label, cx, -boxH / 2 - gs * 1.1, sx, sy, 'center', 'middle');
                 }
                 if (comp.props?.hotkey) {
                     const keyTxt = comp.props.hotkey.toUpperCase();
@@ -1491,9 +1508,7 @@ function drawPrimitive(ctx, comp, opts) {
                     ctx.stroke();
                     ctx.fillStyle = '#bae6fd';
                     ctx.font = `bold ${Math.max(8, Math.round(kh * 0.64))}px monospace`;
-                    ctx.textAlign = 'center';
-                    ctx.textBaseline = 'middle';
-                    ctx.fillText(keyTxt, kx + kw / 2, 0.5);
+                    drawUprightText(ctx, keyTxt, kx + kw / 2, 0.5, sx, sy, 'center', 'middle');
                 }
             }
             break;
@@ -1532,9 +1547,7 @@ function drawPrimitive(ctx, comp, opts) {
             if (effectiveGridPx >= 3 && showLabels && comp.props?.label) {
                 ctx.fillStyle = '#cbd5e1';
                 ctx.font = `${Math.round(gs * 1.5)}px sans-serif`;
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'bottom';
-                ctx.fillText(comp.props.label, cx, -r - 3);
+                drawUprightText(ctx, comp.props.label, cx, -r - 3, sx, sy, 'center', 'bottom');
             }
             break;
         }
@@ -1560,13 +1573,23 @@ function drawPrimitive(ctx, comp, opts) {
 
             const segVals = pinInfos.map((p) => (p.isError ? 0 : p.val));
             const dc = getDisplayColor(comp.props?.color);
-            drawSevenSegmentGlyph(ctx, padL, padT, bw - padL - padR, bh - padT - padB, segVals, dc.on);
+            const glyphW = bw - padL - padR;
+            const glyphH = bh - padT - padB;
+            if (sx === 1 && sy === 1) {
+                drawSevenSegmentGlyph(ctx, padL, padT, glyphW, glyphH, segVals, dc.on);
+            } else {
+                ctx.save();
+                ctx.translate(padL + glyphW / 2, padT + glyphH / 2);
+                ctx.scale(sx, sy);
+                drawSevenSegmentGlyph(ctx, -glyphW / 2, -glyphH / 2, glyphW, glyphH, segVals, dc.on);
+                ctx.restore();
+            }
 
             if (effectiveGridPx >= 4) {
                 ctx.fillStyle = '#94a3b8';
                 ctx.font = `bold ${Math.max(7, Math.round(gs * 0.95))}px monospace`;
                 for (let i = 0; i < layout.pins.length; i++) {
-                    drawPinLabelInsideBox(ctx, layout.pins[i], gs);
+                    drawPinLabelInsideBox(ctx, layout.pins[i], gs, sx, sy);
                 }
             }
             break;
@@ -1603,19 +1626,20 @@ function drawPrimitive(ctx, comp, opts) {
             const dc = getDisplayColor(comp.props?.color);
             ctx.fillStyle = hasErr ? COLOR_ERROR : dc.text;
             ctx.font = `bold ${fontPx}px monospace`;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(text, bw / 2, bh / 2 + 0.5);
+            drawUprightText(ctx, text, bw / 2, bh / 2 + 0.5, sx, sy, 'center', 'middle');
 
             if (effectiveGridPx >= 3 && showLabels && comp.props?.label) {
                 ctx.fillStyle = '#94a3b8';
                 ctx.font = `${Math.max(8, Math.round(gs * 1.15))}px sans-serif`;
-                ctx.textAlign = 'center';
-                ctx.textBaseline = layout.side === 'top' ? 'top' : 'bottom';
-                ctx.fillText(
+                drawUprightText(
+                    ctx,
                     comp.props.label,
                     bw / 2,
-                    layout.side === 'top' ? bh + 3 : -3
+                    layout.side === 'top' ? bh + 3 : -3,
+                    sx,
+                    sy,
+                    'center',
+                    layout.side === 'top' ? 'top' : 'bottom'
                 );
             }
             break;
@@ -1643,28 +1667,26 @@ function drawPrimitive(ctx, comp, opts) {
                 const title = comp.props?.label || comp.moduleId;
                 ctx.fillStyle = '#f8fafc';
                 ctx.font = `bold ${Math.max(9, Math.round(gs * 1.45))}px sans-serif`;
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.fillText(title, bw / 2, bh / 2 - gs * 1.6);
+                drawUprightText(ctx, title, bw / 2, bh / 2 - gs * 1.6, sx, sy, 'center', 'middle');
 
                 const sub = isRom
                     ? `${1 << addrBits}×${dataBits}`
                     : `${1 << addrBits}×${dataBits} ${comp.props?.trigger === 'level' ? 'LVL' : 'EDGE'}`;
                 ctx.fillStyle = isRom ? '#c4b5fd' : '#7dd3fc';
                 ctx.font = `bold ${Math.max(8, Math.round(gs * 1.15))}px monospace`;
-                ctx.fillText(sub, bw / 2, bh / 2 + gs * 0.2);
+                drawUprightText(ctx, sub, bw / 2, bh / 2 + gs * 0.2, sx, sy, 'center', 'middle');
 
                 const addrHex = formatWord(activeAddr, addrBits, 'hex');
                 ctx.fillStyle = '#4ade80';
                 ctx.font = `bold ${Math.max(8, Math.round(gs * 1.15))}px monospace`;
-                ctx.fillText(`@${addrHex}`, bw / 2, bh / 2 + gs * 2.0);
+                drawUprightText(ctx, `@${addrHex}`, bw / 2, bh / 2 + gs * 2.0, sx, sy, 'center', 'middle');
             }
 
             if (effectiveGridPx >= 4) {
                 ctx.fillStyle = '#cbd5e1';
                 ctx.font = `bold ${Math.max(7, Math.round(gs * 0.9))}px monospace`;
                 for (let i = 0; i < layout.pins.length; i++) {
-                    drawPinLabelInsideBox(ctx, layout.pins[i], gs);
+                    drawPinLabelInsideBox(ctx, layout.pins[i], gs, sx, sy);
                 }
             }
             break;
@@ -1700,9 +1722,7 @@ function drawPrimitive(ctx, comp, opts) {
             if (effectiveGridPx >= 4) {
                 ctx.fillStyle = '#e2e8f0';
                 ctx.font = `bold ${Math.round(gs * 1.15)}px monospace`;
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'bottom';
-                ctx.fillText(comp.props?.label || 'P', 0, -r - 2);
+                drawUprightText(ctx, comp.props?.label || 'P', 0, -r - 2, sx, sy, 'center', 'bottom');
             }
             break;
         }
@@ -1712,9 +1732,7 @@ function drawPrimitive(ctx, comp, opts) {
             const fontSize = Math.max(10, Math.min(48, Number(comp.props?.fontSize) || 16));
             ctx.fillStyle = '#cbd5e1';
             ctx.font = `700 ${fontSize}px sans-serif`;
-            ctx.textAlign = 'left';
-            ctx.textBaseline = 'top';
-            ctx.fillText(text, 0, 2);
+            drawUprightText(ctx, text, 0, 2, sx, sy, 'left', 'top');
             break;
         }
     }
@@ -1773,10 +1791,13 @@ function drawModuleInstance(ctx, comp, opts) {
         showModuleLabels;
 
     const canXRay = effectiveXRay && !isEmulated && childView && depth < 8;
+    const sx = comp.flipX ? -1 : 1;
+    const sy = comp.flipY ? -1 : 1;
 
     ctx.save();
     ctx.translate(comp.x * gs, comp.y * gs);
     ctx.rotate((comp.rotation * Math.PI) / 2);
+    if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
 
     const bw = metrics.width * gs;
     const bh = metrics.height * gs;
@@ -1837,9 +1858,9 @@ function drawModuleInstance(ctx, comp, opts) {
             const scaleTag = metrics.div > 1 ? ` 1/${metrics.div}x` : '';
             ctx.fillStyle = canXRay ? 'rgba(226, 232, 240, 0.78)' : '#f8fafc';
             ctx.font = `bold ${Math.max(9, Math.min(13, Math.round(gs * 1.45)))}px sans-serif`;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = canXRay ? 'top' : 'middle';
-            ctx.fillText(title + scaleTag, bw / 2, canXRay ? 4 : bh / 2 - (isEmulated ? 7 : 0));
+            const titleY = canXRay ? (sy === -1 ? bh - 4 : 4) : bh / 2 - (isEmulated ? 7 * sy : 0);
+            const titleBase = canXRay ? (sy === -1 ? 'bottom' : 'top') : 'middle';
+            drawUprightText(ctx, title + scaleTag, bw / 2, titleY, sx, sy, 'center', titleBase);
         }
 
         if (isEmulated) {
@@ -1849,22 +1870,18 @@ function drawModuleInstance(ctx, comp, opts) {
             const matched = expected.filter((l) => labels.has(l)).length;
             ctx.fillStyle = matched === expected.length ? '#c4b5fd' : COLOR_WARN;
             ctx.font = `bold ${Math.max(8, Math.round(gs * 1.1))}px monospace`;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(`EMU ${mod.emulatorId} (${matched}/${expected.length})`, bw / 2, bh / 2 + 9);
+            drawUprightText(ctx, `EMU ${mod.emulatorId} (${matched}/${expected.length})`, bw / 2, bh / 2 + 9 * sy, sx, sy, 'center', 'middle');
         }
 
         if (metrics.hasPinCollision) {
             ctx.fillStyle = COLOR_WARN;
             ctx.font = 'bold 10px sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'bottom';
-            ctx.fillText('! Pin overlap at this scale', bw / 2, bh - 3);
+            drawUprightText(ctx, '! Pin overlap at this scale', bw / 2, sy === -1 ? 3 : bh - 3, sx, sy, 'center', sy === -1 ? 'top' : 'bottom');
         }
     }
 
     for (const pin of metrics.pins) {
-        const [rx, ry] = rotateOffset(pin.dx, pin.dy, comp.rotation);
+        const [rx, ry] = transformOffset(pin.dx, pin.dy, comp.rotation, comp.flipX, comp.flipY);
         const info = getPointNetInfo(view, compilation, comp.x + rx, comp.y + ry);
 
         ctx.fillStyle = info.color;
@@ -1880,11 +1897,10 @@ function drawModuleInstance(ctx, comp, opts) {
             ctx.font = `bold ${Math.max(8, Math.round(gs * 1.1))}px monospace`;
             const onRight = pin.dx >= metrics.width;
             const onLeft = pin.dx <= 0;
-            ctx.textAlign = onRight ? 'right' : onLeft ? 'left' : 'center';
-            ctx.textBaseline = 'middle';
+            const align = onRight ? 'right' : onLeft ? 'left' : 'center';
             const padX = onRight ? -6 : onLeft ? 6 : 0;
             const padY = !onLeft && !onRight ? (pin.dy <= 0 ? 10 : -10) : 0;
-            ctx.fillText(pin.name, pin.dx * gs + padX, pin.dy * gs + padY);
+            drawUprightText(ctx, pin.name, pin.dx * gs + padX, pin.dy * gs + padY, sx, sy, align, 'middle');
         }
     }
 
