@@ -99,7 +99,8 @@ export function renderCanvas(ctx, width, height, state) {
         ctx.restore();
     }
 
-    if (tool === 'place' && ghost && !diodeDraft) {
+    const isDraggingDiode = !!(diodeDraft && (diodeDraft.x1 !== diodeDraft.x2 || diodeDraft.y1 !== diodeDraft.y2));
+    if (tool === 'place' && ghost && !isDraggingDiode) {
         ctx.save();
         ctx.globalAlpha = 0.65;
         drawComponent(ctx, ghost, {

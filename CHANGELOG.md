@@ -2,6 +2,17 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.1] - 2026-12-30
+
+### Added
+- Included `.gitignore` and `CHANGELOG.md` in the repository root.
+
+### Fixed
+- Fixed diode placement bug in `src/core/controller.js` where the `placeDiode` commit block was mistakenly placed inside `_handlePointerMove()` instead of `_handlePointerUp()`, causing newly placed diodes to disappear on click or fail on drag.
+- Kept the diode placement ghost visible on pointer-down until the cursor drags to a second grid cell.
+
+---
+
 ## [0.10.0] - 2026-12-30
 
 ### Added

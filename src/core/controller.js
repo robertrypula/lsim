@@ -1421,6 +1421,7 @@ export class SimulatorController {
                 for (const key of hitSelectedCompEnds) this.selection.compEnds.add(key);
             }
             this._beginDragSelection(gx, gy, null);
+            this._emitUi();
             return;
         }
 
@@ -1564,40 +1565,6 @@ export class SimulatorController {
             return;
         }
 
-        if (mode === 'placeDiode' && this.diodeDraft) {
-            const d = this.diodeDraft;
-            this.diodeDraft = null;
-            this._pushUndo(this._snapshot());
-            let comp;
-            if (d.x1 !== d.x2 || d.y1 !== d.y2) {
-                const inX = d.reversed ? d.x2 : d.x1;
-                const inY = d.reversed ? d.y2 : d.y1;
-                const outX = d.reversed ? d.x1 : d.x2;
-                const outY = d.reversed ? d.y1 : d.y2;
-                comp = {
-                    id: nextId('c'),
-                    moduleId: 'DIODE',
-                    x: inX,
-                    y: inY,
-                    x2: outX,
-                    y2: outY,
-                    rotation: 0,
-                    props: { scale: 1, customWidth: 0, customHeight: 0 },
-                };
-            } else {
-                comp = this._createInstance('DIODE', d.x1, d.y1, this.placeRotation);
-            }
-            mod.components.push(comp);
-            const pins = getComponentWorldPins(comp, this.project, STANDARD_MODULES);
-            for (const p of pins) {
-                mod.wires = splitWiresAtPoint(mod.wires, p.wx, p.wy);
-            }
-            mod.wires = cleanWires(mod.wires);
-            this.clearSelection();
-            this.selection.components.add(comp.id);
-            this.recompile();
-        }
-
         if (mode === 'wire' && this.wireDraft) {
             this.wireDraft.x2 = gx;
             this.wireDraft.y2 = gy;
@@ -1721,6 +1688,40 @@ export class SimulatorController {
 
         if (mode === 'pan' && e.button === 2 && !this._pointer.moved && this.tool !== 'select') {
             this.setTool('select');
+        }
+
+        if (mode === 'placeDiode' && this.diodeDraft) {
+            const d = this.diodeDraft;
+            this.diodeDraft = null;
+            this._pushUndo(this._snapshot());
+            let comp;
+            if (d.x1 !== d.x2 || d.y1 !== d.y2) {
+                const inX = d.reversed ? d.x2 : d.x1;
+                const inY = d.reversed ? d.y2 : d.y1;
+                const outX = d.reversed ? d.x1 : d.x2;
+                const outY = d.reversed ? d.y1 : d.y2;
+                comp = {
+                    id: nextId('c'),
+                    moduleId: 'DIODE',
+                    x: inX,
+                    y: inY,
+                    x2: outX,
+                    y2: outY,
+                    rotation: 0,
+                    props: { scale: 1, customWidth: 0, customHeight: 0 },
+                };
+            } else {
+                comp = this._createInstance('DIODE', d.x1, d.y1, this.placeRotation);
+            }
+            mod.components.push(comp);
+            const pins = getComponentWorldPins(comp, this.project, STANDARD_MODULES);
+            for (const p of pins) {
+                mod.wires = splitWiresAtPoint(mod.wires, p.wx, p.wy);
+            }
+            mod.wires = cleanWires(mod.wires);
+            this.clearSelection();
+            this.selection.components.add(comp.id);
+            this.recompile();
         }
 
         if (mode === 'wire' && this.wireDraft) {
