@@ -493,6 +493,25 @@ function drawPinLabelInsideBox(ctx, pin, gs) {
     }
 }
 
+function getSwitchPulse(tracker, key, active, nowMs) {
+    if (!tracker) return { alpha: 0, toActive: active };
+    let rec = tracker.get(key);
+    if (!rec) {
+        rec = { prev: active, switchedAt: -1e9, toActive: active };
+        tracker.set(key, rec);
+    } else if (rec.prev !== active) {
+        rec.prev = active;
+        rec.switchedAt = nowMs;
+        rec.toActive = active;
+    }
+    const elapsed = nowMs - rec.switchedAt;
+    const PULSE_MS = 240;
+    if (elapsed >= 0 && elapsed < PULSE_MS) {
+        return { alpha: 1 - elapsed / PULSE_MS, toActive: rec.toActive };
+    }
+    return { alpha: 0, toActive: rec.toActive };
+}
+
 function drawPrimitive(ctx, comp, opts) {
     const {
         compilation,
@@ -545,7 +564,12 @@ function drawPrimitive(ctx, comp, opts) {
             const inInfo = pinInfos[0];
             const outInfo = pinInfos[1];
             const hasErr = inInfo.isError || outInfo.isError;
-            const bodyColor = hasErr ? COLOR_ERROR : '#cbd5e1';
+            const conducting = !hasErr && !inInfo.isFloating && inInfo.val === 0 && !outInfo.isFloating;
+            const fx = transistorFx || 'pulse';
+
+            const pulse = (fx === 'pulse' && view)
+                ? getSwitchPulse(transistorTracker, `${instancePath}/${comp.id}`, conducting, nowMs)
+                : { alpha: 0, toActive: conducting };
 
             ctx.lineWidth = 2.0;
             ctx.strokeStyle = inInfo.color;
@@ -560,14 +584,27 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.lineTo(u, 0);
             ctx.stroke();
 
-            ctx.strokeStyle = bodyColor;
-            ctx.fillStyle = hasErr ? 'rgba(239, 68, 68, 0.2)' : '#1e293b';
-            ctx.lineWidth = 1.9;
-            ctx.beginPath();
-            ctx.moveTo(-u * 0.32, -u * 0.34);
-            ctx.lineTo(-u * 0.32, u * 0.34);
-            ctx.stroke();
+            // Subtle green interior fill when conducting (aligned with transistor, no outer LED glow)
+            let fillStyle = '#1e293b';
+            if (hasErr) {
+                fillStyle = 'rgba(239, 68, 68, 0.2)';
+            } else if (pulse.alpha > 0) {
+                fillStyle = pulse.toActive
+                    ? `rgba(34, 197, 94, ${(0.22 + pulse.alpha * 0.22).toFixed(3)})`
+                    : `rgba(56, 189, 248, ${(pulse.alpha * 0.2).toFixed(3)})`;
+            } else if (conducting) {
+                fillStyle = fx === 'off' ? 'rgba(34, 197, 94, 0.14)' : 'rgba(34, 197, 94, 0.22)';
+            }
 
+            const strokeColor = hasErr
+                ? COLOR_ERROR
+                : conducting
+                    ? (fx === 'off' ? '#cbd5e1' : COLOR_HIGH)
+                    : '#cbd5e1';
+
+            ctx.fillStyle = fillStyle;
+            ctx.strokeStyle = strokeColor;
+            ctx.lineWidth = 1.9;
             ctx.beginPath();
             ctx.moveTo(u * 0.32, -u * 0.32);
             ctx.lineTo(u * 0.32, u * 0.32);
@@ -575,6 +612,39 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.closePath();
             ctx.fill();
             ctx.stroke();
+
+            // Very minimal blue conduction hint inside the diode body
+            if ((fx === 'conduction' || fx === 'pulse') && conducting && !hasErr) {
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.moveTo(u * 0.24, 0);
+                ctx.lineTo(-u * 0.18, 0);
+                ctx.stroke();
+            }
+
+            // Cathode bar
+            ctx.strokeStyle = strokeColor;
+            ctx.lineWidth = 2.0;
+            ctx.beginPath();
+            ctx.moveTo(-u * 0.32, -u * 0.34);
+            ctx.lineTo(-u * 0.32, u * 0.34);
+            ctx.stroke();
+
+            // Compact perimeter pulse outline on switch transition (stays tight, never like LED bloom)
+            if (pulse.alpha > 0 && !hasErr) {
+                ctx.strokeStyle = pulse.toActive
+                    ? `rgba(34, 197, 94, ${(pulse.alpha * 0.55).toFixed(3)})`
+                    : `rgba(56, 189, 248, ${(pulse.alpha * 0.55).toFixed(3)})`;
+                ctx.lineWidth = 1.3;
+                const s = 1 + (1 - pulse.alpha) * 0.2;
+                ctx.beginPath();
+                ctx.moveTo(u * 0.32 * s, -u * 0.32 * s);
+                ctx.lineTo(u * 0.32 * s, u * 0.32 * s);
+                ctx.lineTo(-u * 0.3 * s, 0);
+                ctx.closePath();
+                ctx.stroke();
+            }
             break;
         }
 
@@ -585,27 +655,9 @@ function drawPrimitive(ctx, comp, opts) {
             const on = inInfo.val === 1;
             const fx = transistorFx || 'pulse';
 
-            // Track UI-only transition pulse without touching DtlEngine hot loop
-            let pulseAlpha = 0;
-            let pulseToOn = on;
-            if (fx === 'pulse' && transistorTracker && view) {
-                const key = `${instancePath}/${comp.id}`;
-                let rec = transistorTracker.get(key);
-                if (!rec) {
-                    rec = { prevOn: on, switchedAt: -1e9, toOn: on };
-                    transistorTracker.set(key, rec);
-                } else if (rec.prevOn !== on) {
-                    rec.prevOn = on;
-                    rec.switchedAt = nowMs;
-                    rec.toOn = on;
-                }
-                const elapsed = nowMs - rec.switchedAt;
-                const PULSE_MS = 280;
-                if (elapsed >= 0 && elapsed < PULSE_MS) {
-                    pulseAlpha = 1 - elapsed / PULSE_MS;
-                    pulseToOn = rec.toOn;
-                }
-            }
+            const pulse = (fx === 'pulse' && view)
+                ? getSwitchPulse(transistorTracker, `${instancePath}/${comp.id}`, on, nowMs)
+                : { alpha: 0, toActive: on };
 
             // External base lead stops cleanly at circle perimeter (-0.40u, 0)
             ctx.lineWidth = 2.0;
@@ -647,32 +699,24 @@ function drawPrimitive(ctx, comp, opts) {
 
             drawMinimalGnd(ctx, u * 0.24, u * 0.72, u);
 
-            // Switch-transition expanding halo ring (Pulse mode)
-            if (pulseAlpha > 0 && !hasErr) {
-                const ringR = u * (0.42 + (1 - pulseAlpha) * 0.26);
-                ctx.strokeStyle = pulseToOn
-                    ? `rgba(34, 197, 94, ${(pulseAlpha * 0.85).toFixed(3)})`
-                    : `rgba(56, 189, 248, ${(pulseAlpha * 0.85).toFixed(3)})`;
-                ctx.lineWidth = 2.2;
+            // Compact perimeter pulse ring on switch transition (subtle, no LED-style outer glow)
+            if (pulse.alpha > 0 && !hasErr) {
+                const ringR = u * (0.41 + (1 - pulse.alpha) * 0.11);
+                ctx.strokeStyle = pulse.toActive
+                    ? `rgba(34, 197, 94, ${(pulse.alpha * 0.55).toFixed(3)})`
+                    : `rgba(56, 189, 248, ${(pulse.alpha * 0.55).toFixed(3)})`;
+                ctx.lineWidth = 1.4;
                 ctx.beginPath();
                 ctx.arc(0, 0, ringR, 0, Math.PI * 2);
                 ctx.stroke();
             }
 
-            // Conduction outer halo when actively sinking collector to GND
-            if ((fx === 'conduction' || fx === 'pulse') && on && !hasErr) {
-                ctx.fillStyle = 'rgba(34, 197, 94, 0.14)';
-                ctx.beginPath();
-                ctx.arc(0, 0, u * 0.5, 0, Math.PI * 2);
-                ctx.fill();
-            }
-
-            // Transistor circle
-            const bodyAlpha = fx === 'off' ? 0.14 : on ? 0.26 : 0;
-            ctx.fillStyle = pulseAlpha > 0 && !hasErr
-                ? (pulseToOn
-                    ? `rgba(34, 197, 94, ${(0.24 + pulseAlpha * 0.36).toFixed(3)})`
-                    : `rgba(56, 189, 248, ${(pulseAlpha * 0.36).toFixed(3)})`)
+            // Transistor circle with clean subtle green interior background when ON
+            const bodyAlpha = fx === 'off' ? 0.14 : 0.22;
+            ctx.fillStyle = pulse.alpha > 0 && !hasErr
+                ? (pulse.toActive
+                    ? `rgba(34, 197, 94, ${(0.22 + pulse.alpha * 0.22).toFixed(3)})`
+                    : `rgba(56, 189, 248, ${(pulse.alpha * 0.2).toFixed(3)})`)
                 : on
                     ? `rgba(34, 197, 94, ${bodyAlpha})`
                     : '#1e293b';
@@ -681,20 +725,20 @@ function drawPrimitive(ctx, comp, opts) {
                 : on
                     ? COLOR_HIGH
                     : COLOR_STROKE;
-            ctx.lineWidth = on && fx !== 'off' ? 2.0 : 1.6;
+            ctx.lineWidth = on && fx !== 'off' ? 1.9 : 1.6;
             ctx.beginPath();
             ctx.arc(0, 0, u * 0.4, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
 
-            // Active Collector -> Emitter conduction channel glow (Conduction & Pulse modes)
+            // Very minimal blue conduction hint along Collector -> Emitter path (Conduction & Pulse modes)
             if ((fx === 'conduction' || fx === 'pulse') && on && !hasErr) {
-                ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
-                ctx.lineWidth = 4.2;
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
+                ctx.lineWidth = 2.4;
                 ctx.lineCap = 'round';
                 ctx.beginPath();
                 ctx.moveTo(u * 0.3, -u * 0.23);
-                ctx.lineTo(-u * 0.12, 0);
+                ctx.lineTo(-u * 0.15, 0);
                 ctx.lineTo(u * 0.22, u * 0.3);
                 ctx.stroke();
             }

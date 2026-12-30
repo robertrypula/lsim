@@ -217,8 +217,8 @@ function handleFile(e) {
                 >
                     Labels
                 </button>
-                <label class="inline-field" title="Transistor switching visual style (UI-only, zero simulation overhead)">
-                    <span>BJT</span>
+                <label class="inline-field" title="Diode & transistor conduction visual style (UI-only, zero simulation overhead)">
+                    <span>FX</span>
                     <select
                         class="tb-select"
                         :value="ui.transistorFx"
