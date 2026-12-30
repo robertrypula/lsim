@@ -91,8 +91,10 @@ export function compileProject(
       if (isPrimitive(comp.moduleId)) {
         const prim = PRIMITIVES[comp.moduleId];
 
-        if (prim.isPullUp) {
-          pullUpDsuNodes.push(pinDsu[0]);
+        for (let i = 0; i < pins.length; i++) {
+          if (pins[i].isPullUp) {
+            pullUpDsuNodes.push(pinDsu[i]);
+          }
         }
 
         if (prim.isPort) {

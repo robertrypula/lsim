@@ -14,9 +14,10 @@ import {
   wouldCreateCycle,
 } from './geometry.js';
 import { compileProject } from './compiler.js';
+import { EMULATORS } from './emulators.js';
 import { renderCanvas } from './renderer.js';
 
-const STORAGE_KEY = 'dtl_sim_alpha_project_v1';
+const STORAGE_KEY = 'dtl_sim_alpha_project_v2';
 
 export class SimulatorController {
   constructor(onUiChange) {
@@ -49,7 +50,6 @@ export class SimulatorController {
     this.clockHz = 2;
     this._clockAccum = 0;
     this._lastFrameTs = 0;
-    this._animPhase = 0;
     this._statsTimer = 0;
     this._deltasSinceStat = 0;
     this.deltasPerSec = 0;
@@ -225,14 +225,63 @@ export class SimulatorController {
     this.recompile();
   }
 
-  createModule(name, defaultScaleShift = 0, emulatorId = '') {
+  createModule(name, defaultScaleShift = 0, emulatorId = '', autoPorts = true) {
     this._pushUndo(this._snapshot());
     const mod = createEmptyModule(name.trim() || 'MODULE', { defaultScaleShift, emulatorId });
+    if (autoPorts && emulatorId && EMULATORS[emulatorId]) {
+      this._populateEmulatorPorts(mod, EMULATORS[emulatorId]);
+    }
     this.project.modules[mod.id] = mod;
     this.activeModuleId = mod.id;
     this.selection = null;
     this.recompile();
     return mod.id;
+  }
+
+  generateEmulatorPorts(moduleId) {
+    const mod = this.project.modules[moduleId];
+    if (!mod || !mod.emulatorId || !EMULATORS[mod.emulatorId]) return;
+    this._pushUndo(this._snapshot());
+    this._populateEmulatorPorts(mod, EMULATORS[mod.emulatorId]);
+    this.recompile();
+  }
+
+  _populateEmulatorPorts(mod, emu) {
+    const existingLabels = new Set(
+      mod.components
+        .filter((c) => c.moduleId === 'PORT')
+        .map((c) => c.props?.label)
+    );
+    // Even grid spacing (step 2) so 1/2x power-of-2 scaling stays cleanly grid-aligned
+    const width = 8;
+    let inY = 2;
+    for (const label of emu.inPorts) {
+      if (!existingLabels.has(label)) {
+        mod.components.push({
+          id: nextId('c'),
+          moduleId: 'PORT',
+          x: 0,
+          y: inY,
+          rotation: 0,
+          props: { portId: nextId('port'), label, dir: 'in' },
+        });
+      }
+      inY += 2;
+    }
+    let outY = 2;
+    for (const label of emu.outPorts) {
+      if (!existingLabels.has(label)) {
+        mod.components.push({
+          id: nextId('c'),
+          moduleId: 'PORT',
+          x: width,
+          y: outY,
+          rotation: 0,
+          props: { portId: nextId('port'), label, dir: 'out' },
+        });
+      }
+      outY += 2;
+    }
   }
 
   updateModuleMeta(moduleId, { name, defaultScaleShift, emulatorId }) {
@@ -804,6 +853,7 @@ export class SimulatorController {
       };
     }
     const mod = this.project.modules[moduleId];
+    const hasInternalLogic = mod?.components.some((c) => c.moduleId !== 'PORT');
     return {
       id: nextId('m'),
       moduleId,
@@ -811,7 +861,8 @@ export class SimulatorController {
       y,
       rotation,
       scaleShift: mod?.defaultScaleShift ?? 0,
-      useEmulation: false,
+      // Auto-enable fast emulation for black-box modules that have no internal gates yet
+      useEmulation: !!(mod?.emulatorId && !hasInternalLogic),
       props: { label: '' },
     };
   }
@@ -821,7 +872,6 @@ export class SimulatorController {
   _tick(ts) {
     const dt = Math.min(0.1, (ts - this._lastFrameTs) / 1000);
     this._lastFrameTs = ts;
-    this._animPhase = (this._animPhase + dt * 1.4) % 1;
 
     if (this.running && this.compilation) {
       // Automatic clock driver
@@ -862,7 +912,6 @@ export class SimulatorController {
         wireDraft: this.wireDraft,
         ghost: this.ghost,
         showInternals: this.showInternals,
-        animPhase: this._animPhase,
         standalonePortStates: this.standalonePortStates,
       });
       this.ctx.restore();

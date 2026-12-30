@@ -1,11 +1,12 @@
 import { PRIMITIVES, isPrimitive } from './model.js';
 import { getModuleMetrics, rotateOffset } from './geometry.js';
+import { EMULATORS } from './emulators.js';
 
 const COLOR_HIGH = '#22c55e';
 const COLOR_LOW = '#475569';
 const COLOR_ACCENT = '#38bdf8';
 const COLOR_WARN = '#f59e0b';
-const COLOR_DOT_CURRENT = '#facc15';
+const COLOR_STROKE = '#94a3b8';
 
 export function renderCanvas(ctx, width, height, state) {
   const {
@@ -18,7 +19,6 @@ export function renderCanvas(ctx, width, height, state) {
     wireDraft,
     ghost,
     showInternals,
-    animPhase,
     standalonePortStates,
   } = state;
 
@@ -29,7 +29,6 @@ export function renderCanvas(ctx, width, height, state) {
   ctx.fillStyle = '#0b1120';
   ctx.fillRect(0, 0, width, height);
 
-  // World transform
   const gridPx = camera.gridSize * camera.zoom;
   ctx.translate(camera.offsetX, camera.offsetY);
 
@@ -50,7 +49,6 @@ export function renderCanvas(ctx, width, height, state) {
     effectiveGridPx: gridPx,
     selection,
     showInternals,
-    animPhase,
     isRoot: true,
     isSubmoduleStandalone: activeModuleId !== project.rootModuleId,
     standalonePortStates,
@@ -75,7 +73,7 @@ export function renderCanvas(ctx, width, height, state) {
       effectiveGridPx: gridPx,
       isSelected: false,
       showInternals: false,
-      animPhase,
+      isRoot: true,
       isSubmoduleStandalone: false,
       standalonePortStates,
       depth: 0,
@@ -142,6 +140,71 @@ function drawGrid(ctx, width, height, camera) {
   }
 }
 
+/**
+ * Draws a minimal European (IEC rectangular) pull-up resistor + tiny (+) circle
+ * extending upward from (x, y) by `height` pixels (compact, matching GND height).
+ */
+function drawMinimalPullUp(ctx, x, y, gs, pinColor) {
+  // Lower lead
+  ctx.strokeStyle = pinColor;
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x, y - gs * 0.22);
+  ctx.stroke();
+
+  // Small European rectangular resistor body
+  const rw = gs * 0.22;
+  const rh = gs * 0.42;
+  const rTop = y - gs * 0.22 - rh;
+  ctx.fillStyle = '#0f172a';
+  ctx.strokeStyle = COLOR_STROKE;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.rect(x - rw / 2, rTop, rw, rh);
+  ctx.fill();
+  ctx.stroke();
+
+  // Upper lead to (+) circle
+  const cRadius = gs * 0.16;
+  const cY = rTop - gs * 0.14 - cRadius;
+  ctx.strokeStyle = COLOR_HIGH;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(x, rTop);
+  ctx.lineTo(x, cY + cRadius);
+  ctx.stroke();
+
+  // Minimal (+) circle
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.arc(x, cY, cRadius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  const plus = cRadius * 0.55;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(x - plus, cY);
+  ctx.lineTo(x + plus, cY);
+  ctx.moveTo(x, cY - plus);
+  ctx.lineTo(x, cY + plus);
+  ctx.stroke();
+}
+
+function drawMinimalGnd(ctx, x, y, gs) {
+  ctx.strokeStyle = COLOR_STROKE;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(x - gs * 0.24, y);
+  ctx.lineTo(x + gs * 0.24, y);
+  ctx.moveTo(x - gs * 0.15, y + gs * 0.13);
+  ctx.lineTo(x + gs * 0.15, y + gs * 0.13);
+  ctx.moveTo(x - gs * 0.06, y + gs * 0.26);
+  ctx.lineTo(x + gs * 0.06, y + gs * 0.26);
+  ctx.stroke();
+}
+
 function drawSchematicContent(ctx, opts) {
   const {
     moduleDef,
@@ -153,7 +216,6 @@ function drawSchematicContent(ctx, opts) {
     effectiveGridPx,
     selection,
     showInternals,
-    animPhase,
     isRoot,
     isSubmoduleStandalone,
     standalonePortStates,
@@ -177,7 +239,6 @@ function drawSchematicContent(ctx, opts) {
     ctx.stroke();
 
     if (isSel) {
-      // Draggable wire endpoints
       ctx.fillStyle = COLOR_ACCENT;
       ctx.beginPath();
       ctx.arc(w.x1 * gridSize, w.y1 * gridSize, 4.5, 0, Math.PI * 2);
@@ -188,6 +249,9 @@ function drawSchematicContent(ctx, opts) {
 
   // 2. Components
   for (const comp of moduleDef.components) {
+    // Inside X-Ray view, skip internal PORT diamonds because the parent draws pins on the border
+    if (!isRoot && comp.moduleId === 'PORT') continue;
+
     const isSel = isRoot && selection?.type === 'component' && selection.id === comp.id;
     drawComponent(ctx, comp, {
       project,
@@ -198,7 +262,7 @@ function drawSchematicContent(ctx, opts) {
       effectiveGridPx,
       isSelected: isSel,
       showInternals,
-      animPhase,
+      isRoot,
       isSubmoduleStandalone,
       standalonePortStates,
       depth,
@@ -210,9 +274,9 @@ function drawSchematicContent(ctx, opts) {
     for (const [jx, jy] of view.junctionDots) {
       const wid = view.pointToEngineId.get(`${jx},${jy}`);
       const val = wid !== undefined && wireState ? wireState[wid] : 1;
-      ctx.fillStyle = val === 1 ? COLOR_HIGH : '#94a3b8';
+      ctx.fillStyle = val === 1 ? COLOR_HIGH : COLOR_STROKE;
       ctx.beginPath();
-      ctx.arc(jx * gridSize, jy * gridSize, 3.6, 0, Math.PI * 2);
+      ctx.arc(jx * gridSize, jy * gridSize, 3.4, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -234,7 +298,7 @@ function drawComponent(ctx, comp, opts) {
     effectiveGridPx,
     isSelected,
     showInternals,
-    animPhase,
+    isRoot,
     isSubmoduleStandalone,
     standalonePortStates,
     depth,
@@ -247,7 +311,6 @@ function drawComponent(ctx, comp, opts) {
       gridSize,
       effectiveGridPx,
       isSelected,
-      animPhase,
       isSubmoduleStandalone,
       standalonePortStates,
     });
@@ -261,7 +324,7 @@ function drawComponent(ctx, comp, opts) {
       effectiveGridPx,
       isSelected,
       showInternals,
-      animPhase,
+      isRoot,
       depth,
     });
   }
@@ -274,7 +337,6 @@ function drawPrimitive(ctx, comp, opts) {
     gridSize: gs,
     effectiveGridPx,
     isSelected,
-    animPhase,
     isSubmoduleStandalone,
     standalonePortStates,
   } = opts;
@@ -315,7 +377,6 @@ function drawPrimitive(ctx, comp, opts) {
       const conducting = inVal === 0;
       const bodyColor = conducting ? '#facc15' : '#cbd5e1';
 
-      // Leads
       ctx.lineWidth = 2.2;
       ctx.strokeStyle = inVal === 1 ? COLOR_HIGH : COLOR_LOW;
       ctx.beginPath();
@@ -329,7 +390,7 @@ function drawPrimitive(ctx, comp, opts) {
       ctx.lineTo(gs, 0);
       ctx.stroke();
 
-      // Cathode bar on the LEFT (DTL input side) + triangle pointing LEFT
+      // Cathode bar on LEFT (DTL input) + triangle pointing LEFT
       ctx.strokeStyle = bodyColor;
       ctx.fillStyle = conducting ? 'rgba(250, 204, 21, 0.25)' : '#1e293b';
       ctx.lineWidth = 2;
@@ -352,6 +413,7 @@ function drawPrimitive(ctx, comp, opts) {
       const inVal = pinVals[0];
       const outVal = pinVals[1];
       const on = inVal === 1;
+      const outColor = outVal === 1 ? COLOR_HIGH : COLOR_LOW;
 
       // Base lead
       ctx.lineWidth = 2.2;
@@ -361,33 +423,41 @@ function drawPrimitive(ctx, comp, opts) {
       ctx.lineTo(-gs * 0.25, 0);
       ctx.stroke();
 
-      // Collector lead (output)
-      ctx.strokeStyle = outVal === 1 ? COLOR_HIGH : COLOR_LOW;
+      // Collector lead to output pin
+      ctx.strokeStyle = outColor;
       ctx.beginPath();
       ctx.moveTo(gs * 0.22, -gs * 0.24);
-      ctx.lineTo(gs * 0.45, -gs * 0.24);
-      ctx.lineTo(gs * 0.45, 0);
+      ctx.lineTo(gs * 0.48, -gs * 0.24);
+      ctx.lineTo(gs * 0.48, 0);
       ctx.lineTo(gs, 0);
       ctx.stroke();
 
+      // Integrated minimal European pull-up resistor + (+) on collector node
+      drawMinimalPullUp(ctx, gs * 0.48, -gs * 0.24, gs * 0.85, outColor);
+
+      // Collector junction dot
+      ctx.fillStyle = outColor;
+      ctx.beginPath();
+      ctx.arc(gs * 0.48, -gs * 0.24, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
       // Transistor circle
       ctx.fillStyle = on ? 'rgba(34, 197, 94, 0.14)' : '#1e293b';
-      ctx.strokeStyle = on ? COLOR_HIGH : '#94a3b8';
+      ctx.strokeStyle = on ? COLOR_HIGH : COLOR_STROKE;
       ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(0, 0, gs * 0.44, 0, Math.PI * 2);
+      ctx.arc(0, 0, gs * 0.42, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      // Base bar
+      // Base bar + legs
       ctx.strokeStyle = '#e2e8f0';
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.moveTo(-gs * 0.2, -gs * 0.24);
-      ctx.lineTo(-gs * 0.2, gs * 0.24);
+      ctx.moveTo(-gs * 0.2, -gs * 0.22);
+      ctx.lineTo(-gs * 0.2, gs * 0.22);
       ctx.stroke();
 
-      // Collector & Emitter legs inside circle
       ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.moveTo(-gs * 0.2, -gs * 0.1);
@@ -397,68 +467,15 @@ function drawPrimitive(ctx, comp, opts) {
       ctx.lineTo(gs * 0.15, gs * 0.72);
       ctx.stroke();
 
-      // Integrated GND symbol on emitter
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(gs * 0.15 - gs * 0.28, gs * 0.72);
-      ctx.lineTo(gs * 0.15 + gs * 0.28, gs * 0.72);
-      ctx.moveTo(gs * 0.15 - gs * 0.18, gs * 0.86);
-      ctx.lineTo(gs * 0.15 + gs * 0.18, gs * 0.86);
-      ctx.moveTo(gs * 0.15 - gs * 0.08, gs * 1.0);
-      ctx.lineTo(gs * 0.15 + gs * 0.08, gs * 1.0);
-      ctx.stroke();
+      // Integrated minimal GND on emitter
+      drawMinimalGnd(ctx, gs * 0.15, gs * 0.72, gs);
       break;
     }
 
     case 'VCC_PULLUP': {
       const val = pinVals[0];
       const pinColor = val === 1 ? COLOR_HIGH : COLOR_LOW;
-      const h = gs * 2.0;
-      const w = gs * 0.24;
-
-      // Lower lead
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = pinColor;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(0, -h * 0.25);
-      ctx.stroke();
-
-      // Zig-zag resistor body with gradient
-      const yStart = -h * 0.25;
-      const yEnd = -h * 0.78;
-      const grad = ctx.createLinearGradient(0, yEnd, 0, yStart);
-      grad.addColorStop(0, COLOR_HIGH);
-      grad.addColorStop(1, pinColor);
-      ctx.strokeStyle = grad;
-      ctx.beginPath();
-      ctx.moveTo(0, yStart);
-      const steps = 4;
-      const dy = (yEnd - yStart) / steps;
-      for (let i = 0; i < steps; i++) {
-        ctx.lineTo((i % 2 === 0 ? 1 : -1) * w, yStart + dy * (i + 0.5));
-      }
-      ctx.lineTo(0, yEnd);
-      ctx.stroke();
-
-      // Upper lead + VCC bar
-      ctx.strokeStyle = COLOR_HIGH;
-      ctx.beginPath();
-      ctx.moveTo(0, yEnd);
-      ctx.lineTo(0, -h);
-      ctx.moveTo(-gs * 0.36, -h);
-      ctx.lineTo(gs * 0.36, -h);
-      ctx.stroke();
-
-      // Current-sink dot when wire is pulled HardLow
-      if (val === 0 && effectiveGridPx >= 8) {
-        const dotY = -h + animPhase * h;
-        ctx.fillStyle = COLOR_DOT_CURRENT;
-        ctx.beginPath();
-        ctx.arc(0, dotY, 2.4, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      drawMinimalPullUp(ctx, 0, 0, gs, pinColor);
       break;
     }
 
@@ -468,7 +485,6 @@ function drawPrimitive(ctx, comp, opts) {
       const closed = !!comp.props?.closed;
       const isClock = comp.moduleId === 'CLOCK';
 
-      // Output lead
       ctx.lineWidth = 2.4;
       ctx.strokeStyle = val === 1 ? COLOR_HIGH : COLOR_LOW;
       ctx.beginPath();
@@ -476,7 +492,6 @@ function drawPrimitive(ctx, comp, opts) {
       ctx.lineTo(0, 0);
       ctx.stroke();
 
-      // Control box
       ctx.fillStyle = closed ? '#1e293b' : 'rgba(34, 197, 94, 0.2)';
       ctx.strokeStyle = closed ? '#64748b' : COLOR_HIGH;
       ctx.lineWidth = 1.8;
@@ -541,9 +556,9 @@ function drawPrimitive(ctx, comp, opts) {
       const closed = isSubmoduleStandalone && !!standalonePortStates?.get(comp.id);
 
       ctx.fillStyle = val === 1 ? 'rgba(34, 197, 94, 0.25)' : '#1e293b';
-      ctx.strokeStyle = closed ? COLOR_WARN : val === 1 ? COLOR_HIGH : '#94a3b8';
+      ctx.strokeStyle = closed ? COLOR_WARN : val === 1 ? COLOR_HIGH : COLOR_STROKE;
       ctx.lineWidth = 2;
-      const r = gs * 0.34;
+      const r = gs * 0.32;
       ctx.beginPath();
       ctx.moveTo(0, -r);
       ctx.lineTo(r, 0);
@@ -564,7 +579,7 @@ function drawPrimitive(ctx, comp, opts) {
     }
   }
 
-  // Draw crisp pin terminals at exact grid connection points
+  // Crisp pin terminals
   if (effectiveGridPx >= 12) {
     for (let i = 0; i < prim.pins.length; i++) {
       const p = prim.pins[i];
@@ -588,7 +603,6 @@ function drawModuleInstance(ctx, comp, opts) {
     effectiveGridPx,
     isSelected,
     showInternals,
-    animPhase,
     depth,
   } = opts;
 
@@ -643,7 +657,6 @@ function drawModuleInstance(ctx, comp, opts) {
       effectiveGridPx: effectiveGridPx / metrics.div,
       selection: null,
       showInternals,
-      animPhase,
       isRoot: false,
       isSubmoduleStandalone: false,
       standalonePortStates: null,
@@ -663,9 +676,13 @@ function drawModuleInstance(ctx, comp, opts) {
     ctx.fillText(title + scaleTag, bw / 2, canXRay ? 4 : bh / 2 - (isEmulated ? 7 : 0));
 
     if (isEmulated) {
-      ctx.fillStyle = '#c4b5fd';
-      ctx.font = `bold ${Math.max(8, Math.round(gs * 0.38))}px monospace`;
-      ctx.fillText(`EMU: ${mod.emulatorId}`, bw / 2, bh / 2 + 8);
+      const emu = EMULATORS[mod.emulatorId];
+      const expected = emu ? [...emu.inPorts, ...emu.outPorts] : [];
+      const labels = new Set(metrics.pins.map((p) => p.name));
+      const matched = expected.filter((l) => labels.has(l)).length;
+      ctx.fillStyle = matched === expected.length ? '#c4b5fd' : COLOR_WARN;
+      ctx.font = `bold ${Math.max(8, Math.round(gs * 0.36))}px monospace`;
+      ctx.fillText(`EMU ${mod.emulatorId} (${matched}/${expected.length})`, bw / 2, bh / 2 + 8);
     }
 
     if (metrics.hasPinCollision) {

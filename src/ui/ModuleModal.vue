@@ -1,6 +1,6 @@
 <script setup>
-import { ref, watch } from 'vue';
-import { listEmulators } from '../core/emulators.js';
+import { ref, computed, watch } from 'vue';
+import { EMULATORS, listEmulators } from '../core/emulators.js';
 
 const props = defineProps({
   open: Boolean,
@@ -8,12 +8,15 @@ const props = defineProps({
   moduleData: { type: Object, default: null },
 });
 
-const emit = defineEmits(['close', 'save', 'delete']);
+const emit = defineEmits(['close', 'save', 'delete', 'generatePorts']);
 
 const emulators = listEmulators();
 const name = ref('');
 const defaultScaleShift = ref(0);
 const emulatorId = ref('');
+const autoPorts = ref(true);
+
+const selectedEmulator = computed(() => (emulatorId.value ? EMULATORS[emulatorId.value] : null));
 
 watch(
   () => [props.open, props.moduleData, props.mode],
@@ -27,6 +30,7 @@ watch(
       name.value = 'SUB_MOD';
       defaultScaleShift.value = 0;
       emulatorId.value = '';
+      autoPorts.value = true;
     }
   },
   { immediate: true }
@@ -38,6 +42,7 @@ function submit() {
     name: name.value,
     defaultScaleShift: Number(defaultScaleShift.value),
     emulatorId: emulatorId.value,
+    autoPorts: autoPorts.value,
   });
 }
 </script>
@@ -72,6 +77,26 @@ function submit() {
         </select>
       </div>
 
+      <div v-if="selectedEmulator" class="emu-info">
+        <div><strong>Port mapping (by exact PORT label):</strong></div>
+        <div><code>IN:</code> {{ selectedEmulator.inPorts.join(', ') }}</div>
+        <div><code>OUT:</code> {{ selectedEmulator.outPorts.join(', ') }}</div>
+
+        <label v-if="mode === 'create'" class="checkbox-row">
+          <input v-model="autoPorts" type="checkbox" />
+          <span>Auto-generate these PORT components on creation</span>
+        </label>
+
+        <button
+          v-else
+          type="button"
+          class="btn"
+          @click="emit('generatePorts', { id: moduleData.id, emulatorId })"
+        >
+          Generate Missing Emulator Ports
+        </button>
+      </div>
+
       <div class="modal-actions">
         <button
           v-if="mode === 'edit' && moduleData && !moduleData.isRoot"
@@ -101,7 +126,7 @@ function submit() {
   z-index: 50;
 }
 .modal {
-  width: 380px;
+  width: 420px;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -123,6 +148,28 @@ function submit() {
 .field label {
   font-size: 11px;
   color: var(--muted);
+}
+.emu-info {
+  background: #0f172a;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 11px;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.emu-info code {
+  color: #c4b5fd;
+}
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+  margin-top: 3px;
+  cursor: pointer;
 }
 .modal-actions {
   display: flex;

@@ -79,6 +79,14 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, _visiti
   for (const w of moduleDef.wires) {
     include(w.x1, w.y1);
     include(w.x2, w.y2);
+    // Add subtle perpendicular breathing room so edge wires aren't clipped in X-Ray mode
+    if (w.y1 === w.y2) {
+      include(w.x1, w.y1 - 0.35);
+      include(w.x2, w.y2 + 0.35);
+    } else if (w.x1 === w.x2) {
+      include(w.x1 - 0.35, w.y1);
+      include(w.x2 + 0.35, w.y2);
+    }
   }
 
   const ports = [];
@@ -119,10 +127,16 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, _visiti
     minX = 0; minY = 0; maxX = 4; maxY = 4;
   }
 
+  // Give vertical padding above/below when no PORT sits directly on minY/maxY
+  const hasTopPort = ports.some((p) => p.y <= minY + 0.01);
+  const hasBottomPort = ports.some((p) => p.y >= maxY - 0.01);
+  const padMinY = hasTopPort ? minY : minY - 0.4;
+  const padMaxY = hasBottomPort ? maxY : maxY + 0.4;
+
   const originX = Math.floor(minX / div) * div;
-  const originY = Math.floor(minY / div) * div;
+  const originY = Math.floor(padMinY / div) * div;
   const width = Math.max(2, Math.ceil((maxX - originX) / div));
-  const height = Math.max(2, Math.ceil((maxY - originY) / div));
+  const height = Math.max(2, Math.ceil((padMaxY - originY) / div));
 
   const seenPinCoords = new Set();
   let hasPinCollision = false;

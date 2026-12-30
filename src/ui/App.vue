@@ -38,13 +38,18 @@ function openEditModal(mod) {
   modalOpen.value = true;
 }
 
-function handleModalSave({ id, name, defaultScaleShift, emulatorId }) {
+function handleModalSave({ id, name, defaultScaleShift, emulatorId, autoPorts }) {
   if (modalMode.value === 'create') {
-    controller.createModule(name, defaultScaleShift, emulatorId);
+    controller.createModule(name, defaultScaleShift, emulatorId, autoPorts);
   } else if (id) {
     controller.updateModuleMeta(id, { name, defaultScaleShift, emulatorId });
   }
   modalOpen.value = false;
+}
+
+function handleGeneratePorts({ id, emulatorId }) {
+  controller.updateModuleMeta(id, { emulatorId });
+  controller.generateEmulatorPorts(id);
 }
 
 function handleModalDelete(id) {
@@ -136,6 +141,7 @@ function handleImport(text) {
       @close="modalOpen = false"
       @save="handleModalSave"
       @delete="handleModalDelete"
+      @generate-ports="handleGeneratePorts"
     />
   </div>
 </template>

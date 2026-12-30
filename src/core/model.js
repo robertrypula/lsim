@@ -8,8 +8,8 @@ export function nextId(prefix = 'id') {
 /**
  * Built-in DTL primitives.
  * - `pins` use local integer grid offsets before rotation.
- * - `gridBounds` defines integer footprint inside submodules so symbols never poke
- *   outside module borders when X-Ray Internals is enabled.
+ *   A pin with `isPullUp: true` marks its attached net as pulled up at compile time (zero runtime cost).
+ * - `gridBounds` reflects visual symbol extents inside submodules so X-Ray rendering never clips.
  * - `hitBox` defines local selection/drag rectangle in grid units.
  */
 export const PRIMITIVES = {
@@ -23,22 +23,22 @@ export const PRIMITIVES = {
       { name: 'in', dir: 'in', dx: -1, dy: 0 },
       { name: 'out', dir: 'out', dx: 1, dy: 0 },
     ],
-    gridBounds: { minX: -1, minY: 0, maxX: 1, maxY: 0 },
+    gridBounds: { minX: -1, minY: -0.5, maxX: 1, maxY: 0.5 },
     hitBox: { minX: -1.1, minY: -0.5, maxX: 1.1, maxY: 0.5 },
   },
 
   INVERTER_GND: {
     id: 'INVERTER_GND',
-    name: 'Inverter + GND',
+    name: 'Inverter (Pull-Up + GND)',
     short: 'INV',
     shortcut: '2',
     dtlNodeType: DtlNodeType.INVERTER,
     pins: [
       { name: 'in', dir: 'in', dx: -1, dy: 0 },
-      { name: 'out', dir: 'out', dx: 1, dy: 0 },
+      { name: 'out', dir: 'out', dx: 1, dy: 0, isPullUp: true },
     ],
-    gridBounds: { minX: -1, minY: 0, maxX: 1, maxY: 1 },
-    hitBox: { minX: -1.1, minY: -0.65, maxX: 1.1, maxY: 1.1 },
+    gridBounds: { minX: -1, minY: -1.15, maxX: 1, maxY: 1.15 },
+    hitBox: { minX: -1.1, minY: -1.15, maxX: 1.1, maxY: 1.15 },
   },
 
   VCC_PULLUP: {
@@ -47,10 +47,9 @@ export const PRIMITIVES = {
     short: 'VCC',
     shortcut: '3',
     visualOnly: true,
-    isPullUp: true,
-    pins: [{ name: 'out', dir: 'out', dx: 0, dy: 0 }],
-    gridBounds: { minX: 0, minY: -2, maxX: 0, maxY: 0 },
-    hitBox: { minX: -0.45, minY: -2.05, maxX: 0.45, maxY: 0.2 },
+    pins: [{ name: 'out', dir: 'out', dx: 0, dy: 0, isPullUp: true }],
+    gridBounds: { minX: -0.35, minY: -1.15, maxX: 0.35, maxY: 0.15 },
+    hitBox: { minX: -0.42, minY: -1.2, maxX: 0.42, maxY: 0.2 },
   },
 
   INPUT_SWITCH: {
@@ -58,10 +57,9 @@ export const PRIMITIVES = {
     name: 'Input Switch',
     short: 'SW',
     shortcut: '4',
-    isPullUp: true,
     isExternalDriver: true,
-    pins: [{ name: 'out', dir: 'out', dx: 0, dy: 0 }],
-    gridBounds: { minX: -2, minY: 0, maxX: 0, maxY: 0 },
+    pins: [{ name: 'out', dir: 'out', dx: 0, dy: 0, isPullUp: true }],
+    gridBounds: { minX: -2, minY: -0.55, maxX: 0, maxY: 0.55 },
     hitBox: { minX: -2.1, minY: -0.55, maxX: 0.2, maxY: 0.55 },
     defaultProps: () => ({ label: 'IN', closed: false }),
   },
@@ -71,11 +69,10 @@ export const PRIMITIVES = {
     name: 'Clock Source',
     short: 'CLK',
     shortcut: '5',
-    isPullUp: true,
     isExternalDriver: true,
     isClock: true,
-    pins: [{ name: 'out', dir: 'out', dx: 0, dy: 0 }],
-    gridBounds: { minX: -2, minY: 0, maxX: 0, maxY: 0 },
+    pins: [{ name: 'out', dir: 'out', dx: 0, dy: 0, isPullUp: true }],
+    gridBounds: { minX: -2, minY: -0.55, maxX: 0, maxY: 0.55 },
     hitBox: { minX: -2.1, minY: -0.55, maxX: 0.2, maxY: 0.55 },
     defaultProps: () => ({ label: 'CLK', closed: false }),
   },
@@ -87,7 +84,7 @@ export const PRIMITIVES = {
     shortcut: '6',
     visualOnly: true,
     pins: [{ name: 'in', dir: 'in', dx: 0, dy: 0 }],
-    gridBounds: { minX: 0, minY: 0, maxX: 1, maxY: 0 },
+    gridBounds: { minX: 0, minY: -0.55, maxX: 1.4, maxY: 0.55 },
     hitBox: { minX: -0.2, minY: -0.55, maxX: 1.55, maxY: 0.55 },
     defaultProps: () => ({ label: 'OUT' }),
   },
@@ -125,8 +122,9 @@ export function createEmptyModule(name, { defaultScaleShift = 0, emulatorId = ''
 
 /**
  * Starter project:
- * - Submodule `NAND2`: authentic 2-input DTL NAND gate (2 diodes, 1 grounded-emitter
- *   inverter, 2 VCC pull-ups, 3 ports on even coordinates for clean 1/2x scaling).
+ * - Submodule `NAND2`: authentic 2-input DTL NAND gate (2 diodes, 1 pull-up on the
+ *   diode wired-AND junction, 1 inverter with integrated collector pull-up + GND,
+ *   and 3 ports on even coordinates for clean 1/2x scaling).
  * - Root `main`: Two switches feeding a 1x `NAND2` (output -> NAND LED) chained into a
  *   1/2x `NAND2` wired as an inverter (output -> AND LED).
  */
@@ -152,7 +150,6 @@ export function createStarterProject() {
       { id: 'nc_d2', moduleId: 'DIODE', x: 2, y: 4, rotation: 0, props: {} },
       { id: 'nc_r1', moduleId: 'VCC_PULLUP', x: 4, y: 2, rotation: 0, props: {} },
       { id: 'nc_q1', moduleId: 'INVERTER_GND', x: 6, y: 2, rotation: 0, props: {} },
-      { id: 'nc_r2', moduleId: 'VCC_PULLUP', x: 8, y: 2, rotation: 0, props: {} },
       { id: 'nc_pq', moduleId: 'PORT', x: 8, y: 2, rotation: 0, props: { portId: 'p_q', label: 'Q', dir: 'out' } },
     ],
   };
