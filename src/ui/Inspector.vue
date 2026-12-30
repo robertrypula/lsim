@@ -511,9 +511,12 @@ function formatHz(hz) {
 
             <div class="stats-box">
                 <div class="section-title">Engine Stats</div>
-                <div class="stat-row"><span>Flat Wires</span><strong>{{ ui.stats.wires }}</strong></div>
-                <div class="stat-row"><span>Diodes / Inv</span><strong>{{ ui.stats.primitives }}</strong></div>
-                <div class="stat-row"><span>Mem / Emulated</span><strong>{{ ui.stats.behavioral }}</strong></div>
+                <div class="stat-row"><span>Wires</span><strong>{{ ui.stats.wires }}</strong></div>
+                <div class="stat-row"><span>Diodes</span><strong>{{ ui.stats.diodes }}</strong></div>
+                <div class="stat-row"><span>Inverters</span><strong>{{ ui.stats.inverters }}</strong></div>
+                <div class="stat-row"><span>ROMs</span><strong>{{ ui.stats.roms }}</strong></div>
+                <div class="stat-row"><span>RAMs</span><strong>{{ ui.stats.rams }}</strong></div>
+                <div class="stat-row"><span>Emulated ICs</span><strong>{{ ui.stats.emulated }}</strong></div>
                 <div class="stat-row">
                     <span>State</span>
                     <strong
@@ -524,7 +527,7 @@ function formatHz(hz) {
                 </div>
                 <div class="stat-row"><span>Actual CLK</span><strong>{{ formatHz(ui.stats.clockActualHz) }}</strong></div>
                 <div class="stat-row"><span>Last Settle</span><strong>{{ ui.stats.lastSettleDeltas }} Δ</strong></div>
-                <div class="stat-row"><span>Delta / sec</span><strong>{{ ui.stats.deltasPerSec.toLocaleString() }}</strong></div>
+                <div class="stat-row"><span>Δ/s</span><strong>{{ ui.stats.deltasPerSec.toLocaleString() }}</strong></div>
             </div>
         </div>
     </aside>

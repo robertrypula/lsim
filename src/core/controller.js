@@ -25,7 +25,7 @@ import { renderCanvas } from './renderer.js';
 import { clampDataBits, formatWord, loHiToBigInt, bigIntToLoHi, parseHexDump } from './memoryFormat.js';
 import { EMULATORS } from '../emulators/index.js';
 
-const STORAGE_KEY = 'lsim_project_v8';
+const STORAGE_KEY = 'lsim_project_v8_1';
 const FRAME_SIM_BUDGET_MS = 10; // Caps simulation CPU time per frame so 60 FPS UI never freezes
 
 function createEmptySelection() {
@@ -1977,7 +1977,7 @@ export class SimulatorController {
             statusMessage: this.statusMessage,
             ercErrors: this.compilation?.ercErrors || [],
             stats: {
-                ...(this.compilation?.stats || { wires: 0, primitives: 0, behavioral: 0 }),
+                ...(this.compilation?.stats || { wires: 0, diodes: 0, inverters: 0, roms: 0, rams: 0, emulated: 0 }),
                 deltasPerSec: this.deltasPerSec,
                 clockActualHz: this.clockActualHz,
                 activeQueue: engine?.activeCount || 0,

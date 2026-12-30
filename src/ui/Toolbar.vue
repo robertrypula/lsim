@@ -201,7 +201,7 @@ function handleFile(e) {
                 <button
                     class="btn"
                     :class="{ active: ui.showModuleLabels }"
-                    title="Global Module Labels toggle (can be overridden per module instance)"
+                    title="Toggle labels on switches, buttons, LEDs, bus displays, and modules"
                     @click="emit('toggleShowModuleLabels')"
                 >
                     Labels

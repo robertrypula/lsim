@@ -190,7 +190,7 @@ export function compileProject(
             floatingWires: new Set(),
             ercErrors: [],
             wireHygiene: { overlaps: [], redundantSplits: [] },
-            stats: { wires: 0, primitives: 0, behavioral: 0 },
+            stats: { wires: 0, diodes: 0, inverters: 0, roms: 0, rams: 0, emulated: 0 },
         };
     }
 
@@ -454,6 +454,8 @@ export function compileProject(
         }
     }
 
+    let diodeCount = 0;
+    let inverterCount = 0;
     for (const p of pendingPrimitives) {
         const inWid = resolveWireId(p.inDsu);
         const outWid = resolveWireId(p.outDsu);
@@ -461,6 +463,8 @@ export function compileProject(
             continue;
         }
         engine.addNode(p.type, inWid, outWid);
+        if (p.type === DtlNodeType.DIODE) diodeCount++;
+        else if (p.type === DtlNodeType.INVERTER) inverterCount++;
     }
 
     const instanceViews = new Map();
@@ -492,9 +496,18 @@ export function compileProject(
         });
     }
 
+    let romCount = 0;
+    let ramCount = 0;
+    let emulatedCount = 0;
     const activeBehavioralPaths = new Set();
     for (const b of pendingBehavioral) {
         activeBehavioralPaths.add(b.instancePath);
+        if (b.isBuiltInMemory) {
+            if (b.comp.moduleId === 'ROM') romCount++;
+            else if (b.comp.moduleId === 'RAM') ramCount++;
+        } else {
+            emulatedCount++;
+        }
         let state = behavioralStates.get(b.instancePath);
 
         if (b.isBuiltInMemory) {
@@ -558,8 +571,11 @@ export function compileProject(
         wireHygiene: analyzeWireHygiene(rootMod, project),
         stats: {
             wires: engine.numWires,
-            primitives: engine.numPrimitives,
-            behavioral: engine.behavioralNodes.length,
+            diodes: diodeCount,
+            inverters: inverterCount,
+            roms: romCount,
+            rams: ramCount,
+            emulated: emulatedCount,
         },
     };
 }

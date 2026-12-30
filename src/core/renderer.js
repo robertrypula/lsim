@@ -370,6 +370,7 @@ function drawComponent(ctx, comp, opts) {
             gridSize,
             effectiveGridPx,
             isSelected,
+            showLabels: showModuleLabels,
             pressedButtons,
             isSubmoduleStandalone,
             standalonePortStates,
@@ -480,6 +481,7 @@ function drawPrimitive(ctx, comp, opts) {
         gridSize: gs,
         effectiveGridPx,
         isSelected,
+        showLabels,
         pressedButtons,
         isSubmoduleStandalone,
         standalonePortStates,
@@ -671,7 +673,7 @@ function drawPrimitive(ctx, comp, opts) {
                 const txt = isClock ? (closed ? 'CLK0' : 'CLK1') : (closed ? '0' : '1');
                 ctx.fillText(txt, cx, 1);
 
-                if (comp.props?.label && !isClock) {
+                if (showLabels && comp.props?.label && !isClock) {
                     ctx.fillStyle = '#cbd5e1';
                     ctx.font = `${Math.round(gs * 1.55)}px sans-serif`;
                     ctx.fillText(comp.props.label, cx, -boxH / 2 - gs * 1.1);
@@ -679,18 +681,20 @@ function drawPrimitive(ctx, comp, opts) {
 
                 if (!isClock && comp.props?.hotkey) {
                     const keyTxt = comp.props.hotkey.toUpperCase();
+                    const kw = gs * 2.2;
+                    const kh = gs * 2.2;
+                    const kx = boxX - kw - gs * 0.45;
+                    const ky = -kh / 2;
                     ctx.fillStyle = '#0f172a';
                     ctx.strokeStyle = COLOR_ACCENT;
                     ctx.lineWidth = 1;
-                    const kw = gs * 2.1;
-                    const kh = gs * 1.75;
                     ctx.beginPath();
-                    ctx.roundRect(cx - kw / 2, boxH / 2 + gs * 0.45, kw, kh, 3);
+                    ctx.roundRect(kx, ky, kw, kh, 3);
                     ctx.fill();
                     ctx.stroke();
                     ctx.fillStyle = '#bae6fd';
-                    ctx.font = `bold ${Math.round(gs * 1.35)}px monospace`;
-                    ctx.fillText(keyTxt, cx, boxH / 2 + gs * 0.45 + kh / 2 + 0.5);
+                    ctx.font = `bold ${Math.round(gs * 1.4)}px monospace`;
+                    ctx.fillText(keyTxt, kx + kw / 2, 0.5);
                 }
             }
             break;
@@ -732,7 +736,7 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.fill();
 
             if (effectiveGridPx >= 3) {
-                if (comp.props?.label) {
+                if (showLabels && comp.props?.label) {
                     ctx.fillStyle = '#cbd5e1';
                     ctx.font = `${Math.round(gs * 1.55)}px sans-serif`;
                     ctx.textAlign = 'center';
@@ -741,20 +745,22 @@ function drawPrimitive(ctx, comp, opts) {
                 }
                 if (comp.props?.hotkey) {
                     const keyTxt = comp.props.hotkey.toUpperCase();
+                    const kw = gs * 2.2;
+                    const kh = gs * 2.2;
+                    const kx = boxX - kw - gs * 0.45;
+                    const ky = -kh / 2;
                     ctx.fillStyle = '#0f172a';
                     ctx.strokeStyle = COLOR_ACCENT;
                     ctx.lineWidth = 1;
-                    const kw = gs * 2.1;
-                    const kh = gs * 1.75;
                     ctx.beginPath();
-                    ctx.roundRect(cx - kw / 2, boxH / 2 + gs * 0.45, kw, kh, 3);
+                    ctx.roundRect(kx, ky, kw, kh, 3);
                     ctx.fill();
                     ctx.stroke();
                     ctx.fillStyle = '#bae6fd';
-                    ctx.font = `bold ${Math.round(gs * 1.35)}px monospace`;
+                    ctx.font = `bold ${Math.round(gs * 1.4)}px monospace`;
                     ctx.textAlign = 'center';
                     ctx.textBaseline = 'middle';
-                    ctx.fillText(keyTxt, cx, boxH / 2 + gs * 0.45 + kh / 2 + 0.5);
+                    ctx.fillText(keyTxt, kx + kw / 2, 0.5);
                 }
             }
             break;
@@ -789,7 +795,7 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.fill();
             ctx.stroke();
 
-            if (effectiveGridPx >= 3 && comp.props?.label) {
+            if (effectiveGridPx >= 3 && showLabels && comp.props?.label) {
                 ctx.fillStyle = '#cbd5e1';
                 ctx.font = `${Math.round(gs * 1.5)}px sans-serif`;
                 ctx.textAlign = 'center';
@@ -865,7 +871,7 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.textBaseline = 'middle';
             ctx.fillText(text, bw / 2, bh / 2 + 0.5);
 
-            if (effectiveGridPx >= 3 && comp.props?.label) {
+            if (effectiveGridPx >= 3 && showLabels && comp.props?.label) {
                 ctx.fillStyle = '#94a3b8';
                 ctx.font = `${Math.max(8, Math.round(gs * 1.15))}px sans-serif`;
                 ctx.textAlign = 'center';
