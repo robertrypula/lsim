@@ -1,5 +1,6 @@
-import { PRIMITIVES, isPrimitive } from './model.js';
+import { PRIMITIVES, isPrimitive, getPrimitiveLayout } from './model.js';
 import { getModuleMetrics, rotateOffset, buildBusWireSegments } from './geometry.js';
+import { formatWord } from './memoryFormat.js';
 import { EMULATORS } from '../emulators/index.js';
 
 const COLOR_HIGH = '#22c55e';
@@ -21,6 +22,8 @@ export function renderCanvas(ctx, width, height, state) {
         marquee,
         ghost,
         showInternals,
+        showModuleLabels,
+        pressedButtons,
         standalonePortStates,
     } = state;
 
@@ -34,7 +37,7 @@ export function renderCanvas(ctx, width, height, state) {
     const gridPx = camera.gridSize * camera.zoom;
     ctx.translate(camera.offsetX, camera.offsetY);
 
-    // 1. Power-of-2 grid (1, 2, 4, 8 cell hierarchy)
+    // 1. Power-of-2 grid (8px base -> major lines at 2, 4, 8, 16 units)
     drawGrid(ctx, width, height, camera);
     ctx.scale(camera.zoom, camera.zoom);
 
@@ -50,18 +53,25 @@ export function renderCanvas(ctx, width, height, state) {
         effectiveGridPx: gridPx,
         selection,
         showInternals,
+        showModuleLabels,
+        pressedButtons,
         isRoot: true,
         isSubmoduleStandalone: activeModuleId !== project.rootModuleId,
         standalonePortStates,
         depth: 0,
     });
 
-    // 3. Active single or multi-lane bus wire draft preview
+    // 3. Wire hygiene overlays (overlaps & redundant inline splits — amber, distinct from red ERC)
+    if (compilation?.wireHygiene) {
+        drawWireHygiene(ctx, compilation.wireHygiene, camera.gridSize);
+    }
+
+    // 4. Active wire / parallel bus draft preview
     if (wireDraft) {
         drawWireDraft(ctx, wireDraft, camera.gridSize);
     }
 
-    // 4. Marquee multi-selection box
+    // 5. Marquee multi-selection box
     if (marquee) {
         const gs = camera.gridSize;
         const x = Math.min(marquee.x1, marquee.x2) * gs;
@@ -78,7 +88,7 @@ export function renderCanvas(ctx, width, height, state) {
         ctx.restore();
     }
 
-    // 5. Component placement ghost preview
+    // 6. Component placement ghost preview
     if (tool === 'place' && ghost) {
         ctx.save();
         ctx.globalAlpha = 0.65;
@@ -91,6 +101,8 @@ export function renderCanvas(ctx, width, height, state) {
             effectiveGridPx: gridPx,
             isSelected: false,
             showInternals: false,
+            showModuleLabels,
+            pressedButtons,
             isRoot: true,
             isSubmoduleStandalone: false,
             standalonePortStates,
@@ -104,7 +116,7 @@ export function renderCanvas(ctx, width, height, state) {
 
 function drawGrid(ctx, width, height, camera) {
     const step = camera.gridSize * camera.zoom;
-    if (step < 4) return;
+    if (step < 2) return;
 
     const startGx = Math.floor(-camera.offsetX / step) - 1;
     const endGx = Math.ceil((width - camera.offsetX) / step) + 1;
@@ -112,11 +124,12 @@ function drawGrid(ctx, width, height, camera) {
     const endGy = Math.ceil((height - camera.offsetY) / step) + 1;
 
     const lineStyle = (g) => {
-        if (g === 0) return 'rgba(56, 189, 248, 0.25)';
-        if (g % 8 === 0) return 'rgba(148, 163, 184, 0.18)';
-        if (g % 4 === 0) return 'rgba(148, 163, 184, 0.11)';
-        if (g % 2 === 0 && step >= 6) return 'rgba(148, 163, 184, 0.055)';
-        if (step >= 12) return 'rgba(148, 163, 184, 0.028)';
+        if (g === 0) return 'rgba(56, 189, 248, 0.24)';
+        if (g % 16 === 0) return 'rgba(148, 163, 184, 0.18)';
+        if (g % 8 === 0) return 'rgba(148, 163, 184, 0.11)';
+        if (g % 4 === 0 && step >= 4) return 'rgba(148, 163, 184, 0.065)';
+        if (g % 2 === 0 && step >= 7) return 'rgba(148, 163, 184, 0.038)';
+        if (step >= 12) return 'rgba(148, 163, 184, 0.025)';
         return null;
     };
 
@@ -144,9 +157,38 @@ function drawGrid(ctx, width, height, camera) {
     }
 }
 
+function drawWireHygiene(ctx, hygiene, gs) {
+    if (hygiene.overlaps.length > 0) {
+        ctx.save();
+        ctx.strokeStyle = COLOR_WARN;
+        ctx.lineWidth = 4.2;
+        ctx.globalAlpha = 0.72;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        for (const o of hygiene.overlaps) {
+            ctx.moveTo(o.x1 * gs, o.y1 * gs);
+            ctx.lineTo(o.x2 * gs, o.y2 * gs);
+        }
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    if (hygiene.redundantSplits.length > 0) {
+        ctx.save();
+        ctx.strokeStyle = COLOR_WARN;
+        ctx.lineWidth = 1.5;
+        for (const [sx, sy] of hygiene.redundantSplits) {
+            ctx.beginPath();
+            ctx.arc(sx * gs, sy * gs, 4.2, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+}
+
 function drawMinimalPullUp(ctx, x, y, u, pinColor) {
     ctx.strokeStyle = pinColor;
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(x, y);
     ctx.lineTo(x, y - u * 0.2);
@@ -157,7 +199,7 @@ function drawMinimalPullUp(ctx, x, y, u, pinColor) {
     const rTop = y - u * 0.2 - rh;
     ctx.fillStyle = '#0f172a';
     ctx.strokeStyle = COLOR_STROKE;
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
     ctx.rect(x - rw / 2, rTop, rw, rh);
     ctx.fill();
@@ -166,7 +208,7 @@ function drawMinimalPullUp(ctx, x, y, u, pinColor) {
     const cRadius = u * 0.16;
     const cY = rTop - u * 0.13 - cRadius;
     ctx.strokeStyle = COLOR_HIGH;
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
     ctx.moveTo(x, rTop);
     ctx.lineTo(x, cY + cRadius);
@@ -179,7 +221,7 @@ function drawMinimalPullUp(ctx, x, y, u, pinColor) {
     ctx.stroke();
 
     const plus = cRadius * 0.55;
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.moveTo(x - plus, cY);
     ctx.lineTo(x + plus, cY);
@@ -190,7 +232,7 @@ function drawMinimalPullUp(ctx, x, y, u, pinColor) {
 
 function drawMinimalGnd(ctx, x, y, u) {
     ctx.strokeStyle = COLOR_STROKE;
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(x - u * 0.24, y);
     ctx.lineTo(x + u * 0.24, y);
@@ -233,12 +275,15 @@ function drawSchematicContent(ctx, opts) {
         effectiveGridPx,
         selection,
         showInternals,
+        showModuleLabels,
+        pressedButtons,
         isRoot,
         isSubmoduleStandalone,
         standalonePortStates,
         depth,
     } = opts;
 
+    // 1. Wires (crisp 1.8px stroke so 8px parallel buses stay visually separated)
     ctx.lineCap = 'round';
     for (const w of moduleDef.wires) {
         const wid = view?.wireToEngineId.get(w.id);
@@ -248,7 +293,7 @@ function drawSchematicContent(ctx, opts) {
         const end2Sel = isRoot && !!selection?.wireEnds?.has(`${w.id}:2`);
 
         ctx.strokeStyle = isSel ? COLOR_ACCENT : getNetColor(wid, compilation);
-        ctx.lineWidth = isSel ? 3.2 : isErr ? 2.8 : 2.2;
+        ctx.lineWidth = isSel ? 2.8 : isErr ? 2.4 : 1.8;
         ctx.beginPath();
         ctx.moveTo(w.x1 * gridSize, w.y1 * gridSize);
         ctx.lineTo(w.x2 * gridSize, w.y2 * gridSize);
@@ -257,23 +302,24 @@ function drawSchematicContent(ctx, opts) {
         if (isSel || end1Sel) {
             ctx.fillStyle = COLOR_ACCENT;
             ctx.strokeStyle = '#0f172a';
-            ctx.lineWidth = 1.4;
+            ctx.lineWidth = 1.2;
             ctx.beginPath();
-            ctx.arc(w.x1 * gridSize, w.y1 * gridSize, 4.4, 0, Math.PI * 2);
+            ctx.arc(w.x1 * gridSize, w.y1 * gridSize, 3.6, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
         }
         if (isSel || end2Sel) {
             ctx.fillStyle = COLOR_ACCENT;
             ctx.strokeStyle = '#0f172a';
-            ctx.lineWidth = 1.4;
+            ctx.lineWidth = 1.2;
             ctx.beginPath();
-            ctx.arc(w.x2 * gridSize, w.y2 * gridSize, 4.4, 0, Math.PI * 2);
+            ctx.arc(w.x2 * gridSize, w.y2 * gridSize, 3.6, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
         }
     }
 
+    // 2. Components
     for (const comp of moduleDef.components) {
         if (!isRoot && comp.moduleId === 'PORT') continue;
 
@@ -287,6 +333,8 @@ function drawSchematicContent(ctx, opts) {
             effectiveGridPx,
             isSelected: isSel,
             showInternals,
+            showModuleLabels,
+            pressedButtons,
             isRoot,
             isSubmoduleStandalone,
             standalonePortStates,
@@ -294,12 +342,13 @@ function drawSchematicContent(ctx, opts) {
         });
     }
 
+    // 3. Falstad junction dots (compact 2.6px for dense 8px buses)
     if (view?.junctionDots) {
         for (const [jx, jy] of view.junctionDots) {
             const info = getPointNetInfo(view, compilation, jx, jy);
             ctx.fillStyle = info.isError ? COLOR_ERROR : info.val === 1 ? COLOR_HIGH : COLOR_STROKE;
             ctx.beginPath();
-            ctx.arc(jx * gridSize, jy * gridSize, 3.2, 0, Math.PI * 2);
+            ctx.arc(jx * gridSize, jy * gridSize, 2.6, 0, Math.PI * 2);
             ctx.fill();
         }
     }
@@ -315,6 +364,8 @@ function drawComponent(ctx, comp, opts) {
         effectiveGridPx,
         isSelected,
         showInternals,
+        showModuleLabels,
+        pressedButtons,
         isRoot,
         isSubmoduleStandalone,
         standalonePortStates,
@@ -328,6 +379,7 @@ function drawComponent(ctx, comp, opts) {
             gridSize,
             effectiveGridPx,
             isSelected,
+            pressedButtons,
             isSubmoduleStandalone,
             standalonePortStates,
         });
@@ -341,10 +393,58 @@ function drawComponent(ctx, comp, opts) {
             effectiveGridPx,
             isSelected,
             showInternals,
+            showModuleLabels,
+            pressedButtons,
             isRoot,
             depth,
         });
     }
+}
+
+function drawSevenSegmentGlyph(ctx, x, y, w, h, segVals) {
+    const t = Math.max(2.5, Math.min(w * 0.16, h * 0.085));
+    const pad = t * 0.55;
+    const x0 = x + pad;
+    const x1 = x + w - pad;
+    const y0 = y + pad;
+    const ym = y + h / 2;
+    const y1 = y + h - pad;
+    const g = t * 0.32;
+
+    const drawH = (lx, rx, cy, on) => {
+        ctx.fillStyle = on ? COLOR_HIGH : '#1e293b';
+        ctx.beginPath();
+        ctx.moveTo(lx + g, cy);
+        ctx.lineTo(lx + g + t * 0.45, cy - t / 2);
+        ctx.lineTo(rx - g - t * 0.45, cy - t / 2);
+        ctx.lineTo(rx - g, cy);
+        ctx.lineTo(rx - g - t * 0.45, cy + t / 2);
+        ctx.lineTo(lx + g + t * 0.45, cy + t / 2);
+        ctx.closePath();
+        ctx.fill();
+    };
+
+    const drawV = (cx, ty, by, on) => {
+        ctx.fillStyle = on ? COLOR_HIGH : '#1e293b';
+        ctx.beginPath();
+        ctx.moveTo(cx, ty + g);
+        ctx.lineTo(cx + t / 2, ty + g + t * 0.45);
+        ctx.lineTo(cx + t / 2, by - g - t * 0.45);
+        ctx.lineTo(cx, by - g);
+        ctx.lineTo(cx - t / 2, by - g - t * 0.45);
+        ctx.lineTo(cx - t / 2, ty + g + t * 0.45);
+        ctx.closePath();
+        ctx.fill();
+    };
+
+    // a, b, c, d, e, f, g
+    drawH(x0, x1, y0, segVals[0] === 1);
+    drawV(x1, y0, ym, segVals[1] === 1);
+    drawV(x1, ym, y1, segVals[2] === 1);
+    drawH(x0, x1, y1, segVals[3] === 1);
+    drawV(x0, ym, y1, segVals[4] === 1);
+    drawV(x0, y0, ym, segVals[5] === 1);
+    drawH(x0, x1, ym, segVals[6] === 1);
 }
 
 function drawPrimitive(ctx, comp, opts) {
@@ -354,14 +454,15 @@ function drawPrimitive(ctx, comp, opts) {
         gridSize: gs,
         effectiveGridPx,
         isSelected,
+        pressedButtons,
         isSubmoduleStandalone,
         standalonePortStates,
     } = opts;
 
-    // 1 component scale unit `u` = 2 fine grid cells (32px at zoom 1.0)
-    const u = gs * 2;
-    const prim = PRIMITIVES[comp.moduleId];
-    const pinInfos = prim.pins.map((p) => {
+    // 1 symbol scale unit `u` = 4 fine grid cells (32px at zoom 1.0 -> 64px wide gate)
+    const u = gs * 4;
+    const layout = getPrimitiveLayout(comp);
+    const pinInfos = layout.pins.map((p) => {
         const [rx, ry] = rotateOffset(p.dx, p.dy, comp.rotation);
         return getPointNetInfo(view, compilation, comp.x + rx, comp.y + ry);
     });
@@ -371,7 +472,7 @@ function drawPrimitive(ctx, comp, opts) {
     ctx.rotate((comp.rotation * Math.PI) / 2);
 
     if (isSelected) {
-        const b = prim.hitBox;
+        const b = layout.hitBox;
         ctx.strokeStyle = COLOR_ACCENT;
         ctx.fillStyle = 'rgba(56, 189, 248, 0.1)';
         ctx.lineWidth = 1.4;
@@ -396,7 +497,7 @@ function drawPrimitive(ctx, comp, opts) {
             const hasErr = inInfo.isError || outInfo.isError;
             const bodyColor = hasErr ? COLOR_ERROR : '#cbd5e1';
 
-            ctx.lineWidth = 2.2;
+            ctx.lineWidth = 2.0;
             ctx.strokeStyle = inInfo.color;
             ctx.beginPath();
             ctx.moveTo(-u, 0);
@@ -411,7 +512,7 @@ function drawPrimitive(ctx, comp, opts) {
 
             ctx.strokeStyle = bodyColor;
             ctx.fillStyle = hasErr ? 'rgba(239, 68, 68, 0.2)' : '#1e293b';
-            ctx.lineWidth = 2;
+            ctx.lineWidth = 1.9;
             ctx.beginPath();
             ctx.moveTo(-u * 0.32, -u * 0.34);
             ctx.lineTo(-u * 0.32, u * 0.34);
@@ -432,7 +533,7 @@ function drawPrimitive(ctx, comp, opts) {
             const outInfo = pinInfos[1];
             const on = inInfo.val === 1;
 
-            ctx.lineWidth = 2.2;
+            ctx.lineWidth = 2.0;
             ctx.strokeStyle = inInfo.color;
             ctx.beginPath();
             ctx.moveTo(-u, 0);
@@ -442,10 +543,10 @@ function drawPrimitive(ctx, comp, opts) {
             drawMinimalPullUp(ctx, -u * 0.62, 0, u * 0.85, inInfo.color);
             ctx.fillStyle = inInfo.color;
             ctx.beginPath();
-            ctx.arc(-u * 0.62, 0, 2.2, 0, Math.PI * 2);
+            ctx.arc(-u * 0.62, 0, 2.0, 0, Math.PI * 2);
             ctx.fill();
 
-            ctx.lineWidth = 2.2;
+            ctx.lineWidth = 2.0;
             ctx.strokeStyle = outInfo.color;
             ctx.beginPath();
             ctx.moveTo(u * 0.22, -u * 0.24);
@@ -457,7 +558,7 @@ function drawPrimitive(ctx, comp, opts) {
             drawMinimalPullUp(ctx, u * 0.56, -u * 0.24, u * 0.85, outInfo.color);
             ctx.fillStyle = outInfo.color;
             ctx.beginPath();
-            ctx.arc(u * 0.56, -u * 0.24, 2.2, 0, Math.PI * 2);
+            ctx.arc(u * 0.56, -u * 0.24, 2.0, 0, Math.PI * 2);
             ctx.fill();
 
             ctx.fillStyle = on ? 'rgba(34, 197, 94, 0.14)' : '#1e293b';
@@ -473,13 +574,13 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.stroke();
 
             ctx.strokeStyle = '#e2e8f0';
-            ctx.lineWidth = 2.2;
+            ctx.lineWidth = 2.1;
             ctx.beginPath();
             ctx.moveTo(-u * 0.19, -u * 0.21);
             ctx.lineTo(-u * 0.19, u * 0.21);
             ctx.stroke();
 
-            ctx.lineWidth = 1.8;
+            ctx.lineWidth = 1.7;
             ctx.beginPath();
             ctx.moveTo(-u * 0.19, -u * 0.1);
             ctx.lineTo(u * 0.22, -u * 0.24);
@@ -498,7 +599,7 @@ function drawPrimitive(ctx, comp, opts) {
             const closed = !!comp.props?.closed;
             const isClock = comp.moduleId === 'CLOCK';
 
-            ctx.lineWidth = 2.2;
+            ctx.lineWidth = 2.0;
             ctx.strokeStyle = info.color;
             ctx.beginPath();
             ctx.moveTo(-u * 0.45, 0);
@@ -517,7 +618,7 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.fill();
             ctx.stroke();
 
-            if (effectiveGridPx >= 5) {
+            if (effectiveGridPx >= 3) {
                 ctx.fillStyle = closed ? '#94a3b8' : '#bbf7d0';
                 ctx.font = `bold ${Math.round(u * 0.46)}px monospace`;
                 ctx.textAlign = 'center';
@@ -550,9 +651,67 @@ function drawPrimitive(ctx, comp, opts) {
             break;
         }
 
+        case 'BUTTON': {
+            const info = pinInfos[0];
+            const pressed = !!pressedButtons?.has(comp.id);
+
+            ctx.lineWidth = 2.0;
+            ctx.strokeStyle = info.color;
+            ctx.beginPath();
+            ctx.moveTo(-u * 0.45, 0);
+            ctx.lineTo(0, 0);
+            ctx.stroke();
+
+            ctx.fillStyle = info.isError
+                ? 'rgba(239, 68, 68, 0.2)'
+                : pressed
+                    ? 'rgba(56, 189, 248, 0.25)'
+                    : '#1e293b';
+            ctx.strokeStyle = info.isError ? COLOR_ERROR : pressed ? COLOR_ACCENT : '#64748b';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.roundRect(-u * 2.0, -u * 0.48, u * 1.55, u * 0.96, 12);
+            ctx.fill();
+            ctx.stroke();
+
+            // Inner button plunger circle
+            ctx.fillStyle = info.val === 1 ? COLOR_HIGH : '#475569';
+            ctx.beginPath();
+            ctx.arc(-u * 1.22, 0, u * (pressed ? 0.22 : 0.28), 0, Math.PI * 2);
+            ctx.fill();
+
+            if (effectiveGridPx >= 3) {
+                if (comp.props?.label) {
+                    ctx.fillStyle = '#cbd5e1';
+                    ctx.font = `${Math.round(u * 0.4)}px sans-serif`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(comp.props.label, -u * 1.22, -u * 0.78);
+                }
+                if (comp.props?.hotkey) {
+                    const keyTxt = comp.props.hotkey.toUpperCase();
+                    ctx.fillStyle = '#0f172a';
+                    ctx.strokeStyle = COLOR_ACCENT;
+                    ctx.lineWidth = 1;
+                    const kw = u * 0.54;
+                    const kh = u * 0.44;
+                    ctx.beginPath();
+                    ctx.roundRect(-u * 1.22 - kw / 2, u * 0.58, kw, kh, 3);
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.fillStyle = '#bae6fd';
+                    ctx.font = `bold ${Math.round(u * 0.34)}px monospace`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(keyTxt, -u * 1.22, u * 0.58 + kh / 2 + 0.5);
+                }
+            }
+            break;
+        }
+
         case 'LED_PROBE': {
             const info = pinInfos[0];
-            ctx.lineWidth = 2.2;
+            ctx.lineWidth = 2.0;
             ctx.strokeStyle = info.color;
             ctx.beginPath();
             ctx.moveTo(0, 0);
@@ -574,12 +733,133 @@ function drawPrimitive(ctx, comp, opts) {
                 ctx.fill();
             }
 
-            if (effectiveGridPx >= 5 && comp.props?.label) {
+            if (effectiveGridPx >= 3 && comp.props?.label) {
                 ctx.fillStyle = '#cbd5e1';
                 ctx.font = `${Math.round(u * 0.4)}px sans-serif`;
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'bottom';
                 ctx.fillText(comp.props.label, u * 0.95, -u * 0.58);
+            }
+            break;
+        }
+
+        case 'SEVEN_SEG': {
+            const bw = layout.width * gs;
+            const bh = layout.height * gs;
+            const hasErr = pinInfos.some((p) => p.isError);
+
+            ctx.fillStyle = '#0f172a';
+            ctx.strokeStyle = hasErr ? COLOR_ERROR : '#475569';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.roundRect(0, 0, bw, bh, 5);
+            ctx.fill();
+            ctx.stroke();
+
+            const segVals = pinInfos.map((p) => (p.isError ? 0 : p.val));
+            drawSevenSegmentGlyph(ctx, gs * 2.5, gs * 1.4, bw - gs * 4.0, bh - gs * 2.8, segVals);
+
+            if (effectiveGridPx >= 4) {
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = `bold ${Math.max(7, Math.round(gs * 0.95))}px monospace`;
+                ctx.textAlign = 'left';
+                ctx.textBaseline = 'middle';
+                for (let i = 0; i < layout.pins.length; i++) {
+                    const p = layout.pins[i];
+                    ctx.fillText(p.name, p.dx * gs + 5, p.dy * gs);
+                }
+            }
+            break;
+        }
+
+        case 'BUS_DISPLAY': {
+            const bw = layout.width * gs;
+            const bh = layout.height * gs;
+            const bits = Math.max(1, Math.min(16, Number(comp.props?.bits) || 5));
+            const format = comp.props?.format || 'hex';
+            const hasErr = pinInfos.some((p) => p.isError);
+
+            let val = 0;
+            for (let i = 0; i < pinInfos.length; i++) {
+                if (!pinInfos[i].isError && pinInfos[i].val === 1) {
+                    val |= 1 << i;
+                }
+            }
+
+            ctx.fillStyle = '#0f172a';
+            ctx.strokeStyle = hasErr ? COLOR_ERROR : '#475569';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.roundRect(0, 0, bw, bh, 5);
+            ctx.fill();
+            ctx.stroke();
+
+            const text = hasErr ? 'ERR' : formatWord(val, bits, format);
+            ctx.fillStyle = hasErr ? COLOR_ERROR : '#4ade80';
+            ctx.font = `bold ${Math.max(10, Math.round(gs * (format === 'bin' ? 1.55 : 2.1)))}px monospace`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, bw * 0.56, bh / 2);
+
+            if (effectiveGridPx >= 3 && comp.props?.label) {
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = `${Math.max(8, Math.round(gs * 1.15))}px sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'bottom';
+                ctx.fillText(`${comp.props.label} (${format.toUpperCase()})`, bw / 2, -3);
+            }
+            break;
+        }
+
+        case 'ROM':
+        case 'RAM': {
+            const bw = layout.width * gs;
+            const bh = layout.height * gs;
+            const isRom = comp.moduleId === 'ROM';
+            const addrBits = Number(comp.props?.addrBits) || (isRom ? 8 : 5);
+            const dataBits = Number(comp.props?.dataBits) || 5;
+            const memState = view?.compToBehavioralState?.get(comp.id);
+            const activeAddr = memState ? memState.lastAddr : 0;
+
+            ctx.fillStyle = 'rgba(22, 32, 50, 0.96)';
+            ctx.strokeStyle = isRom ? '#a78bfa' : '#38bdf8';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.roundRect(0, 0, bw, bh, 5);
+            ctx.fill();
+            ctx.stroke();
+
+            if (effectiveGridPx >= 3) {
+                const title = comp.props?.label || comp.moduleId;
+                ctx.fillStyle = '#f8fafc';
+                ctx.font = `bold ${Math.max(9, Math.round(gs * 1.45))}px sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(title, bw / 2, bh / 2 - gs * 1.6);
+
+                const sub = isRom
+                    ? `${1 << addrBits}×${dataBits}`
+                    : `${1 << addrBits}×${dataBits} ${comp.props?.trigger === 'level' ? 'LVL' : 'EDGE'}`;
+                ctx.fillStyle = isRom ? '#c4b5fd' : '#7dd3fc';
+                ctx.font = `bold ${Math.max(8, Math.round(gs * 1.15))}px monospace`;
+                ctx.fillText(sub, bw / 2, bh / 2 + gs * 0.2);
+
+                const addrHex = formatWord(activeAddr, addrBits, 'hex');
+                ctx.fillStyle = '#4ade80';
+                ctx.font = `bold ${Math.max(8, Math.round(gs * 1.15))}px monospace`;
+                ctx.fillText(`@${addrHex}`, bw / 2, bh / 2 + gs * 2.0);
+            }
+
+            if (effectiveGridPx >= 4) {
+                ctx.fillStyle = '#cbd5e1';
+                ctx.font = `bold ${Math.max(7, Math.round(gs * 0.95))}px monospace`;
+                ctx.textBaseline = 'middle';
+                for (let i = 0; i < layout.pins.length; i++) {
+                    const p = layout.pins[i];
+                    const onRight = p.dx >= layout.width;
+                    ctx.textAlign = onRight ? 'right' : 'left';
+                    ctx.fillText(p.name, p.dx * gs + (onRight ? -5 : 5), p.dy * gs);
+                }
             }
             break;
         }
@@ -600,9 +880,8 @@ function drawPrimitive(ctx, comp, opts) {
                     : info.val === 1
                         ? COLOR_HIGH
                         : COLOR_STROKE;
-            ctx.lineWidth = 1.8;
-            // Compact diamond so even 1-unit bus-spaced PORTs don't collide visually
-            const r = gs * 0.42;
+            ctx.lineWidth = 1.6;
+            const r = gs * 0.72;
             ctx.beginPath();
             ctx.moveTo(0, -r);
             ctx.lineTo(r, 0);
@@ -612,20 +891,31 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.fill();
             ctx.stroke();
 
-            if (effectiveGridPx >= 6) {
+            if (effectiveGridPx >= 4) {
                 ctx.fillStyle = '#e2e8f0';
-                ctx.font = `bold ${Math.round(gs * 0.65)}px monospace`;
+                ctx.font = `bold ${Math.round(gs * 1.15)}px monospace`;
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'bottom';
                 ctx.fillText(comp.props?.label || 'P', 0, -r - 2);
             }
             break;
         }
+
+        case 'TEXT': {
+            const text = String(comp.props?.text || 'LABEL');
+            const fontSize = Math.max(10, Math.min(48, Number(comp.props?.fontSize) || 16));
+            ctx.fillStyle = '#cbd5e1';
+            ctx.font = `700 ${fontSize}px sans-serif`;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.fillText(text, 0, 2);
+            break;
+        }
     }
 
-    if (effectiveGridPx >= 7) {
-        for (let i = 0; i < prim.pins.length; i++) {
-            const p = prim.pins[i];
+    if (effectiveGridPx >= 4 && layout.pins.length > 0) {
+        for (let i = 0; i < layout.pins.length; i++) {
+            const p = layout.pins[i];
             ctx.fillStyle = pinInfos[i].color;
             ctx.beginPath();
             ctx.arc(p.dx * gs, p.dy * gs, 2.3, 0, Math.PI * 2);
@@ -646,6 +936,8 @@ function drawModuleInstance(ctx, comp, opts) {
         effectiveGridPx,
         isSelected,
         showInternals,
+        showModuleLabels,
+        pressedButtons,
         depth,
     } = opts;
 
@@ -656,7 +948,19 @@ function drawModuleInstance(ctx, comp, opts) {
     const childPath = `${instancePath}/${comp.id}`;
     const childView = compilation?.instanceViews.get(childPath);
     const isEmulated = !!(comp.useEmulation && mod.emulatorId);
-    const canXRay = showInternals && !isEmulated && childView && depth < 5;
+
+    // Resolve per-instance X-Ray & Label overrides (`inherit` | `show` | `hide`)
+    const effectiveXRay =
+        comp.xrayMode === 'show' ? true :
+        comp.xrayMode === 'hide' ? false :
+        showInternals;
+
+    const effectiveShowLabel =
+        comp.labelMode === 'show' ? true :
+        comp.labelMode === 'hide' ? false :
+        showModuleLabels;
+
+    const canXRay = effectiveXRay && !isEmulated && childView && depth < 5;
 
     ctx.save();
     ctx.translate(comp.x * gs, comp.y * gs);
@@ -673,7 +977,7 @@ function drawModuleInstance(ctx, comp, opts) {
             : isEmulated
                 ? '#a78bfa'
                 : '#64748b';
-    ctx.lineWidth = isSelected ? 2.4 : 1.6;
+    ctx.lineWidth = isSelected ? 2.2 : 1.5;
     ctx.beginPath();
     ctx.roundRect(0, 0, bw, bh, 5);
     ctx.fill();
@@ -697,7 +1001,9 @@ function drawModuleInstance(ctx, comp, opts) {
             gridSize: gs,
             effectiveGridPx: effectiveGridPx / metrics.div,
             selection: null,
-            showInternals,
+            showInternals: effectiveXRay,
+            showModuleLabels,
+            pressedButtons,
             isRoot: false,
             isSubmoduleStandalone: false,
             standalonePortStates: null,
@@ -706,14 +1012,16 @@ function drawModuleInstance(ctx, comp, opts) {
         ctx.restore();
     }
 
-    if (effectiveGridPx >= 5) {
-        const title = comp.props?.label ? `${mod.name} (${comp.props.label})` : mod.name;
-        const scaleTag = metrics.div > 1 ? ` 1/${metrics.div}x` : '';
-        ctx.fillStyle = canXRay ? 'rgba(226, 232, 240, 0.78)' : '#f8fafc';
-        ctx.font = `bold ${Math.max(9, Math.min(13, Math.round(gs * 0.78)))}px sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = canXRay ? 'top' : 'middle';
-        ctx.fillText(title + scaleTag, bw / 2, canXRay ? 4 : bh / 2 - (isEmulated ? 7 : 0));
+    if (effectiveGridPx >= 3) {
+        if (effectiveShowLabel) {
+            const title = comp.props?.label ? `${mod.name} (${comp.props.label})` : mod.name;
+            const scaleTag = metrics.div > 1 ? ` 1/${metrics.div}x` : '';
+            ctx.fillStyle = canXRay ? 'rgba(226, 232, 240, 0.78)' : '#f8fafc';
+            ctx.font = `bold ${Math.max(9, Math.min(13, Math.round(gs * 1.45)))}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = canXRay ? 'top' : 'middle';
+            ctx.fillText(title + scaleTag, bw / 2, canXRay ? 4 : bh / 2 - (isEmulated ? 7 : 0));
+        }
 
         if (isEmulated) {
             const emu = EMULATORS[mod.emulatorId];
@@ -721,13 +1029,16 @@ function drawModuleInstance(ctx, comp, opts) {
             const labels = new Set(metrics.pins.map((p) => p.name));
             const matched = expected.filter((l) => labels.has(l)).length;
             ctx.fillStyle = matched === expected.length ? '#c4b5fd' : COLOR_WARN;
-            ctx.font = `bold ${Math.max(8, Math.round(gs * 0.62))}px monospace`;
+            ctx.font = `bold ${Math.max(8, Math.round(gs * 1.1))}px monospace`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
             ctx.fillText(`EMU ${mod.emulatorId} (${matched}/${expected.length})`, bw / 2, bh / 2 + 9);
         }
 
         if (metrics.hasPinCollision) {
             ctx.fillStyle = COLOR_WARN;
             ctx.font = 'bold 10px sans-serif';
+            ctx.textAlign = 'center';
             ctx.textBaseline = 'bottom';
             ctx.fillText('! Pin overlap at this scale', bw / 2, bh - 3);
         }
@@ -739,15 +1050,15 @@ function drawModuleInstance(ctx, comp, opts) {
 
         ctx.fillStyle = info.color;
         ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = 1.1;
         ctx.beginPath();
-        ctx.arc(pin.dx * gs, pin.dy * gs, 3.4, 0, Math.PI * 2);
+        ctx.arc(pin.dx * gs, pin.dy * gs, 3.0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
 
-        if (!canXRay && effectiveGridPx >= 7) {
+        if (!canXRay && effectiveGridPx >= 4) {
             ctx.fillStyle = '#cbd5e1';
-            ctx.font = `bold ${Math.max(8, Math.round(gs * 0.62))}px monospace`;
+            ctx.font = `bold ${Math.max(8, Math.round(gs * 1.1))}px monospace`;
             const onRight = pin.dx >= metrics.width;
             const onLeft = pin.dx <= 0;
             ctx.textAlign = onRight ? 'right' : onLeft ? 'left' : 'center';
@@ -774,8 +1085,8 @@ function drawWireDraft(ctx, draft, gs) {
 
     ctx.save();
     ctx.strokeStyle = COLOR_ACCENT;
-    ctx.lineWidth = 2.4;
-    ctx.setLineDash([5, 4]);
+    ctx.lineWidth = 2.0;
+    ctx.setLineDash([4, 3]);
     ctx.beginPath();
     for (const s of segs) {
         ctx.moveTo(s.x1 * gs, s.y1 * gs);
@@ -787,8 +1098,8 @@ function drawWireDraft(ctx, draft, gs) {
     ctx.fillStyle = COLOR_ACCENT;
     for (const s of segs) {
         ctx.beginPath();
-        ctx.arc(s.x1 * gs, s.y1 * gs, 2.8, 0, Math.PI * 2);
-        ctx.arc(s.x2 * gs, s.y2 * gs, 2.8, 0, Math.PI * 2);
+        ctx.arc(s.x1 * gs, s.y1 * gs, 2.4, 0, Math.PI * 2);
+        ctx.arc(s.x2 * gs, s.y2 * gs, 2.4, 0, Math.PI * 2);
         ctx.fill();
     }
     ctx.restore();

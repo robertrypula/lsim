@@ -1,4 +1,4 @@
-import { PRIMITIVES, isPrimitive, nextId } from './model.js';
+import { PRIMITIVES, isPrimitive, getPrimitiveLayout, nextId } from './model.js';
 
 export function rotateOffset(dx, dy, rotation) {
     switch (rotation & 3) {
@@ -42,7 +42,7 @@ export function wouldCreateCycle(project, targetModuleId, candidateModuleId) {
 
 /**
  * Generates crossing-free parallel 1-bit wire segments for the Bus Wire Tool.
- * Returns an array of `{ x1, y1, x2, y2 }` segments with 1-unit (16px) lane spacing.
+ * Lane pitch is 1 unit (8px) for ultra-dense buses.
  */
 export function buildBusWireSegments(x1, y1, x2, y2, lanes = 1, flipCorner = false) {
     if (x1 === x2 && y1 === y2) return [];
@@ -95,8 +95,6 @@ export function buildBusWireSegments(x1, y1, x2, y2, lanes = 1, flipCorner = fal
 
 /**
  * Computes a user module's bounding box and power-of-2 scaled pins directly from its internals.
- * Guarantees padding around corner ports (including empty modules containing only PORTs)
- * so pins never sit on box corners.
  */
 export function getModuleMetrics(moduleDef, project, scaleShiftOverride, _visiting = new Set()) {
     const shift = Math.max(0, Math.min(3, scaleShiftOverride ?? moduleDef.defaultScaleShift ?? 0));
@@ -104,7 +102,7 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, _visiti
 
     if (_visiting.has(moduleDef.id)) {
         return {
-            shift, div, originX: 0, originY: 0, width: 4, height: 4,
+            shift, div, originX: 0, originY: 0, width: 8, height: 8,
             pins: [], hasPinCollision: false,
         };
     }
@@ -126,11 +124,11 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, _visiti
         include(w.x1, w.y1);
         include(w.x2, w.y2);
         if (w.y1 === w.y2) {
-            include(w.x1, w.y1 - 0.5);
-            include(w.x2, w.y2 + 0.5);
+            include(w.x1, w.y1 - 1);
+            include(w.x2, w.y2 + 1);
         } else if (w.x1 === w.x2) {
-            include(w.x1 - 0.5, w.y1);
-            include(w.x2 + 0.5, w.y2);
+            include(w.x1 - 1, w.y1);
+            include(w.x2 + 1, w.y2);
         }
     }
 
@@ -138,7 +136,7 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, _visiti
     for (const comp of moduleDef.components) {
         if (isPrimitive(comp.moduleId)) {
             const prim = PRIMITIVES[comp.moduleId];
-            const b = prim.gridBounds;
+            const b = getPrimitiveLayout(comp).gridBounds;
             const corners = [
                 [b.minX, b.minY], [b.maxX, b.minY],
                 [b.minX, b.maxY], [b.maxX, b.maxY],
@@ -169,7 +167,7 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, _visiti
     _visiting.delete(moduleDef.id);
 
     if (!Number.isFinite(minX)) {
-        minX = 0; minY = 0; maxX = 8; maxY = 8;
+        minX = 0; minY = 0; maxX = 16; maxY = 16;
     }
 
     const eps = 0.01;
@@ -179,8 +177,8 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, _visiti
     const hasCornerBotPort = ports.some((p) => p.y >= maxY - eps && (p.x <= minX + eps || p.x >= maxX - eps));
 
     const padMinX = minX;
-    const padMaxX = (maxX - minX < eps) ? maxX + 4 * div : maxX;
-    const cornerPad = Math.max(2, div);
+    const padMaxX = (maxX - minX < eps) ? maxX + 8 * div : maxX;
+    const cornerPad = Math.max(4, 2 * div);
 
     let padMinY;
     if (hasInteriorTopPort) {
@@ -188,7 +186,7 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, _visiti
     } else if (hasCornerTopPort) {
         padMinY = minY - cornerPad;
     } else {
-        padMinY = minY - 0.9;
+        padMinY = minY - 1.8;
     }
 
     let padMaxY;
@@ -197,13 +195,13 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, _visiti
     } else if (hasCornerBotPort) {
         padMaxY = maxY + cornerPad;
     } else {
-        padMaxY = maxY + 0.9;
+        padMaxY = maxY + 1.8;
     }
 
     const originX = Math.floor(padMinX / div) * div;
     const originY = Math.floor(padMinY / div) * div;
-    const width = Math.max(2, Math.ceil((padMaxX - originX) / div));
-    const height = Math.max(2, Math.ceil((padMaxY - originY) / div));
+    const width = Math.max(4, Math.ceil((padMaxX - originX) / div));
+    const height = Math.max(4, Math.ceil((padMaxY - originY) / div));
 
     const seenPinCoords = new Set();
     let hasPinCollision = false;
@@ -230,8 +228,8 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, _visiti
 
 export function getComponentWorldPins(comp, project) {
     if (isPrimitive(comp.moduleId)) {
-        const prim = PRIMITIVES[comp.moduleId];
-        return prim.pins.map((pin) => {
+        const layout = getPrimitiveLayout(comp);
+        return layout.pins.map((pin) => {
             const [rx, ry] = rotateOffset(pin.dx, pin.dy, comp.rotation);
             return {
                 ...pin,
@@ -256,12 +254,12 @@ export function getComponentWorldPins(comp, project) {
 
 export function getComponentLocalHitBox(comp, project) {
     if (isPrimitive(comp.moduleId)) {
-        return PRIMITIVES[comp.moduleId].hitBox;
+        return getPrimitiveLayout(comp).hitBox;
     }
     const mod = project.modules[comp.moduleId];
-    if (!mod) return { minX: 0, minY: 0, maxX: 4, maxY: 4 };
+    if (!mod) return { minX: 0, minY: 0, maxX: 8, maxY: 8 };
     const m = getModuleMetrics(mod, project, comp.scaleShift);
-    return { minX: -0.3, minY: -0.3, maxX: m.width + 0.3, maxY: m.height + 0.3 };
+    return { minX: -0.5, minY: -0.5, maxX: m.width + 0.5, maxY: m.height + 0.5 };
 }
 
 export function getComponentWorldBounds(comp, project) {
@@ -345,6 +343,205 @@ export function cleanWires(wires) {
         out.push(w);
     }
     return out;
+}
+
+/**
+ * Analyzes collinear wire hygiene in a module:
+ * - `overlaps`: array of `{ x1, y1, x2, y2 }` where two collinear segments overlap
+ * - `redundantSplits`: array of `[x, y]` where two collinear segments meet with no pin/T-junction
+ */
+export function analyzeWireHygiene(moduleDef, project) {
+    const pinPoints = new Set();
+    for (const comp of moduleDef.components) {
+        for (const p of getComponentWorldPins(comp, project)) {
+            pinPoints.add(`${p.wx},${p.wy}`);
+        }
+    }
+
+    const hGroups = new Map();
+    const vGroups = new Map();
+    const ptWires = new Map();
+
+    const addPt = (x, y, w) => {
+        const k = `${x},${y}`;
+        let list = ptWires.get(k);
+        if (!list) {
+            list = [];
+            ptWires.set(k, list);
+        }
+        list.push(w);
+    };
+
+    for (const w of moduleDef.wires) {
+        if (w.x1 === w.x2 && w.y1 === w.y2) continue;
+        if (w.y1 === w.y2) {
+            const a = Math.min(w.x1, w.x2);
+            const b = Math.max(w.x1, w.x2);
+            if (!hGroups.has(w.y1)) hGroups.set(w.y1, []);
+            hGroups.get(w.y1).push([a, b]);
+        } else if (w.x1 === w.x2) {
+            const a = Math.min(w.y1, w.y2);
+            const b = Math.max(w.y1, w.y2);
+            if (!vGroups.has(w.x1)) vGroups.set(w.x1, []);
+            vGroups.get(w.x1).push([a, b]);
+        }
+        addPt(w.x1, w.y1, w);
+        addPt(w.x2, w.y2, w);
+    }
+
+    const overlaps = [];
+    for (const [y, segs] of hGroups) {
+        segs.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+        let curEnd = -Infinity;
+        for (const [a, b] of segs) {
+            if (a < curEnd) {
+                overlaps.push({ x1: a, y1: y, x2: Math.min(b, curEnd), y2: y });
+            }
+            if (b > curEnd) curEnd = b;
+        }
+    }
+    for (const [x, segs] of vGroups) {
+        segs.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+        let curEnd = -Infinity;
+        for (const [a, b] of segs) {
+            if (a < curEnd) {
+                overlaps.push({ x1: x, y1: a, x2: x, y2: Math.min(b, curEnd) });
+            }
+            if (b > curEnd) curEnd = b;
+        }
+    }
+
+    const redundantSplits = [];
+    for (const [key, ws] of ptWires) {
+        if (ws.length !== 2 || pinPoints.has(key)) continue;
+        const [w1, w2] = ws;
+        const [px, py] = key.split(',').map(Number);
+        const bothH = w1.y1 === w1.y2 && w2.y1 === w2.y2;
+        const bothV = w1.x1 === w1.x2 && w2.x1 === w2.x2;
+        if (bothH) {
+            const o1 = w1.x1 === px ? w1.x2 : w1.x1;
+            const o2 = w2.x1 === px ? w2.x2 : w2.x1;
+            if ((o1 - px) * (o2 - px) < 0) redundantSplits.push([px, py]);
+        } else if (bothV) {
+            const o1 = w1.y1 === py ? w1.y2 : w1.y1;
+            const o2 = w2.y1 === py ? w2.y2 : w2.y1;
+            if ((o1 - py) * (o2 - py) < 0) redundantSplits.push([px, py]);
+        }
+    }
+
+    return { overlaps, redundantSplits };
+}
+
+/**
+ * Merges all overlapping collinear wires and fuses redundant degree-2 inline splits,
+ * while strictly preserving every T-junction and component pin connection.
+ */
+export function mergeCollinearWires(wires, components, project) {
+    const hGroups = new Map();
+    const vGroups = new Map();
+    const other = [];
+    const hSplitPts = new Set();
+    const vSplitPts = new Set();
+
+    for (const comp of components) {
+        for (const p of getComponentWorldPins(comp, project)) {
+            const k = `${p.wx},${p.wy}`;
+            hSplitPts.add(k);
+            vSplitPts.add(k);
+        }
+    }
+
+    for (const w of wires) {
+        if (w.x1 === w.x2 && w.y1 === w.y2) continue;
+        if (w.y1 === w.y2) {
+            const a = Math.min(w.x1, w.x2);
+            const b = Math.max(w.x1, w.x2);
+            if (!hGroups.has(w.y1)) hGroups.set(w.y1, []);
+            hGroups.get(w.y1).push([a, b]);
+            vSplitPts.add(`${a},${w.y1}`);
+            vSplitPts.add(`${b},${w.y1}`);
+        } else if (w.x1 === w.x2) {
+            const a = Math.min(w.y1, w.y2);
+            const b = Math.max(w.y1, w.y2);
+            if (!vGroups.has(w.x1)) vGroups.set(w.x1, []);
+            vGroups.get(w.x1).push([a, b]);
+            hSplitPts.add(`${w.x1},${a}`);
+            hSplitPts.add(`${w.x1},${b}`);
+        } else {
+            other.push(w);
+            hSplitPts.add(`${w.x1},${w.y1}`);
+            hSplitPts.add(`${w.x2},${w.y2}`);
+            vSplitPts.add(`${w.x1},${w.y1}`);
+            vSplitPts.add(`${w.x2},${w.y2}`);
+        }
+    }
+
+    const result = [...other];
+
+    // Group split coordinates by row/col for fast lookup
+    const hCutsByY = new Map();
+    for (const k of hSplitPts) {
+        const [x, y] = k.split(',').map(Number);
+        if (!hCutsByY.has(y)) hCutsByY.set(y, []);
+        hCutsByY.get(y).push(x);
+    }
+    for (const arr of hCutsByY.values()) arr.sort((a, b) => a - b);
+
+    const vCutsByX = new Map();
+    for (const k of vSplitPts) {
+        const [x, y] = k.split(',').map(Number);
+        if (!vCutsByX.has(x)) vCutsByX.set(x, []);
+        vCutsByX.get(x).push(y);
+    }
+    for (const arr of vCutsByX.values()) arr.sort((a, b) => a - b);
+
+    for (const [y, segs] of hGroups) {
+        segs.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+        const merged = [];
+        for (const [a, b] of segs) {
+            if (merged.length > 0 && a <= merged[merged.length - 1][1]) {
+                merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], b);
+            } else {
+                merged.push([a, b]);
+            }
+        }
+        const cuts = hCutsByY.get(y) || [];
+        for (const [a, b] of merged) {
+            const pts = [a];
+            for (const c of cuts) {
+                if (c > a && c < b && pts[pts.length - 1] !== c) pts.push(c);
+            }
+            pts.push(b);
+            for (let i = 0; i < pts.length - 1; i++) {
+                result.push({ id: nextId('w'), x1: pts[i], y1: y, x2: pts[i + 1], y2: y });
+            }
+        }
+    }
+
+    for (const [x, segs] of vGroups) {
+        segs.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+        const merged = [];
+        for (const [a, b] of segs) {
+            if (merged.length > 0 && a <= merged[merged.length - 1][1]) {
+                merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], b);
+            } else {
+                merged.push([a, b]);
+            }
+        }
+        const cuts = vCutsByX.get(x) || [];
+        for (const [a, b] of merged) {
+            const pts = [a];
+            for (const c of cuts) {
+                if (c > a && c < b && pts[pts.length - 1] !== c) pts.push(c);
+            }
+            pts.push(b);
+            for (let i = 0; i < pts.length - 1; i++) {
+                result.push({ id: nextId('w'), x1: x, y1: pts[i], x2: x, y2: pts[i + 1] });
+            }
+        }
+    }
+
+    return result;
 }
 
 export function computeJunctionDots(moduleDef, project) {

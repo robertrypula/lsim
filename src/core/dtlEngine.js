@@ -307,6 +307,18 @@ export class DtlEngine {
 
     // --- 3. Simulation Phase ---
 
+    /**
+     * Re-schedules a behavioral node (e.g. after live ROM/RAM word edit in the Memory Drawer).
+     */
+    triggerBehavioralNode(behavioralIdx) {
+        if (behavioralIdx < 0 || behavioralIdx >= this.behavioralNodes.length) return;
+        const nid = this.numPrimitives + behavioralIdx;
+        if (this.inActiveQueue[nid] === 0) {
+            this.inActiveQueue[nid] = 1;
+            this.activeQueue[this.activeCount++] = nid;
+        }
+    }
+
     setExternalDriver(extId, closed) {
         if (extId < 0 || extId >= this.extPulls.length) return;
         const nextPull = closed ? 1 : 0;

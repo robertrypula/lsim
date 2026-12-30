@@ -10,6 +10,7 @@ import {
     getComponentWorldPins,
     getComponentWorldBounds,
     buildBusWireSegments,
+    mergeCollinearWires,
     rectsIntersect,
     hitTestComponent,
     pointToSegmentDist,
@@ -19,9 +20,11 @@ import {
 } from './geometry.js';
 import { compileProject } from './compiler.js';
 import { renderCanvas } from './renderer.js';
+import { maskForBits, parseFalstadHex } from './memoryFormat.js';
 import { EMULATORS } from '../emulators/index.js';
 
-const STORAGE_KEY = 'dtl_sim_alpha_project_v5';
+const STORAGE_KEY = 'lsim_project_v6';
+const FRAME_SIM_BUDGET_MS = 10; // Caps simulation CPU time per frame so 60 FPS UI never freezes
 
 function createEmptySelection() {
     return {
@@ -32,18 +35,19 @@ function createEmptySelection() {
 }
 
 export class SimulatorController {
-    constructor(onUiChange, onCursorChange = null) {
+    constructor(onUiChange, onCursorChange = null, onMemoryTick = null) {
         this.onUiChange = onUiChange;
         this.onCursorChange = onCursorChange;
+        this.onMemoryTick = onMemoryTick;
         this.canvas = null;
         this.ctx = null;
 
         this.project = this._loadInitialProject();
         this.activeModuleId = this.project.rootModuleId;
 
-        // Pure power-of-2 grid: 16px = 1 grid unit at 100% zoom (64px = 4 units = 1 gate)
+        // Ultra-dense power-of-2 grid: 8px = 1 unit at 100% zoom (64px = 8 units = 1 gate)
         this.camera = {
-            gridSize: 16,
+            gridSize: 8,
             zoom: 1.0,
             offsetX: 96,
             offsetY: 80,
@@ -53,26 +57,37 @@ export class SimulatorController {
         this.placeModuleId = null;
         this.placeRotation = 0;
         this.selection = createEmptySelection();
-        this.arrowStep = 1;
+        this.arrowStep = 2; // 16px default coarse step; pick 1 (8px) for ultra-dense buses
         this.busLanes = 1;
         this.wireFlipCorner = false;
         this.showInternals = false;
+        this.showModuleLabels = true;
         this.statusMessage = '';
 
-        // Clipboard for Ctrl+C / Ctrl+V / Ctrl+D
+        // Docked bottom Memory Drawer target (compId in activeModuleId)
+        this.openMemoryCompId = null;
+        this._memTickTimer = 0;
+
+        // Momentary pressed BUTTON ids (pointer or keyboard)
+        this.pressedButtons = new Set();
+        this._pointerPressedButtonId = null;
+
         this.clipboard = null;
         this._pasteBump = 0;
         this.cursorGrid = { x: 0, y: 0, inside: false };
 
+        // High-speed simulation & interleaved clock state
         this.running = true;
-        this.simRate = 1000;
+        this.simRate = 100000; // Default fast; supports 0.5 Δ/s slow-motion up to MAX
         this._deltaAccum = 0;
-        this.clockHz = 2;
+        this.clockHz = 2;      // 0 = Manual, >0 = target Hz, -1 = MAX (uncapped!)
         this._clockAccum = 0;
         this._lastFrameTs = 0;
         this._statsTimer = 0;
         this._deltasSinceStat = 0;
+        this._halfEdgesSinceStat = 0;
         this.deltasPerSec = 0;
+        this.clockActualHz = 0;
 
         this.behavioralStates = new Map();
         this.standalonePortStates = new Map();
@@ -158,6 +173,12 @@ export class SimulatorController {
 
     getActiveModule() {
         return this.project.modules[this.activeModuleId];
+    }
+
+    // --- Screen-space hit tolerance helper (keeps 8px grid effortless to click at any zoom) ---
+
+    _gridTol(pxRadius) {
+        return Math.max(0.55, pxRadius / (this.camera.gridSize * this.camera.zoom));
     }
 
     // --- Selection Helpers ---
@@ -250,6 +271,160 @@ export class SimulatorController {
         }
     }
 
+    // --- Wire Hygiene Cleanup ---
+
+    cleanActiveWires() {
+        const mod = this.getActiveModule();
+        if (!mod) return;
+        const before = mod.wires.length;
+        this._pushUndo(this._snapshot());
+        mod.wires = mergeCollinearWires(mod.wires, mod.components, this.project);
+        this.clearSelection();
+        this.statusMessage = `Cleaned wires (${before} → ${mod.wires.length} segments).`;
+        this.recompile();
+    }
+
+    // --- Live ROM / RAM Memory Drawer API ---
+
+    openMemoryDrawer(compId) {
+        this.openMemoryCompId = compId;
+        this._emitUi();
+        this._emitMemorySnapshot();
+    }
+
+    closeMemoryDrawer() {
+        this.openMemoryCompId = null;
+        this._emitUi();
+    }
+
+    getMemorySnapshot() {
+        if (!this.openMemoryCompId) return null;
+        const mod = this.getActiveModule();
+        const comp = mod?.components.find((c) => c.id === this.openMemoryCompId);
+        if (!comp || (comp.moduleId !== 'ROM' && comp.moduleId !== 'RAM')) return null;
+
+        const rootView = this.compilation?.instanceViews.get('root');
+        const state = rootView?.compToBehavioralState?.get(comp.id);
+        const addrBits = Number(comp.props?.addrBits) || (comp.moduleId === 'ROM' ? 8 : 5);
+        const dataBits = Number(comp.props?.dataBits) || 5;
+        const size = 1 << addrBits;
+
+        let words;
+        if (state?.mem) {
+            words = Array.from(state.mem);
+        } else {
+            const raw = comp.props?.data || [];
+            words = new Array(size).fill(0);
+            for (let i = 0; i < Math.min(size, raw.length); i++) words[i] = Number(raw[i]) || 0;
+        }
+
+        return {
+            compId: comp.id,
+            kind: comp.moduleId,
+            label: comp.props?.label || comp.moduleId,
+            addrBits,
+            dataBits,
+            trigger: comp.props?.trigger || 'rising',
+            activeAddr: state ? state.lastAddr : 0,
+            words,
+        };
+    }
+
+    _emitMemorySnapshot() {
+        if (this.onMemoryTick) {
+            this.onMemoryTick(this.getMemorySnapshot());
+        }
+    }
+
+    editMemoryWord(compId, addr, value) {
+        const mod = this.getActiveModule();
+        const comp = mod?.components.find((c) => c.id === compId);
+        if (!comp || (comp.moduleId !== 'ROM' && comp.moduleId !== 'RAM')) return;
+
+        const addrBits = Number(comp.props?.addrBits) || (comp.moduleId === 'ROM' ? 8 : 5);
+        const dataBits = Number(comp.props?.dataBits) || 5;
+        const size = 1 << addrBits;
+        if (addr < 0 || addr >= size) return;
+
+        const masked = (Number(value) || 0) & maskForBits(dataBits);
+        if (!Array.isArray(comp.props.data) || comp.props.data.length < size) {
+            const nextData = new Array(size).fill(0);
+            const old = comp.props.data || [];
+            for (let i = 0; i < Math.min(size, old.length); i++) nextData[i] = old[i];
+            comp.props.data = nextData;
+        }
+        comp.props.data[addr] = masked;
+
+        // Live-update running engine state without recompiling
+        const rootView = this.compilation?.instanceViews.get('root');
+        const state = rootView?.compToBehavioralState?.get(comp.id);
+        const bIdx = rootView?.compToBehavioralIdx?.get(comp.id);
+        if (state?.mem) {
+            state.mem[addr] = masked;
+        }
+        if (bIdx !== undefined) {
+            this.compilation.engine.triggerBehavioralNode(bIdx);
+            if (!this.running) this.compilation.engine.propagate(256);
+        }
+
+        this._saveProject();
+        this._emitMemorySnapshot();
+    }
+
+    importMemoryFalstadHex(compId, hexText) {
+        const mod = this.getActiveModule();
+        const comp = mod?.components.find((c) => c.id === compId);
+        if (!comp || (comp.moduleId !== 'ROM' && comp.moduleId !== 'RAM')) return 0;
+
+        const addrBits = Number(comp.props?.addrBits) || (comp.moduleId === 'ROM' ? 8 : 5);
+        const dataBits = Number(comp.props?.dataBits) || 5;
+        const size = 1 << addrBits;
+
+        this._pushUndo(this._snapshot());
+        const { data, writtenCount } = parseFalstadHex(hexText, size, dataBits);
+        comp.props.data = data;
+
+        const rootView = this.compilation?.instanceViews.get('root');
+        const state = rootView?.compToBehavioralState?.get(comp.id);
+        const bIdx = rootView?.compToBehavioralIdx?.get(comp.id);
+        if (state?.mem) {
+            for (let i = 0; i < size; i++) state.mem[i] = data[i];
+        }
+        if (bIdx !== undefined) {
+            this.compilation.engine.triggerBehavioralNode(bIdx);
+            if (!this.running) this.compilation.engine.propagate(256);
+        }
+
+        this._saveProject();
+        this.statusMessage = `Loaded ${writtenCount} word(s) into ${comp.props?.label || comp.moduleId}.`;
+        this._emitUi();
+        this._emitMemorySnapshot();
+        return writtenCount;
+    }
+
+    clearMemory(compId) {
+        const mod = this.getActiveModule();
+        const comp = mod?.components.find((c) => c.id === compId);
+        if (!comp || (comp.moduleId !== 'ROM' && comp.moduleId !== 'RAM')) return;
+
+        const addrBits = Number(comp.props?.addrBits) || (comp.moduleId === 'ROM' ? 8 : 5);
+        const size = 1 << addrBits;
+        this._pushUndo(this._snapshot());
+        comp.props.data = new Array(size).fill(0);
+
+        const rootView = this.compilation?.instanceViews.get('root');
+        const state = rootView?.compToBehavioralState?.get(comp.id);
+        const bIdx = rootView?.compToBehavioralIdx?.get(comp.id);
+        if (state?.mem) state.mem.fill(0);
+        if (bIdx !== undefined) {
+            this.compilation.engine.triggerBehavioralNode(bIdx);
+            if (!this.running) this.compilation.engine.propagate(256);
+        }
+
+        this._saveProject();
+        this._emitMemorySnapshot();
+    }
+
     // --- Copy / Paste / Duplicate ---
 
     copySelection() {
@@ -287,7 +462,6 @@ export class SimulatorController {
         const mod = this.getActiveModule();
         if (!mod) return false;
 
-        // Filter out modules that would create a cycle in the destination module
         const allowedComps = this.clipboard.components.filter((c) => {
             if (isPrimitive(c.moduleId)) return true;
             return !wouldCreateCycle(this.project, this.activeModuleId, c.moduleId);
@@ -301,13 +475,13 @@ export class SimulatorController {
             dx = dxOverride;
             dy = dyOverride;
         } else if (this.cursorGrid.inside) {
-            dx = this.cursorGrid.x - this.clipboard.originX + this._pasteBump * 2;
-            dy = this.cursorGrid.y - this.clipboard.originY + this._pasteBump * 2;
+            dx = this.cursorGrid.x - this.clipboard.originX + this._pasteBump * 4;
+            dy = this.cursorGrid.y - this.clipboard.originY + this._pasteBump * 4;
             this._pasteBump++;
         } else {
             this._pasteBump++;
-            dx = this._pasteBump * 2;
-            dy = this._pasteBump * 2;
+            dx = this._pasteBump * 4;
+            dy = this._pasteBump * 4;
         }
 
         this._pushUndo(this._snapshot());
@@ -352,7 +526,6 @@ export class SimulatorController {
         if (comps.length === 0 && wires.length === 0) return false;
 
         this.copySelection();
-        // Stack horizontally for vertical-only wire selections, otherwise vertically by arrowStep
         const verticalOnly = comps.length === 0 && wires.length > 0 && wires.every((w) => w.x1 === w.x2);
         const dx = verticalOnly ? this.arrowStep : 0;
         const dy = verticalOnly ? 0 : this.arrowStep;
@@ -376,14 +549,23 @@ export class SimulatorController {
     }
 
     recompile({ warmRestart = true } = {}) {
+        this._releaseAllButtons();
         const prevWireStateByPos = warmRestart ? this._captureWireStatesByPos() : null;
         this.compilation = compileProject(this.project, this.activeModuleId, {
             behavioralStates: this.behavioralStates,
             portTestStates: this.standalonePortStates,
             prevWireStateByPos,
         });
+
+        // Close memory drawer if its component was deleted
+        if (this.openMemoryCompId) {
+            const exists = this.getActiveModule()?.components.some((c) => c.id === this.openMemoryCompId);
+            if (!exists) this.openMemoryCompId = null;
+        }
+
         this._saveProject();
         this._emitUi();
+        this._emitMemorySnapshot();
     }
 
     // --- Undo / Redo ---
@@ -454,6 +636,7 @@ export class SimulatorController {
         if (!this.project.modules[moduleId]) return;
         this.activeModuleId = moduleId;
         this.clearSelection();
+        this.openMemoryCompId = null;
         this.wireDraft = null;
         this.marquee = null;
         this.ghost = null;
@@ -477,6 +660,7 @@ export class SimulatorController {
         this.project.modules[mod.id] = mod;
         this.activeModuleId = mod.id;
         this.clearSelection();
+        this.openMemoryCompId = null;
         this.recompile({ warmRestart: false });
         return mod.id;
     }
@@ -495,9 +679,9 @@ export class SimulatorController {
                 .filter((c) => c.moduleId === 'PORT')
                 .map((c) => c.props?.label)
         );
-        // 2-unit spacing at 1x packs to tight 1-unit (16px) bus pitch at 1/2x!
-        const width = 12;
-        let inY = 2;
+        // 4-unit spacing at 1x packs to 2-unit at 1/2x and 1-unit (8px) bus pitch at 1/4x
+        const width = 24;
+        let inY = 4;
         for (const label of emu.inPorts) {
             if (!existingLabels.has(label)) {
                 mod.components.push({
@@ -509,9 +693,9 @@ export class SimulatorController {
                     props: { portId: nextId('port'), label },
                 });
             }
-            inY += 2;
+            inY += 4;
         }
-        let outY = 2;
+        let outY = 4;
         for (const label of emu.outPorts) {
             if (!existingLabels.has(label)) {
                 mod.components.push({
@@ -523,7 +707,7 @@ export class SimulatorController {
                     props: { portId: nextId('port'), label },
                 });
             }
-            outY += 2;
+            outY += 4;
         }
     }
 
@@ -562,10 +746,27 @@ export class SimulatorController {
         if (patch.rotation !== undefined) comp.rotation = patch.rotation & 3;
         if (patch.scaleShift !== undefined) comp.scaleShift = patch.scaleShift;
         if (patch.useEmulation !== undefined) comp.useEmulation = !!patch.useEmulation;
+        if (patch.xrayMode !== undefined) comp.xrayMode = patch.xrayMode;
+        if (patch.labelMode !== undefined) comp.labelMode = patch.labelMode;
         if (patch.props) {
             const nextProps = { ...(comp.props || {}), ...patch.props };
             if (typeof nextProps.hotkey === 'string') {
                 nextProps.hotkey = nextProps.hotkey.trim().slice(-1).toLowerCase();
+            }
+            // Resize persisted ROM/RAM array cleanly if addrBits or dataBits changed
+            if (comp.moduleId === 'ROM' || comp.moduleId === 'RAM') {
+                const aBits = Math.max(1, Math.min(10, Number(nextProps.addrBits) || 8));
+                const dBits = Math.max(1, Math.min(16, Number(nextProps.dataBits) || 5));
+                nextProps.addrBits = aBits;
+                nextProps.dataBits = dBits;
+                const size = 1 << aBits;
+                const mask = maskForBits(dBits);
+                const oldData = Array.isArray(nextProps.data) ? nextProps.data : [];
+                const resized = new Array(size).fill(0);
+                for (let i = 0; i < Math.min(size, oldData.length); i++) {
+                    resized[i] = (Number(oldData[i]) || 0) & mask;
+                }
+                nextProps.data = resized;
             }
             comp.props = nextProps;
         }
@@ -633,29 +834,46 @@ export class SimulatorController {
         this.running = false;
         this.compilation.engine.propagate(1);
         this._emitUi();
+        this._emitMemorySnapshot();
     }
 
-    tickClocks() {
+    _toggleClocksFast() {
         const engine = this.compilation.engine;
-        const rootMod = this.getActiveModule();
-        for (const clk of this.compilation.clocks) {
+        const clocks = this.compilation.clocks;
+        for (let i = 0; i < clocks.length; i++) {
+            const clk = clocks[i];
             clk.closed = !clk.closed;
             engine.setExternalDriver(clk.extId, clk.closed);
+        }
+        this._halfEdgesSinceStat++;
+    }
+
+    _syncClockPropsToModel() {
+        const rootMod = this.getActiveModule();
+        if (!rootMod || !this.compilation?.clocks?.length) return;
+        for (const clk of this.compilation.clocks) {
             if (clk.instancePath === 'root') {
                 const comp = rootMod.components.find((c) => c.id === clk.compId);
                 if (comp) comp.props = { ...(comp.props || {}), closed: clk.closed };
             }
         }
+    }
+
+    tickClocks() {
+        if (!this.compilation?.clocks?.length) return;
+        this._toggleClocksFast();
+        this._syncClockPropsToModel();
         if (!this.running) {
-            engine.propagate(256);
+            this.compilation.engine.propagate(256);
         }
         this._emitUi();
+        this._emitMemorySnapshot();
     }
 
     setSimRate(val) {
         const n = Number(val);
         if (!Number.isFinite(n) || n <= 0) return;
-        this.simRate = Math.max(0.25, Math.min(200000, n));
+        this.simRate = Math.max(0.25, Math.min(10000000, n));
         this._deltaAccum = 0;
         this._emitUi();
     }
@@ -668,12 +886,20 @@ export class SimulatorController {
     }
 
     setClockHz(val) {
-        this.clockHz = Math.max(0, Number(val) || 0);
+        const n = Number(val);
+        if (!Number.isFinite(n)) return;
+        this.clockHz = n; // -1 = MAX, 0 = Manual, >0 = target Hz
+        this._clockAccum = 0;
         this._emitUi();
     }
 
     toggleShowInternals() {
         this.showInternals = !this.showInternals;
+        this._emitUi();
+    }
+
+    toggleShowModuleLabels() {
+        this.showModuleLabels = !this.showModuleLabels;
         this._emitUi();
     }
 
@@ -689,6 +915,7 @@ export class SimulatorController {
         this.activeModuleId = this.project.rootModuleId;
         this.behavioralStates.clear();
         this.standalonePortStates.clear();
+        this.openMemoryCompId = null;
         this.clearSelection();
         this.statusMessage = '';
         this.resetView();
@@ -709,9 +936,43 @@ export class SimulatorController {
         this.activeModuleId = parsed.rootModuleId;
         this.behavioralStates.clear();
         this.standalonePortStates.clear();
+        this.openMemoryCompId = null;
         this.clearSelection();
         this.statusMessage = '';
         this.recompile({ warmRestart: false });
+    }
+
+    // --- Momentary Button Helpers ---
+
+    _setButtonPressed(comp, pressed) {
+        const rootView = this.compilation?.instanceViews.get('root');
+        if (!rootView) return;
+        const extId = rootView.compToExtDriverId.get(comp.id);
+        if (extId === undefined) return;
+
+        if (pressed) this.pressedButtons.add(comp.id);
+        else this.pressedButtons.delete(comp.id);
+
+        const activeHigh = comp.props?.activeHigh !== false;
+        // activeHigh: pressed -> open (1, closed=false); resting -> closed to GND (0, closed=true)
+        const closed = activeHigh ? !pressed : pressed;
+        this.compilation.engine.setExternalDriver(extId, closed);
+        if (!this.running) this.compilation.engine.propagate(256);
+    }
+
+    _releaseAllButtons() {
+        if (this.pressedButtons.size === 0) return;
+        const mod = this.getActiveModule();
+        if (mod) {
+            for (const compId of Array.from(this.pressedButtons)) {
+                const comp = mod.components.find((c) => c.id === compId);
+                if (comp && comp.moduleId === 'BUTTON') {
+                    this._setButtonPressed(comp, false);
+                }
+            }
+        }
+        this.pressedButtons.clear();
+        this._pointerPressedButtonId = null;
     }
 
     _screenToGridFloat(clientX, clientY) {
@@ -738,6 +999,10 @@ export class SimulatorController {
         this._onContextMenu = (e) => e.preventDefault();
         this._onKeyDown = (e) => this._handleKeyDown(e);
         this._onKeyUp = (e) => this._handleKeyUp(e);
+        this._onBlur = () => {
+            this._spaceDown = false;
+            this._releaseAllButtons();
+        };
 
         this.canvas.addEventListener('pointerdown', this._onPointerDown);
         this.canvas.addEventListener('pointerleave', this._onPointerLeave);
@@ -748,6 +1013,7 @@ export class SimulatorController {
         this.canvas.addEventListener('contextmenu', this._onContextMenu);
         window.addEventListener('keydown', this._onKeyDown);
         window.addEventListener('keyup', this._onKeyUp);
+        window.addEventListener('blur', this._onBlur);
     }
 
     _unbindEvents() {
@@ -761,6 +1027,7 @@ export class SimulatorController {
         this.canvas.removeEventListener('contextmenu', this._onContextMenu);
         window.removeEventListener('keydown', this._onKeyDown);
         window.removeEventListener('keyup', this._onKeyUp);
+        window.removeEventListener('blur', this._onBlur);
     }
 
     _handlePointerDown(e) {
@@ -810,15 +1077,19 @@ export class SimulatorController {
             return;
         }
 
+        const endTolSelected = this._gridTol(8);
+        const endTol = this._gridTol(6.5);
+        const wireTol = this._gridTol(5.5);
+
         // 1. Hit-test any already-selected wire endpoint handle first
         const hitSelectedEnds = [];
         for (const w of mod.wires) {
             if ((this.selection.wires.has(w.id) || this.selection.wireEnds.has(`${w.id}:1`)) &&
-                Math.hypot(gfx - w.x1, gfy - w.y1) < 0.55) {
+                Math.hypot(gfx - w.x1, gfy - w.y1) < endTolSelected) {
                 hitSelectedEnds.push(`${w.id}:1`);
             }
             if ((this.selection.wires.has(w.id) || this.selection.wireEnds.has(`${w.id}:2`)) &&
-                Math.hypot(gfx - w.x2, gfy - w.y2) < 0.55) {
+                Math.hypot(gfx - w.x2, gfy - w.y2) < endTolSelected) {
                 hitSelectedEnds.push(`${w.id}:2`);
             }
         }
@@ -848,6 +1119,10 @@ export class SimulatorController {
                     this.clearSelection();
                     this.selection.components.add(comp.id);
                 }
+                if (comp.moduleId === 'BUTTON') {
+                    this._setButtonPressed(comp, true);
+                    this._pointerPressedButtonId = comp.id;
+                }
                 this._beginDragSelection(gx, gy, comp);
                 this._emitUi();
                 return;
@@ -857,8 +1132,8 @@ export class SimulatorController {
         // 3. Hit-test wire endpoints (direct node / corner selection)
         const hitEnds = [];
         for (const w of mod.wires) {
-            if (Math.hypot(gfx - w.x1, gfy - w.y1) < 0.45) hitEnds.push(`${w.id}:1`);
-            if (Math.hypot(gfx - w.x2, gfy - w.y2) < 0.45) hitEnds.push(`${w.id}:2`);
+            if (Math.hypot(gfx - w.x1, gfy - w.y1) < endTol) hitEnds.push(`${w.id}:1`);
+            if (Math.hypot(gfx - w.x2, gfy - w.y2) < endTol) hitEnds.push(`${w.id}:2`);
         }
         if (hitEnds.length > 0) {
             if (additive) {
@@ -881,7 +1156,7 @@ export class SimulatorController {
 
         // 4. Hit-test wire bodies
         let bestWire = null;
-        let bestDist = 0.4;
+        let bestDist = wireTol;
         for (const w of mod.wires) {
             const d = pointToSegmentDist(gfx, gfy, w.x1, w.y1, w.x2, w.y2);
             if (d < bestDist) {
@@ -935,7 +1210,6 @@ export class SimulatorController {
         const [gfx, gfy] = this._screenToGridFloat(e.clientX, e.clientY);
         const [gx, gy] = [Math.round(gfx), Math.round(gfy)];
 
-        // Update lightweight cursor coordinate display only when snapped integer cell changes
         if (insideCanvas !== this.cursorGrid.inside || gx !== this.cursorGrid.x || gy !== this.cursorGrid.y) {
             this.cursorGrid = { x: gx, y: gy, inside: insideCanvas };
             this._pasteBump = 0;
@@ -980,6 +1254,12 @@ export class SimulatorController {
             const dx = gx - this._pointer.lastSnapGx;
             const dy = gy - this._pointer.lastSnapGy;
             if (dx !== 0 || dy !== 0) {
+                if (this._pointerPressedButtonId) {
+                    const mod = this.getActiveModule();
+                    const btn = mod?.components.find((c) => c.id === this._pointerPressedButtonId);
+                    if (btn) this._setButtonPressed(btn, false);
+                    this._pointerPressedButtonId = null;
+                }
                 this._moveSelectionBy(dx, dy);
                 this._pointer.lastSnapGx = gx;
                 this._pointer.lastSnapGy = gy;
@@ -1036,9 +1316,16 @@ export class SimulatorController {
     }
 
     _handlePointerUp(e) {
+        const mod = this.getActiveModule();
+
+        if (this._pointerPressedButtonId) {
+            const btn = mod?.components.find((c) => c.id === this._pointerPressedButtonId);
+            if (btn) this._setButtonPressed(btn, false);
+            this._pointerPressedButtonId = null;
+        }
+
         const mode = this._pointer.mode;
         if (!mode) return;
-        const mod = this.getActiveModule();
 
         if (mode === 'pan' && e.button === 2 && !this._pointer.moved && this.tool !== 'select') {
             this.setTool('select');
@@ -1131,7 +1418,12 @@ export class SimulatorController {
         const [gfx, gfy] = this._screenToGridFloat(e.clientX, e.clientY);
         for (let i = mod.components.length - 1; i >= 0; i--) {
             const comp = mod.components[i];
-            if (!isPrimitive(comp.moduleId) && hitTestComponent(comp, gfx, gfy, this.project)) {
+            if (!hitTestComponent(comp, gfx, gfy, this.project)) continue;
+            if (comp.moduleId === 'ROM' || comp.moduleId === 'RAM') {
+                this.openMemoryDrawer(comp.id);
+                return;
+            }
+            if (!isPrimitive(comp.moduleId)) {
                 this.openModule(comp.moduleId);
                 return;
             }
@@ -1145,7 +1437,7 @@ export class SimulatorController {
         const sy = e.clientY - rect.top;
 
         const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-        const nextZoom = Math.max(0.25, Math.min(4.0, this.camera.zoom * factor));
+        const nextZoom = Math.max(0.25, Math.min(5.0, this.camera.zoom * factor));
         const ratio = nextZoom / this.camera.zoom;
 
         this.camera.offsetX = sx - (sx - this.camera.offsetX) * ratio;
@@ -1207,18 +1499,20 @@ export class SimulatorController {
             return;
         }
 
-        // User-bound INPUT_SWITCH hotkeys (ignore key repeat)
+        // User-bound INPUT_SWITCH & BUTTON hotkeys
         if (!e.altKey && k.length === 1) {
             const mod = this.getActiveModule();
             const boundSwitches = mod.components.filter(
                 (c) => c.moduleId === 'INPUT_SWITCH' && c.props?.hotkey && c.props.hotkey.toLowerCase() === k
             );
-            if (boundSwitches.length > 0) {
+            const boundButtons = mod.components.filter(
+                (c) => c.moduleId === 'BUTTON' && c.props?.hotkey && c.props.hotkey.toLowerCase() === k
+            );
+            if (boundSwitches.length > 0 || boundButtons.length > 0) {
                 e.preventDefault();
                 if (!e.repeat) {
-                    for (const sw of boundSwitches) {
-                        this._toggleSwitchComponent(sw);
-                    }
+                    for (const sw of boundSwitches) this._toggleSwitchComponent(sw);
+                    for (const btn of boundButtons) this._setButtonPressed(btn, true);
                     this._emitUi();
                 }
                 return;
@@ -1234,14 +1528,27 @@ export class SimulatorController {
             this._emitUi();
         } else if (k === 'delete' || k === 'backspace') {
             this.deleteSelection();
-        } else if (k >= '1' && k <= '6') {
+        } else {
             const prim = Object.values(PRIMITIVES).find((p) => p.shortcut === k);
             if (prim) this.setTool('place', prim.id);
         }
     }
 
     _handleKeyUp(e) {
-        if (e.code === 'Space') this._spaceDown = false;
+        if (e.code === 'Space') {
+            this._spaceDown = false;
+            return;
+        }
+        const k = e.key.toLowerCase();
+        if (k.length === 1) {
+            const mod = this.getActiveModule();
+            if (!mod) return;
+            for (const btn of mod.components) {
+                if (btn.moduleId === 'BUTTON' && btn.props?.hotkey && btn.props.hotkey.toLowerCase() === k) {
+                    this._setButtonPressed(btn, false);
+                }
+            }
+        }
     }
 
     _createInstance(moduleId, x, y, rotation) {
@@ -1266,43 +1573,110 @@ export class SimulatorController {
             rotation,
             scaleShift: mod?.defaultScaleShift ?? 0,
             useEmulation: !!(mod?.emulatorId && !hasInternalLogic),
+            xrayMode: 'inherit',
+            labelMode: 'inherit',
             props: { label: '' },
         };
     }
+
+    // --- High-Speed Interleaved Simulation Loop ---
 
     _tick(ts) {
         const dt = Math.min(0.1, (ts - this._lastFrameTs) / 1000);
         this._lastFrameTs = ts;
 
         if (this.running && this.compilation) {
-            if (this.clockHz > 0 && this.compilation.clocks.length > 0) {
-                this._clockAccum += dt;
-                const halfPeriod = 0.5 / this.clockHz;
-                if (this._clockAccum >= halfPeriod) {
-                    this._clockAccum %= halfPeriod;
-                    this.tickClocks();
-                }
-            }
-
             const engine = this.compilation.engine;
-            if (engine.activeCount > 0) {
-                this._deltaAccum += dt * this.simRate;
-                if (this._deltaAccum >= 1) {
-                    const budget = Math.min(Math.floor(this._deltaAccum), 5000);
-                    this._deltaAccum -= Math.floor(this._deltaAccum);
-                    const steps = engine.propagate(budget);
+            const hasClocks = this.compilation.clocks.length > 0;
+            const frameStart = performance.now();
+
+            if (hasClocks && this.clockHz !== 0 && this.simRate > 60) {
+                // High-speed interleaved clock + propagation mode (supports up to 100kHz+ & MAX!)
+                let targetHalfEdges;
+                if (this.clockHz < 0) {
+                    // MAX (Uncapped) — run as many full settle cycles as fit in FRAME_SIM_BUDGET_MS
+                    targetHalfEdges = 1000000;
+                } else {
+                    this._clockAccum += dt * this.clockHz * 2;
+                    targetHalfEdges = Math.floor(this._clockAccum);
+                    this._clockAccum -= targetHalfEdges;
+                }
+
+                // Settle any pending pre-edge events first
+                if (engine.activeCount > 0) {
+                    this._deltasSinceStat += engine.propagate(256);
+                }
+
+                let ranHalfEdges = 0;
+                let clocksToggled = false;
+                while (ranHalfEdges < targetHalfEdges) {
+                    this._toggleClocksFast();
+                    clocksToggled = true;
+                    ranHalfEdges++;
+                    const steps = engine.propagate(256);
                     this._deltasSinceStat += steps;
+
+                    // Check wall-clock budget periodically to keep 60 FPS UI responsive
+                    if ((ranHalfEdges & 31) === 0 && performance.now() - frameStart >= FRAME_SIM_BUDGET_MS) {
+                        // Drop backlog if CPU can't keep up with requested clockHz
+                        this._clockAccum = 0;
+                        break;
+                    }
+                }
+                if (clocksToggled) {
+                    this._syncClockPropsToModel();
                 }
             } else {
-                this._deltaAccum = Math.min(1, this._deltaAccum + dt * this.simRate);
-                engine.isOscillating = false;
+                // Slow-motion wave mode OR manual clock mode
+                if (hasClocks && this.clockHz > 0) {
+                    this._clockAccum += dt * this.clockHz * 2;
+                    if (this._clockAccum >= 1) {
+                        this._clockAccum %= 1;
+                        this._toggleClocksFast();
+                        this._syncClockPropsToModel();
+                    }
+                }
+
+                if (engine.activeCount > 0) {
+                    this._deltaAccum += dt * this.simRate;
+                    if (this._deltaAccum >= 1) {
+                        const want = Math.floor(this._deltaAccum);
+                        this._deltaAccum -= want;
+                        let remaining = want;
+                        while (remaining > 0 && engine.activeCount > 0) {
+                            const chunk = Math.min(remaining, 1024);
+                            const steps = engine.propagate(chunk);
+                            this._deltasSinceStat += steps;
+                            remaining -= chunk;
+                            if (performance.now() - frameStart >= FRAME_SIM_BUDGET_MS) {
+                                this._deltaAccum = 0;
+                                break;
+                            }
+                        }
+                    }
+                } else {
+                    this._deltaAccum = Math.min(1, this._deltaAccum + dt * this.simRate);
+                    engine.isOscillating = false;
+                }
             }
         }
 
+        // Throttled live Memory Drawer refresh (~12 Hz)
+        if (this.openMemoryCompId) {
+            this._memTickTimer += dt;
+            if (this._memTickTimer >= 0.08) {
+                this._memTickTimer = 0;
+                this._emitMemorySnapshot();
+            }
+        }
+
+        // Throttled stats refresh (~4 Hz)
         this._statsTimer += dt;
         if (this._statsTimer >= 0.25) {
             this.deltasPerSec = Math.round(this._deltasSinceStat / this._statsTimer);
+            this.clockActualHz = Math.round((this._halfEdgesSinceStat / 2) / this._statsTimer);
             this._deltasSinceStat = 0;
+            this._halfEdgesSinceStat = 0;
             this._statsTimer = 0;
             this._emitUi();
         }
@@ -1322,6 +1696,8 @@ export class SimulatorController {
                 marquee: this.marquee,
                 ghost: this.ghost,
                 showInternals: this.showInternals,
+                showModuleLabels: this.showModuleLabels,
+                pressedButtons: this.pressedButtons,
                 standalonePortStates: this.standalonePortStates,
             });
             this.ctx.restore();
@@ -1344,9 +1720,7 @@ export class SimulatorController {
         };
 
         for (const c of activeMod.components) {
-            if (this.selection.components.has(c.id)) {
-                inc(c.x, c.y);
-            }
+            if (this.selection.components.has(c.id)) inc(c.x, c.y);
         }
         for (const w of activeMod.wires) {
             if (this.selection.wires.has(w.id)) {
@@ -1421,6 +1795,7 @@ export class SimulatorController {
         }));
 
         const engine = this.compilation?.engine;
+        const hygiene = this.compilation?.wireHygiene || { overlaps: [], redundantSplits: [] };
 
         return {
             modules,
@@ -1434,9 +1809,14 @@ export class SimulatorController {
             arrowStep: this.arrowStep,
             clockHz: this.clockHz,
             showInternals: this.showInternals,
+            showModuleLabels: this.showModuleLabels,
+            openMemoryCompId: this.openMemoryCompId,
             canUndo: this.undoStack.length > 0,
             canRedo: this.redoStack.length > 0,
             hasClipboard: !!this.clipboard,
+            wireIssuesCount: hygiene.overlaps.length + hygiene.redundantSplits.length,
+            wireOverlapsCount: hygiene.overlaps.length,
+            wireSplitsCount: hygiene.redundantSplits.length,
             selectionSummary: {
                 total: this._selectionCount(),
                 components: this.selection.components.size,
@@ -1453,6 +1833,7 @@ export class SimulatorController {
             stats: {
                 ...(this.compilation?.stats || { wires: 0, primitives: 0, behavioral: 0 }),
                 deltasPerSec: this.deltasPerSec,
+                clockActualHz: this.clockActualHz,
                 activeQueue: engine?.activeCount || 0,
                 isOscillating: !!engine?.isOscillating,
                 isPropagating: (engine?.activeCount || 0) > 0 && !engine?.isOscillating,

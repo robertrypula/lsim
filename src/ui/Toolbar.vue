@@ -15,6 +15,8 @@ const emit = defineEmits([
     'setArrowStep',
     'setClockHz',
     'toggleShowInternals',
+    'toggleShowModuleLabels',
+    'cleanWires',
     'undo',
     'redo',
     'resetView',
@@ -31,10 +33,10 @@ const LANE_PRESETS = [
 ];
 
 const ARROW_PRESETS = [
-    { value: 1, label: '1 unit (16px)' },
-    { value: 2, label: '2 units (32px)' },
-    { value: 4, label: '4 units (64px)' },
-    { value: 8, label: '8 units (128px)' },
+    { value: 1, label: '1 (8px)' },
+    { value: 2, label: '2 (16px)' },
+    { value: 4, label: '4 (32px)' },
+    { value: 8, label: '8 (64px)' },
 ];
 
 const SPEED_PRESETS = [
@@ -44,9 +46,9 @@ const SPEED_PRESETS = [
     { value: 5, label: '5 Δ/s (Wave)' },
     { value: 15, label: '15 Δ/s' },
     { value: 60, label: '60 Δ/s' },
-    { value: 1000, label: '1,000 Δ/s (Normal)' },
-    { value: 10000, label: '10k Δ/s (Fast)' },
-    { value: 100000, label: '100k Δ/s (Turbo)' },
+    { value: 1000, label: '1k Δ/s' },
+    { value: 100000, label: '100k Δ/s (Fast)' },
+    { value: 5000000, label: 'MAX Δ/s' },
 ];
 
 const CLOCK_PRESETS = [
@@ -56,8 +58,12 @@ const CLOCK_PRESETS = [
     { value: 2, label: '2 Hz' },
     { value: 5, label: '5 Hz' },
     { value: 10, label: '10 Hz' },
-    { value: 20, label: '20 Hz' },
     { value: 60, label: '60 Hz' },
+    { value: 1000, label: '1 kHz' },
+    { value: 10000, label: '10 kHz' },
+    { value: 50000, label: '50 kHz' },
+    { value: 100000, label: '100 kHz' },
+    { value: -1, label: 'MAX (Uncapped)' },
 ];
 
 const fileInput = ref(null);
@@ -79,7 +85,7 @@ function handleFile(e) {
 <template>
     <header class="toolbar">
         <div class="group">
-            <span class="brand">DTL Sim</span>
+            <span class="brand" title="lsim.pl — DTL Logic Simulator">lsim</span>
             <button
                 class="btn"
                 :class="{ active: ui.tool === 'select' }"
@@ -96,18 +102,17 @@ function handleFile(e) {
             >
                 Wire (W)
             </button>
-            <label class="inline-field" title="Parallel wires drawn per drag (1-unit bus pitch)">
-                <select
-                    class="tb-select"
-                    :value="ui.busLanes"
-                    @change="emit('setBusLanes', Number($event.target.value))"
-                >
-                    <option v-for="l in LANE_PRESETS" :key="l.value" :value="l.value">
-                        {{ l.label }}
-                    </option>
-                </select>
-            </label>
-            <label class="inline-field" title="Grid step moved per Arrow key press (also Duplicate step)">
+            <select
+                class="tb-select"
+                title="Parallel bus lanes drawn per drag (8px spacing)"
+                :value="ui.busLanes"
+                @change="emit('setBusLanes', Number($event.target.value))"
+            >
+                <option v-for="l in LANE_PRESETS" :key="l.value" :value="l.value">
+                    {{ l.label }}
+                </option>
+            </select>
+            <label class="inline-field" title="Grid step for Arrow keys and Ctrl+D duplicate">
                 <span>Step</span>
                 <select
                     class="tb-select"
@@ -119,6 +124,16 @@ function handleFile(e) {
                     </option>
                 </select>
             </label>
+            <button
+                class="btn"
+                :class="{ warn: ui.wireIssuesCount > 0 }"
+                :title="ui.wireIssuesCount > 0
+                    ? `Merge ${ui.wireOverlapsCount} overlap(s) and ${ui.wireSplitsCount} redundant inline split(s)`
+                    : 'Merge overlapping or fragmented straight wires'"
+                @click="emit('cleanWires')"
+            >
+                Clean Wires<span v-if="ui.wireIssuesCount > 0" class="count-tag">{{ ui.wireIssuesCount }}</span>
+            </button>
         </div>
 
         <div class="sep"></div>
@@ -133,7 +148,7 @@ function handleFile(e) {
             <button class="btn" title="Toggle all CLOCK elements" @click="emit('tickClocks')">
                 Tick CLK
             </button>
-            <label class="inline-field" title="Simulation speed in delta-cycles per second">
+            <label class="inline-field" title="Propagation speed (use 0.5-5 Δ/s for slow-motion wave stepping)">
                 <span>Speed</span>
                 <select
                     class="tb-select"
@@ -145,7 +160,7 @@ function handleFile(e) {
                     </option>
                 </select>
             </label>
-            <label class="inline-field" title="Auto clock frequency">
+            <label class="inline-field" title="Target clock frequency (interleaved high-speed up to MAX)">
                 <span>CLK</span>
                 <select
                     class="tb-select"
@@ -165,10 +180,18 @@ function handleFile(e) {
             <button
                 class="btn"
                 :class="{ active: ui.showInternals }"
-                title="Recursively show live submodule internals inside module boxes"
+                title="Global X-Ray Internals toggle (can be overridden per module instance)"
                 @click="emit('toggleShowInternals')"
             >
                 X-Ray
+            </button>
+            <button
+                class="btn"
+                :class="{ active: ui.showModuleLabels }"
+                title="Global Module Labels toggle (can be overridden per module instance)"
+                @click="emit('toggleShowModuleLabels')"
+            >
+                Labels
             </button>
             <span v-if="ui.stats.isOscillating" class="pill warn" title="Circuit has not stabilized">
                 OSCILLATING
@@ -189,7 +212,7 @@ function handleFile(e) {
             <button class="btn" @click="emit('resetView')">Reset View</button>
             <button class="btn" @click="emit('exportJson')">Export</button>
             <button class="btn" @click="triggerImport">Import</button>
-            <button class="btn danger" title="Restore starter NAND2 demo" @click="emit('resetDemo')">Reset Demo</button>
+            <button class="btn danger" title="Restore starter NAND2 demo" @click="emit('resetDemo')">Reset</button>
             <input ref="fileInput" type="file" accept=".json" style="display: none" @change="handleFile" />
         </div>
     </header>
@@ -202,20 +225,21 @@ function handleFile(e) {
     border-bottom: 1px solid var(--border);
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
     padding: 0 10px;
     overflow-x: auto;
 }
 .brand {
-    font-weight: 700;
+    font-weight: 800;
+    font-size: 14px;
     color: var(--accent);
     margin-right: 4px;
-    letter-spacing: 0.3px;
+    letter-spacing: 0.4px;
 }
 .group {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
 }
 .sep {
     width: 1px;
@@ -234,12 +258,25 @@ function handleFile(e) {
     background: #0f172a;
     border: 1px solid var(--border);
     border-radius: 4px;
-    padding: 3px 6px;
+    padding: 3px 5px;
     cursor: pointer;
 }
 .tb-select:focus {
     outline: none;
     border-color: var(--accent);
+}
+.btn.warn {
+    border-color: rgba(245, 158, 11, 0.7);
+    background: rgba(245, 158, 11, 0.14);
+    color: #fde68a;
+}
+.count-tag {
+    background: rgba(245, 158, 11, 0.35);
+    color: #fef3c7;
+    font-family: monospace;
+    font-size: 10px;
+    padding: 0 4px;
+    border-radius: 3px;
 }
 .pill {
     font-size: 10px;

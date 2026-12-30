@@ -6,23 +6,34 @@ defineProps({
 });
 
 const emit = defineEmits(['place', 'openModule', 'newModule', 'editModule']);
+
+const GROUPS = [
+    { id: 'logic', title: 'DTL Logic' },
+    { id: 'io', title: 'Controls & Displays' },
+    { id: 'mem', title: 'Memory' },
+    { id: 'struct', title: 'Module & Notes' },
+];
+
+function itemsInGroup(groupId) {
+    return PRIMITIVE_LIST.filter((p) => p.group === groupId);
+}
 </script>
 
 <template>
     <aside class="sidebar">
-        <div class="section">
-            <div class="section-title">DTL Primitives</div>
+        <div v-for="g in GROUPS" :key="g.id" class="section">
+            <div class="section-title">{{ g.title }}</div>
             <div class="palette-list">
                 <button
-                    v-for="p in PRIMITIVE_LIST"
+                    v-for="p in itemsInGroup(g.id)"
                     :key="p.id"
                     class="palette-item"
                     :class="{ active: ui.tool === 'place' && ui.placeModuleId === p.id }"
                     @click="emit('place', p.id)"
                 >
-                    <span class="badge">{{ p.short }}</span>
+                    <span class="badge" :class="p.group">{{ p.short }}</span>
                     <span class="label">{{ p.name }}</span>
-                    <span class="key">{{ p.shortcut }}</span>
+                    <span class="key">{{ p.shortcut.toUpperCase() }}</span>
                 </button>
             </div>
         </div>
@@ -53,7 +64,7 @@ const emit = defineEmits(['place', 'openModule', 'newModule', 'editModule']);
                     <button class="icon-btn" title="Module settings" @click="emit('editModule', m)">⚙</button>
                 </div>
                 <div v-if="ui.modules.filter((x) => !x.isRoot).length === 0" class="empty-hint">
-                    No submodules yet. Click "+ New" to create one.
+                    No submodules yet. Click "+ New".
                 </div>
             </div>
         </div>
@@ -63,13 +74,11 @@ const emit = defineEmits(['place', 'openModule', 'newModule', 'editModule']);
         </div>
 
         <div class="help-box">
-            <div><strong>DTL Rules</strong></div>
-            <div>• Always put a <strong>Diode</strong> before an <strong>Inverter</strong></div>
-            <div>• Always finish stages with an <strong>Inverter</strong></div>
-            <div>• Click switches to toggle <code>1 / 0</code></div>
-            <div>• Box-drag bus ends + <code>Arrows</code> to stretch</div>
+            <div><strong>Quick Controls</strong></div>
+            <div>• Double-click <strong>ROM/RAM</strong> for live editor</div>
             <div>• <code>Ctrl+C/V/D</code> copy, paste, duplicate</div>
-            <div>• Press <code>R</code> to rotate or flip bus corner</div>
+            <div>• Box-drag bus ends + <code>Arrows</code></div>
+            <div>• <code>R</code> rotate / flip bus corner</div>
             <div v-if="ui.isSubmoduleView" class="sub-tip">
                 Submodule view: click any <strong>PORT</strong> diamond to toggle a test input.
             </div>
@@ -79,13 +88,13 @@ const emit = defineEmits(['place', 'openModule', 'newModule', 'editModule']);
 
 <style scoped>
 .sidebar {
-    width: 228px;
+    width: 224px;
     background: var(--panel-alt);
     border-right: 1px solid var(--border);
     display: flex;
     flex-direction: column;
-    padding: 10px;
-    gap: 14px;
+    padding: 8px 9px;
+    gap: 10px;
     overflow-y: auto;
     flex-shrink: 0;
 }
@@ -93,15 +102,15 @@ const emit = defineEmits(['place', 'openModule', 'newModule', 'editModule']);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 6px;
+    margin-bottom: 5px;
 }
 .section-title {
-    font-size: 11px;
+    font-size: 10px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.6px;
     color: var(--muted);
-    margin-bottom: 6px;
+    margin-bottom: 4px;
 }
 .section-head .section-title {
     margin-bottom: 0;
@@ -109,16 +118,16 @@ const emit = defineEmits(['place', 'openModule', 'newModule', 'editModule']);
 .palette-list {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 3px;
 }
 .palette-item {
     background: var(--panel);
     border: 1px solid var(--border);
     border-radius: 5px;
-    padding: 6px 8px;
+    padding: 5px 7px;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
     cursor: pointer;
     text-align: left;
 }
@@ -139,7 +148,7 @@ const emit = defineEmits(['place', 'openModule', 'newModule', 'editModule']);
     min-width: 0;
 }
 .badge {
-    font-size: 10px;
+    font-size: 9px;
     font-weight: 700;
     font-family: monospace;
     background: #0f172a;
@@ -147,8 +156,17 @@ const emit = defineEmits(['place', 'openModule', 'newModule', 'editModule']);
     border: 1px solid #334155;
     border-radius: 3px;
     padding: 1px 4px;
-    min-width: 30px;
+    min-width: 34px;
     text-align: center;
+}
+.badge.mem {
+    color: #c4b5fd;
+}
+.badge.io {
+    color: #7dd3fc;
+}
+.badge.struct {
+    color: #fde68a;
 }
 .badge.mod {
     color: #c4b5fd;
@@ -158,6 +176,7 @@ const emit = defineEmits(['place', 'openModule', 'newModule', 'editModule']);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-size: 12px;
 }
 .key {
     font-size: 10px;
@@ -172,7 +191,7 @@ const emit = defineEmits(['place', 'openModule', 'newModule', 'editModule']);
     background: var(--panel);
     border: 1px solid var(--border);
     border-radius: 5px;
-    padding: 0 7px;
+    padding: 0 6px;
     cursor: pointer;
     color: var(--muted);
 }
@@ -194,19 +213,19 @@ const emit = defineEmits(['place', 'openModule', 'newModule', 'editModule']);
     border: 1px solid rgba(245, 158, 11, 0.5);
     color: #fde68a;
     border-radius: 5px;
-    padding: 7px 9px;
+    padding: 6px 8px;
     font-size: 11px;
-    line-height: 1.4;
+    line-height: 1.35;
 }
 .help-box {
     margin-top: auto;
     background: rgba(15, 23, 42, 0.6);
     border: 1px solid var(--border);
     border-radius: 6px;
-    padding: 8px 10px;
+    padding: 7px 9px;
     font-size: 11px;
     color: var(--muted);
-    line-height: 1.55;
+    line-height: 1.5;
 }
 .help-box code {
     color: var(--text);
@@ -215,7 +234,7 @@ const emit = defineEmits(['place', 'openModule', 'newModule', 'editModule']);
     border-radius: 3px;
 }
 .sub-tip {
-    margin-top: 6px;
+    margin-top: 5px;
     color: #fde68a;
 }
 </style>

@@ -1,14 +1,14 @@
 import { DtlEngine, DtlNodeType } from './dtlEngine.js';
 import { PRIMITIVES, PinRole, isPrimitive } from './model.js';
-import { getComponentWorldPins, computeJunctionDots } from './geometry.js';
+import { getComponentWorldPins, computeJunctionDots, analyzeWireHygiene } from './geometry.js';
+import { maskForBits } from './memoryFormat.js';
 import { EMULATORS } from '../emulators/index.js';
 
-// Bitmask flags for the Two-Net-Class Electrical Rule Check (ERC)
-const ERC_SIGNAL_DRIVER = 1 << 0; // INVERTER.out, SWITCH, CLOCK, EMULATED.out
-const ERC_SIGNAL_LOAD = 1 << 1;   // DIODE.in, LED, EMULATED.in
-const ERC_BASE_DRIVER = 1 << 2;   // DIODE.out
-const ERC_BASE_LOAD = 1 << 3;     // INVERTER.in
-const ERC_MODULE_PORT = 1 << 4;   // Any submodule PORT boundary (Option B)
+const ERC_SIGNAL_DRIVER = 1 << 0;
+const ERC_SIGNAL_LOAD = 1 << 1;
+const ERC_BASE_DRIVER = 1 << 2;
+const ERC_BASE_LOAD = 1 << 3;
+const ERC_MODULE_PORT = 1 << 4;
 
 class DisjointSet {
     constructor() {
@@ -33,16 +33,84 @@ class DisjointSet {
     }
 }
 
-/**
- * Two-Pass Global Disjoint-Set (DSU) Compiler with Option B Two-Net-Class ERC.
- *
- * - Pass 1 flattens all non-emulated submodules into ONE shared DSU (submodules are
- *   completely invisible to DtlEngine at runtime) and collects electrical pin roles.
- * - Pass 2 resolves dense engine wire IDs, runs Two-Net-Class ERC per global net
- *   (clamping hard-error nets to 0 at compile time — zero runtime cost), warms up
- *   initial wire states from the previous compilation so untouched discrete flip-flops
- *   keep their state, and compiles `DtlEngine`.
- */
+function createRomEmulator(addrBits, dataBits) {
+    const mask = maskForBits(dataBits);
+    const size = 1 << addrBits;
+    return {
+        createState(comp) {
+            const mem = new Uint16Array(size);
+            const raw = comp.props?.data || [];
+            for (let i = 0; i < Math.min(size, raw.length); i++) {
+                mem[i] = (Number(raw[i]) || 0) & mask;
+            }
+            return { mem, lastAddr: 0, addrBits, dataBits, kind: 'ROM' };
+        },
+        emulate(wires, inWires, outBuf, state) {
+            let addr = 0;
+            for (let i = 0; i < addrBits; i++) {
+                const w = inWires[i];
+                if (w >= 0 && wires[w]) addr |= 1 << i;
+            }
+            state.lastAddr = addr;
+            const val = state.mem[addr] & mask;
+            for (let i = 0; i < dataBits; i++) {
+                outBuf[i] = (val >> i) & 1;
+            }
+        },
+    };
+}
+
+function createRamEmulator(addrBits, dataBits, trigger) {
+    const mask = maskForBits(dataBits);
+    const size = 1 << addrBits;
+    const isRising = trigger !== 'level';
+    const addrOffset = isRising ? 2 : 1;
+    const dataInOffset = addrOffset + addrBits;
+
+    return {
+        createState(comp) {
+            const mem = new Uint16Array(size);
+            const raw = comp.props?.data || [];
+            for (let i = 0; i < Math.min(size, raw.length); i++) {
+                mem[i] = (Number(raw[i]) || 0) & mask;
+            }
+            return { mem, lastAddr: 0, prevClk: 0, addrBits, dataBits, trigger, kind: 'RAM' };
+        },
+        emulate(wires, inWires, outBuf, state) {
+            const clk = isRising ? (inWires[0] >= 0 ? wires[inWires[0]] : 0) : 0;
+            const weIdx = isRising ? 1 : 0;
+            const we = inWires[weIdx] >= 0 ? wires[inWires[weIdx]] : 0;
+
+            let addr = 0;
+            for (let i = 0; i < addrBits; i++) {
+                const w = inWires[addrOffset + i];
+                if (w >= 0 && wires[w]) addr |= 1 << i;
+            }
+            state.lastAddr = addr;
+
+            let dIn = 0;
+            for (let i = 0; i < dataBits; i++) {
+                const w = inWires[dataInOffset + i];
+                if (w >= 0 && wires[w]) dIn |= 1 << i;
+            }
+
+            if (isRising) {
+                if (clk === 1 && state.prevClk === 0 && we === 1) {
+                    state.mem[addr] = dIn & mask;
+                }
+                state.prevClk = clk;
+            } else if (we === 1) {
+                state.mem[addr] = dIn & mask;
+            }
+
+            const val = state.mem[addr] & mask;
+            for (let i = 0; i < dataBits; i++) {
+                outBuf[i] = (val >> i) & 1;
+            }
+        },
+    };
+}
+
 export function compileProject(
     project,
     activeModuleId,
@@ -53,12 +121,12 @@ export function compileProject(
     } = {}
 ) {
     const dsu = new DisjointSet();
-    const pendingPrimitives = [];  // { type, inDsu, outDsu }
-    const pendingBehavioral = [];  // { instancePath, emulator, inDsu, outDsu }
-    const pendingExtDrivers = [];  // { instancePath, compId, dsuNode, initialClosed, isClock }
-    const pullUpDsuNodes = [];     // dsuNode[]
-    const ercTags = [];            // { dsuNode, flag, isBaseLoad, scope }
-    const rawViews = new Map();    // instancePath -> { moduleId, pointToDsu, wireToDsu, junctionDots }
+    const pendingPrimitives = [];
+    const pendingBehavioral = []; // { instancePath, compId, parentPath, emulator, comp, inDsu, outDsu }
+    const pendingExtDrivers = [];
+    const pullUpDsuNodes = [];
+    const ercTags = [];
+    const rawViews = new Map();
 
     const rootMod = project.modules[activeModuleId];
     if (!rootMod) {
@@ -71,6 +139,7 @@ export function compileProject(
             errorWires: new Set(),
             floatingWires: new Set(),
             ercErrors: [],
+            wireHygiene: { overlaps: [], redundantSplits: [] },
             stats: { wires: 0, primitives: 0, behavioral: 0 },
         };
     }
@@ -93,7 +162,6 @@ export function compileProject(
             return id;
         };
 
-        // 1. Wires inside this module
         const wireToDsu = new Map();
         for (const w of moduleDef.wires) {
             const p1 = getPointDsu(w.x1, w.y1);
@@ -102,7 +170,6 @@ export function compileProject(
             wireToDsu.set(w.id, p1);
         }
 
-        // 2. Components inside this module
         for (const comp of moduleDef.components) {
             const pins = getComponentWorldPins(comp, project);
             const pinDsu = pins.map((p) => getPointDsu(p.wx, p.wy));
@@ -133,7 +200,6 @@ export function compileProject(
                     if (parentPortDsuMap && parentPortDsuMap.has(portId)) {
                         dsu.union(pinDsu[0], parentPortDsuMap.get(portId));
                     } else if (!parentPortDsuMap) {
-                        // Standalone submodule test mode: allow clicking PORT diamonds to pull LOW
                         pullUpDsuNodes.push(pinDsu[0]);
                         const closed = !!portTestStates.get(comp.id);
                         pendingExtDrivers.push({
@@ -145,12 +211,40 @@ export function compileProject(
                         });
                     }
                 } else if (prim.isExternalDriver) {
+                    // For momentary BUTTON: activeHigh rests LOW (closed=true), activeLow rests HIGH (closed=false)
+                    const initialClosed = prim.isMomentary
+                        ? (comp.props?.activeHigh !== false)
+                        : !!comp.props?.closed;
                     pendingExtDrivers.push({
                         instancePath,
                         compId: comp.id,
                         dsuNode: pinDsu[0],
-                        initialClosed: !!comp.props?.closed,
+                        initialClosed,
                         isClock: !!prim.isClock,
+                    });
+                } else if (prim.isMemory) {
+                    const addrBits = Math.max(1, Math.min(10, Number(comp.props?.addrBits) || (comp.moduleId === 'ROM' ? 8 : 5)));
+                    const dataBits = Math.max(1, Math.min(16, Number(comp.props?.dataBits) || 5));
+                    const inDsu = [];
+                    const outDsu = [];
+                    for (let i = 0; i < pins.length; i++) {
+                        if (pins[i].kind === 'dataOut') outDsu.push(pinDsu[i]);
+                        else inDsu.push(pinDsu[i]);
+                    }
+                    const memPath = `${instancePath}/${comp.id}`;
+                    const emulator = comp.moduleId === 'ROM'
+                        ? createRomEmulator(addrBits, dataBits)
+                        : createRamEmulator(addrBits, dataBits, comp.props?.trigger || 'rising');
+
+                    pendingBehavioral.push({
+                        instancePath: memPath,
+                        parentPath: instancePath,
+                        compId: comp.id,
+                        emulator,
+                        comp,
+                        inDsu,
+                        outDsu,
+                        isBuiltInMemory: true,
                     });
                 } else if (prim.dtlNodeType !== undefined) {
                     pendingPrimitives.push({
@@ -160,7 +254,6 @@ export function compileProject(
                     });
                 }
             } else {
-                // User submodule instance
                 const childMod = project.modules[comp.moduleId];
                 if (!childMod || ancestors.has(childMod.id)) continue;
 
@@ -168,7 +261,6 @@ export function compileProject(
                 const emuId = comp.useEmulation && childMod.emulatorId ? childMod.emulatorId : '';
                 const emulator = emuId ? EMULATORS[emuId] : null;
 
-                // Option B: every module boundary pin is tagged as a module PORT
                 for (let i = 0; i < pinDsu.length; i++) {
                     addErcTag(pinDsu[i], ERC_MODULE_PORT, moduleDef.name);
                 }
@@ -193,9 +285,13 @@ export function compileProject(
 
                     pendingBehavioral.push({
                         instancePath: childPath,
+                        parentPath: instancePath,
+                        compId: comp.id,
                         emulator,
+                        comp,
                         inDsu,
                         outDsu,
+                        isBuiltInMemory: false,
                     });
                 } else {
                     const childPortBindings = new Map();
@@ -241,7 +337,6 @@ export function compileProject(
 
     const totalWires = engine._numWires;
 
-    // Evaluate Two-Net-Class ERC per global wire
     const netMasks = new Uint8Array(totalWires);
     const baseLoadCounts = new Uint16Array(totalWires);
     const netScope = new Array(totalWires);
@@ -268,9 +363,9 @@ export function compileProject(
 
         if (hasSignal && hasBase) {
             if ((mask & ERC_SIGNAL_DRIVER) && (mask & ERC_BASE_LOAD)) {
-                reasons.push('Signal driver (Inverter/Switch/Clock) wired directly to Inverter base — insert a Diode.');
+                reasons.push('Signal driver (Inverter/Switch/Button/Clock/ROM/RAM) wired directly to Inverter base — insert a Diode.');
             } else if ((mask & ERC_BASE_DRIVER) && (mask & ERC_SIGNAL_LOAD)) {
-                reasons.push('Diode output wired directly to a logic load (LED/Diode/Module) — add an Inverter stage.');
+                reasons.push('Diode output wired directly to a logic load — add an Inverter stage.');
             } else if ((mask & ERC_BASE_DRIVER) && (mask & ERC_SIGNAL_DRIVER)) {
                 reasons.push('Diode output shorted directly to a Signal driver — add an Inverter stage.');
             } else {
@@ -288,7 +383,6 @@ export function compileProject(
 
         if (reasons.length > 0) {
             errorWires.add(wid);
-            // Force user to fix the illegal connection by clamping it to 0 (like real BJT clamping)
             engine.clampWireLow(wid);
             for (const message of reasons) {
                 ercErrors.push({ wireId: wid, scope, message });
@@ -313,7 +407,7 @@ export function compileProject(
         }
     }
 
-    // Emit primitives — skip diodes with a floating cathode (open wire cannot sink base current)
+    // Emit primitives — skip diodes with a floating cathode
     for (const p of pendingPrimitives) {
         const inWid = resolveWireId(p.inDsu);
         const outWid = resolveWireId(p.outDsu);
@@ -321,29 +415,6 @@ export function compileProject(
             continue;
         }
         engine.addNode(p.type, inWid, outWid);
-    }
-
-    // Emit behavioral nodes with persistent state isolated per instancePath
-    const activeBehavioralPaths = new Set();
-    for (const b of pendingBehavioral) {
-        activeBehavioralPaths.add(b.instancePath);
-        let state = behavioralStates.get(b.instancePath);
-        if (!state) {
-            state = b.emulator.createState ? b.emulator.createState() : {};
-            behavioralStates.set(b.instancePath, state);
-        }
-        engine.addBehavioralNode({
-            inWires: b.inDsu.map((d) => {
-                const wid = resolveWireId(d);
-                return wid >= 0 && floatingWires.has(wid) ? -1 : wid;
-            }),
-            outWires: b.outDsu.map((d) => resolveWireId(d)),
-            emulate: b.emulator.emulate,
-            state,
-        });
-    }
-    for (const key of behavioralStates.keys()) {
-        if (!activeBehavioralPaths.has(key)) behavioralStates.delete(key);
     }
 
     // Build final instanceViews & collect warm-restart wire seeds
@@ -370,8 +441,59 @@ export function compileProject(
             pointToEngineId,
             wireToEngineId,
             compToExtDriverId: new Map(),
+            compToBehavioralIdx: new Map(),
+            compToBehavioralState: new Map(),
             junctionDots: raw.junctionDots,
         });
+    }
+
+    // Emit behavioral nodes (emulated submodules + built-in ROM/RAM)
+    const activeBehavioralPaths = new Set();
+    for (const b of pendingBehavioral) {
+        activeBehavioralPaths.add(b.instancePath);
+        let state = behavioralStates.get(b.instancePath);
+
+        if (b.isBuiltInMemory) {
+            const addrBits = Math.max(1, Math.min(10, Number(b.comp.props?.addrBits) || (b.comp.moduleId === 'ROM' ? 8 : 5)));
+            const dataBits = Math.max(1, Math.min(16, Number(b.comp.props?.dataBits) || 5));
+            const size = 1 << addrBits;
+            const mask = maskForBits(dataBits);
+
+            if (!state || state.kind !== b.comp.moduleId || state.addrBits !== addrBits || state.dataBits !== dataBits) {
+                state = b.emulator.createState(b.comp);
+                behavioralStates.set(b.instancePath, state);
+            } else if (b.comp.moduleId === 'ROM') {
+                // Keep ROM synchronized with comp.props.data
+                const raw = b.comp.props?.data || [];
+                for (let i = 0; i < size; i++) {
+                    state.mem[i] = (Number(raw[i]) || 0) & mask;
+                }
+            } else if (b.comp.moduleId === 'RAM') {
+                state.trigger = b.comp.props?.trigger || 'rising';
+            }
+        } else if (!state) {
+            state = b.emulator.createState ? b.emulator.createState() : {};
+            behavioralStates.set(b.instancePath, state);
+        }
+
+        const bIdx = engine.addBehavioralNode({
+            inWires: b.inDsu.map((d) => {
+                const wid = resolveWireId(d);
+                return wid >= 0 && floatingWires.has(wid) ? -1 : wid;
+            }),
+            outWires: b.outDsu.map((d) => resolveWireId(d)),
+            emulate: b.emulator.emulate,
+            state,
+        });
+
+        const parentView = instanceViews.get(b.parentPath);
+        if (parentView) {
+            parentView.compToBehavioralIdx.set(b.compId, bIdx);
+            parentView.compToBehavioralState.set(b.compId, state);
+        }
+    }
+    for (const key of behavioralStates.keys()) {
+        if (!activeBehavioralPaths.has(key)) behavioralStates.delete(key);
     }
 
     const clocks = [];
@@ -394,6 +516,7 @@ export function compileProject(
         errorWires,
         floatingWires,
         ercErrors,
+        wireHygiene: analyzeWireHygiene(rootMod, project),
         stats: {
             wires: engine.numWires,
             primitives: engine.numPrimitives,

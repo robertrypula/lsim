@@ -4,11 +4,13 @@ import { SimulatorController } from '../core/controller.js';
 import Toolbar from './Toolbar.vue';
 import Sidebar from './Sidebar.vue';
 import Inspector from './Inspector.vue';
+import MemoryDrawer from './MemoryDrawer.vue';
 import ModuleModal from './ModuleModal.vue';
 
 const canvasRef = ref(null);
 const ui = ref(null);
 const cursor = ref({ x: 0, y: 0, inside: false });
+const memorySnapshot = ref(null);
 
 const modalOpen = ref(false);
 const modalMode = ref('create');
@@ -20,6 +22,9 @@ const controller = new SimulatorController(
     },
     (pos) => {
         cursor.value = pos;
+    },
+    (mem) => {
+        memorySnapshot.value = mem;
     }
 );
 ui.value = controller.getUiSnapshot();
@@ -68,7 +73,7 @@ function handleExport() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'dtl-circuit.json';
+    a.download = 'circuit.lsim.json';
     a.click();
     URL.revokeObjectURL(url);
 }
@@ -96,6 +101,8 @@ function handleImport(text) {
             @set-arrow-step="(v) => controller.setArrowStep(v)"
             @set-clock-hz="(v) => controller.setClockHz(v)"
             @toggle-show-internals="controller.toggleShowInternals()"
+            @toggle-show-module-labels="controller.toggleShowModuleLabels()"
+            @clean-wires="controller.cleanActiveWires()"
             @undo="controller.undo()"
             @redo="controller.redo()"
             @reset-view="controller.resetView()"
@@ -131,6 +138,14 @@ function handleImport(text) {
                 <div class="canvas-wrap">
                     <canvas ref="canvasRef" class="sim-canvas"></canvas>
                 </div>
+
+                <MemoryDrawer
+                    :memory="memorySnapshot"
+                    @close="controller.closeMemoryDrawer()"
+                    @edit-word="({ compId, addr, value }) => controller.editMemoryWord(compId, addr, value)"
+                    @import-hex="({ compId, text }) => controller.importMemoryFalstadHex(compId, text)"
+                    @clear="(compId) => controller.clearMemory(compId)"
+                />
             </main>
 
             <Inspector
@@ -141,6 +156,7 @@ function handleImport(text) {
                 @duplicate="controller.duplicateSelection()"
                 @delete="controller.deleteSelection()"
                 @open-module="(id) => controller.openModule(id)"
+                @open-memory="(id) => controller.openMemoryDrawer(id)"
             />
         </div>
 
