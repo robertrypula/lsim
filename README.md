@@ -9,6 +9,12 @@ npm install
 npm run dev
 ```
 
+## Highlights (v10.3)
+
+- **Ribbon Tabbed Header (`Build` | `Sim` | `View` | `File`)** — Organized controls into a compact two-row Ribbon with an always-pinned Quick Access bar (`Select`, `Wire`, `Run/Pause`, `Step Δ`, `Undo/Redo`, live status pills) and a collapsible context strip so smaller screens stay clean and uncluttered.
+- **Collapsible Side Panels & Layout Persistence** — One-click toggle buttons for **Sidebar** and **Inspector** (both in the `View` ribbon and on the edges of the module tab bar), with panel widths, visibility, and active ribbon tab persisted across reloads.
+- **Reset Simulation States** — Added `Reset States` in the `Sim` ribbon to cold-reset discrete latches, flip-flops, and RAM/emulated states without losing your schematic.
+
 ## Highlights (v10.2)
 
 - **X/Y Component Flipping (`X` / `Y`)** — Mirror any primitive, diagonal diode, or submodule horizontally (`X`) or vertically (`Y`) in screen space (both during placement and on selected components) while keeping component footprints in place and all labels, pin names, and displays upright.

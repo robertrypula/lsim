@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, onBeforeUnmount } from 'vue';
+import { ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import { SimulatorController } from '../core/controller.js';
 import { useScrollFade } from './use-scroll-fade.js';
 import Toolbar from './Toolbar.vue';
@@ -8,6 +8,20 @@ import Inspector from './Inspector.vue';
 import MemoryDrawer from './MemoryDrawer.vue';
 import ModuleModal from './ModuleModal.vue';
 
+const LAYOUT_STORAGE_KEY = 'lsim_ui_layout_v1';
+
+function loadUiLayout() {
+    try {
+        const raw = localStorage.getItem(LAYOUT_STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+    } catch {
+        // Ignore storage read errors
+    }
+    return {};
+}
+
+const savedLayout = loadUiLayout();
+
 const canvasRef = ref(null);
 const tabsRef = ref(null);
 const ui = ref(null);
@@ -15,8 +29,33 @@ const cursor = ref({ x: 0, y: 0, inside: false });
 const zoomPercent = ref(100);
 const memorySnapshot = ref(null);
 
-const sidebarWidth = ref(224);
-const inspectorWidth = ref(266);
+const activeRibbonTab = ref(['build', 'sim', 'view', 'file'].includes(savedLayout.activeRibbonTab) ? savedLayout.activeRibbonTab : 'build');
+const ribbonCollapsed = ref(!!savedLayout.ribbonCollapsed);
+const showSidebar = ref(savedLayout.showSidebar !== false);
+const showInspector = ref(savedLayout.showInspector !== false);
+const sidebarWidth = ref(Math.max(170, Math.min(360, Number(savedLayout.sidebarWidth) || 232)));
+const inspectorWidth = ref(Math.max(210, Math.min(420, Number(savedLayout.inspectorWidth) || 266)));
+
+watch(
+    [activeRibbonTab, ribbonCollapsed, showSidebar, showInspector, sidebarWidth, inspectorWidth],
+    () => {
+        try {
+            localStorage.setItem(
+                LAYOUT_STORAGE_KEY,
+                JSON.stringify({
+                    activeRibbonTab: activeRibbonTab.value,
+                    ribbonCollapsed: ribbonCollapsed.value,
+                    showSidebar: showSidebar.value,
+                    showInspector: showInspector.value,
+                    sidebarWidth: sidebarWidth.value,
+                    inspectorWidth: inspectorWidth.value,
+                })
+            );
+        } catch {
+            // Ignore storage quota errors
+        }
+    }
+);
 
 const tabsFade = useScrollFade(tabsRef, 'x');
 
@@ -136,20 +175,35 @@ function handleImport(text) {
         <Toolbar
             :ui="ui"
             :zoom-percent="zoomPercent"
+            :active-tab="activeRibbonTab"
+            :ribbon-collapsed="ribbonCollapsed"
+            :show-sidebar="showSidebar"
+            :show-inspector="showInspector"
+            @update:active-tab="(t) => (activeRibbonTab = t)"
+            @toggle-ribbon="ribbonCollapsed = !ribbonCollapsed"
+            @toggle-sidebar="showSidebar = !showSidebar"
+            @toggle-inspector="showInspector = !showInspector"
             @set-tool="(t) => controller.setTool(t)"
             @set-bus-lanes="(n) => controller.setBusLanes(n)"
+            @set-arrow-step="(v) => controller.setArrowStep(v)"
+            @rotate="controller.rotateAction()"
+            @flip="(axis) => controller.flipAction(axis)"
+            @copy="controller.copySelection()"
+            @paste="controller.pasteClipboard()"
+            @duplicate="controller.duplicateSelection()"
+            @delete="controller.deleteSelection()"
+            @clean-wires="controller.cleanActiveWires()"
             @toggle-run="controller.toggleRun()"
             @step-delta="controller.stepDelta()"
             @tick-clocks="controller.tickClocks()"
             @set-sim-rate="(v) => controller.setSimRate(v)"
-            @set-arrow-step="(v) => controller.setArrowStep(v)"
             @set-clock-hz="(v) => controller.setClockHz(v)"
+            @reset-states="controller.resetSimulationStates()"
             @toggle-show-internals="controller.toggleShowInternals()"
             @toggle-show-module-labels="controller.toggleShowModuleLabels()"
             @toggle-show-module-bg="controller.toggleShowModuleBg()"
             @toggle-show-switch-internals="controller.toggleShowSwitchInternals()"
             @set-transistor-fx="(m) => controller.setTransistorFx(m)"
-            @clean-wires="controller.cleanActiveWires()"
             @undo="controller.undo()"
             @redo="controller.redo()"
             @zoom-in="controller.zoomIn()"
@@ -163,23 +217,38 @@ function handleImport(text) {
         />
 
         <div class="workspace">
-            <Sidebar
-                :ui="ui"
-                :width="sidebarWidth"
-                @place="(id) => controller.setTool('place', id)"
-                @open-module="(id) => controller.openModule(id)"
-                @new-module="openCreateModal"
-                @edit-module="openEditModal"
-                @fork-standard="(id) => controller.forkStandardModule(id)"
-            />
-            <div
-                class="v-resizer"
-                title="Drag to resize Sidebar"
-                @pointerdown.prevent="startSideResize('left', $event)"
-            ></div>
+            <template v-if="showSidebar">
+                <Sidebar
+                    :ui="ui"
+                    :width="sidebarWidth"
+                    @place="(id) => controller.setTool('place', id)"
+                    @open-module="(id) => controller.openModule(id)"
+                    @new-module="openCreateModal"
+                    @edit-module="openEditModal"
+                    @fork-standard="(id) => controller.forkStandardModule(id)"
+                />
+                <div
+                    class="v-resizer"
+                    title="Drag to resize Sidebar"
+                    @pointerdown.prevent="startSideResize('left', $event)"
+                ></div>
+            </template>
 
             <main class="center-pane">
                 <div class="tabs-shell">
+                    <button
+                        class="panel-toggle-btn left"
+                        :class="{ active: showSidebar }"
+                        :title="showSidebar ? 'Collapse left Sidebar' : 'Show left Sidebar'"
+                        aria-label="Toggle Sidebar"
+                        @click="showSidebar = !showSidebar"
+                    >
+                        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4">
+                            <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
+                            <line x1="5.5" y1="2.5" x2="5.5" y2="13.5" />
+                        </svg>
+                    </button>
+
                     <div
                         ref="tabsRef"
                         class="tabs-bar no-scrollbar"
@@ -205,6 +274,19 @@ function handleImport(text) {
                         </button>
                         <button class="tab add-tab" title="Create new submodule" @click="openCreateModal">+</button>
                     </div>
+
+                    <button
+                        class="panel-toggle-btn right"
+                        :class="{ active: showInspector }"
+                        :title="showInspector ? 'Collapse right Inspector' : 'Show right Inspector'"
+                        aria-label="Toggle Inspector"
+                        @click="showInspector = !showInspector"
+                    >
+                        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4">
+                            <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
+                            <line x1="10.5" y1="2.5" x2="10.5" y2="13.5" />
+                        </svg>
+                    </button>
                 </div>
 
                 <div v-if="ui.isReadOnlyView && ui.activeStandardModule" class="readonly-banner">
@@ -236,25 +318,27 @@ function handleImport(text) {
                 />
             </main>
 
-            <div
-                class="v-resizer"
-                title="Drag to resize Inspector"
-                @pointerdown.prevent="startSideResize('right', $event)"
-            ></div>
-            <Inspector
-                :ui="ui"
-                :cursor="cursor"
-                :width="inspectorWidth"
-                @update-comp="(patch) => controller.updateSelectedComponent(patch)"
-                @rotate="controller.rotateAction()"
-                @flip="(axis) => controller.flipAction(axis)"
-                @reverse-diode="controller.reverseSelectedDiode()"
-                @duplicate="controller.duplicateSelection()"
-                @delete="controller.deleteSelection()"
-                @open-module="(id) => controller.openModule(id)"
-                @open-memory="(id) => controller.openMemoryDrawer(id)"
-                @fork-standard="(id) => controller.forkStandardModule(id)"
-            />
+            <template v-if="showInspector">
+                <div
+                    class="v-resizer"
+                    title="Drag to resize Inspector"
+                    @pointerdown.prevent="startSideResize('right', $event)"
+                ></div>
+                <Inspector
+                    :ui="ui"
+                    :cursor="cursor"
+                    :width="inspectorWidth"
+                    @update-comp="(patch) => controller.updateSelectedComponent(patch)"
+                    @rotate="controller.rotateAction()"
+                    @flip="(axis) => controller.flipAction(axis)"
+                    @reverse-diode="controller.reverseSelectedDiode()"
+                    @duplicate="controller.duplicateSelection()"
+                    @delete="controller.deleteSelection()"
+                    @open-module="(id) => controller.openModule(id)"
+                    @open-memory="(id) => controller.openMemoryDrawer(id)"
+                    @fork-standard="(id) => controller.forkStandardModule(id)"
+                />
+            </template>
         </div>
 
         <ModuleModal
@@ -304,13 +388,42 @@ function handleImport(text) {
     background: #131c2e;
     border-bottom: 1px solid var(--border);
     flex-shrink: 0;
+    display: flex;
+    align-items: stretch;
     overflow: hidden;
 }
+.panel-toggle-btn {
+    width: 30px;
+    background: transparent;
+    border: none;
+    color: #64748b;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: color 0.12s, background 0.12s;
+}
+.panel-toggle-btn.left {
+    border-right: 1px solid rgba(51, 65, 85, 0.6);
+}
+.panel-toggle-btn.right {
+    border-left: 1px solid rgba(51, 65, 85, 0.6);
+}
+.panel-toggle-btn:hover {
+    color: var(--text);
+    background: rgba(148, 163, 184, 0.08);
+}
+.panel-toggle-btn.active {
+    color: var(--accent);
+}
 .tabs-bar {
+    flex: 1;
+    min-width: 0;
     height: 100%;
     display: flex;
     align-items: stretch;
-    padding: 0 8px;
+    padding: 0 6px;
     gap: 3px;
     overflow-x: auto;
     overflow-y: hidden;

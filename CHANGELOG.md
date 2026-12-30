@@ -2,6 +2,17 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.3] - 2026-12-30
+
+### Added
+- **Ribbon Tabbed UI (`src/ui/Toolbar.vue`)**:
+  - Top bar (`34 px`) featuring `lsim.pl`, version badge, GitHub link, four context tabs (`Build`, `Sim`, `View`, `File`), always-pinned Quick Access controls (`Select`, `Wire`, `Run/Pause`, `Step Δ`, `Undo`, `Redo`), live status pills (`OSCILLATING`, `WAVE`, `ERC`), and a ribbon collapse/expand toggle.
+  - Context ribbon strip (`38 px`) cleanly grouping `Build` (bus lanes, arrow step, rotate, flip X/Y, copy/paste/duplicate/delete, clean wires), `Sim` (clock tick, clock Hz, propagation speed, reset states), `View` (X-Ray, Box BG, SW X-Ray, Labels, FX, Zoom + Fit, panel toggles), and `File` (New, Demo, Export, Import).
+- **Collapsible Side Panels (`src/ui/App.vue`)**: toggle **Sidebar** and **Inspector** independently from the `View` ribbon or via edge icon buttons on the module tabs bar, automatically resizing the canvas and persisting panel sizes/visibility in `localStorage`.
+- `resetSimulationStates()` in `src/core/controller.js` (`Reset States` in `Sim` tab) to cold-reset latches, flip-flops, and runtime memory states without modifying the circuit.
+
+---
+
 ## [0.10.2] - 2026-12-30
 
 ### Added

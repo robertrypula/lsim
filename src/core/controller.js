@@ -1232,6 +1232,16 @@ export class SimulatorController {
         this.recompile({ warmRestart: false });
     }
 
+    resetSimulationStates() {
+        this.behavioralStates.clear();
+        this.standalonePortStates.clear();
+        this.transistorTracker.clear();
+        this._clockAccum = 0;
+        this._deltaAccum = 0;
+        this.statusMessage = 'Simulation states reset.';
+        this.recompile({ warmRestart: false });
+    }
+
     resetDemoProject() {
         this._pushUndo(this._snapshot());
         this.project = createStarterProject();
