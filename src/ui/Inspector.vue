@@ -1,12 +1,17 @@
 <script setup>
-import { computed } from 'vue';
+import { ref, computed } from 'vue';
+import { useScrollFade } from './useScrollFade.js';
 
 const props = defineProps({
     ui: { type: Object, required: true },
     cursor: { type: Object, required: true },
+    width: { type: Number, default: 266 },
 });
 
 const emit = defineEmits(['updateComp', 'rotate', 'duplicate', 'delete', 'openModule', 'openMemory']);
+
+const scrollRef = ref(null);
+const { fadeStart, fadeEnd } = useScrollFade(scrollRef, 'y');
 
 const SCALE_OPTIONS = [
     { shift: 0, label: '1x' },
@@ -21,14 +26,46 @@ const OVERRIDE_MODES = [
     { value: 'hide', label: 'Hide' },
 ];
 
+const PIN_SIDES = [
+    { value: 'left', label: 'Left' },
+    { value: 'right', label: 'Right' },
+    { value: 'top', label: 'Top' },
+    { value: 'bottom', label: 'Bottom' },
+];
+
+const PIN_PITCHES = [
+    { value: 1, label: 'Compact (1u / 8px)' },
+    { value: 2, label: 'Standard (2u / 16px)' },
+    { value: 4, label: 'Wide (4u / 32px)' },
+];
+
 const ADDR_BITS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-const DATA_BITS = [1, 2, 3, 4, 5, 6, 7, 8, 12, 16];
+const DATA_BITS = [1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 40, 48, 64];
 const RESERVED_KEYS = new Set(['v', 'w', 'r', 'p', 't', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0']);
 
 const hotkeyOverridesTool = computed(() => {
     const k = props.ui.selectedComponent?.props?.hotkey?.toLowerCase();
     return !!k && RESERVED_KEYS.has(k);
 });
+
+const isResizablePrim = computed(() => {
+    const id = props.ui.selectedComponent?.moduleId;
+    return ['SEVEN_SEG', 'BUS_DISPLAY', 'ROM', 'RAM'].includes(id);
+});
+
+function stepDim(axis, delta) {
+    const c = props.ui.selectedComponent;
+    if (!c?.layoutSize) return;
+    const key = axis === 'w' ? 'customWidth' : 'customHeight';
+    const cur = axis === 'w' ? c.layoutSize.width : c.layoutSize.height;
+    const min = axis === 'w' ? c.layoutSize.minW : c.layoutSize.minH;
+    const next = Math.max(min, cur + delta);
+    emit('updateComp', { props: { [key]: next } });
+}
+
+function resetDims() {
+    emit('updateComp', { props: { customWidth: 0, customHeight: 0 } });
+}
 
 function formatHz(hz) {
     if (hz >= 1000000) return `${(hz / 1000000).toFixed(2)} MHz`;
@@ -38,134 +75,173 @@ function formatHz(hz) {
 </script>
 
 <template>
-    <aside class="inspector">
-        <div class="inspector-head">
-            <span class="section-title">Inspector</span>
-            <span class="cursor-pill" title="Grid coordinates under cursor (1 unit = 8px)">
-                {{ cursor.inside ? `X:${cursor.x} Y:${cursor.y}` : 'Grid 8px' }}
-            </span>
-        </div>
-
-        <div v-if="ui.selectedComponent" class="card">
-            <div class="comp-header">
-                <strong>
-                    {{ ui.selectedComponent.isPrimitive ? ui.selectedComponent.moduleId : ui.selectedModuleDef?.name }}
-                </strong>
-                <span class="coords">({{ ui.selectedComponent.x }}, {{ ui.selectedComponent.y }})</span>
-            </div>
-
-            <div class="meta-grid">
-                <div><span>Origin</span><code>({{ ui.selectedComponent.x }}, {{ ui.selectedComponent.y }})</code></div>
-                <div v-if="ui.selectedModuleSize">
-                    <span>Size</span>
-                    <code>{{ ui.selectedModuleSize.width }}×{{ ui.selectedModuleSize.height }}</code>
-                </div>
-                <div v-else>
-                    <span>Rot</span>
-                    <code>{{ ui.selectedComponent.rotation * 90 }}°</code>
-                </div>
-            </div>
-
-            <div v-if="ui.selectedComponent.worldPins?.length && ui.selectedComponent.worldPins.length <= 10" class="pins-list">
-                <span class="pins-label">Pins:</span>
-                <span v-for="(p, idx) in ui.selectedComponent.worldPins" :key="idx" class="pin-chip">
-                    {{ p.name }}({{ p.x }},{{ p.y }})
+    <aside class="inspector-shell" :style="{ width: `${width}px` }">
+        <div
+            ref="scrollRef"
+            class="inspector"
+            :class="{ 'fade-y-top': fadeStart, 'fade-y-bottom': fadeEnd }"
+        >
+            <div class="inspector-head">
+                <span class="section-title">Inspector</span>
+                <span class="cursor-pill" title="Grid coordinates under cursor (1 unit = 8px)">
+                    {{ cursor.inside ? `X:${cursor.x} Y:${cursor.y}` : 'Grid 8px' }}
                 </span>
             </div>
 
-            <!-- TEXT note fields -->
-            <template v-if="ui.selectedComponent.moduleId === 'TEXT'">
-                <div class="field">
-                    <label>Text</label>
+            <div v-if="ui.selectedComponent" class="card">
+                <div class="comp-header">
+                    <strong>
+                        {{ ui.selectedComponent.isPrimitive ? ui.selectedComponent.moduleId : ui.selectedModuleDef?.name }}
+                    </strong>
+                    <span class="coords">({{ ui.selectedComponent.x }}, {{ ui.selectedComponent.y }})</span>
+                </div>
+
+                <div class="meta-grid">
+                    <div><span>Origin</span><code>({{ ui.selectedComponent.x }}, {{ ui.selectedComponent.y }})</code></div>
+                    <div v-if="ui.selectedModuleSize">
+                        <span>Size</span>
+                        <code>{{ ui.selectedModuleSize.width }}×{{ ui.selectedModuleSize.height }}</code>
+                    </div>
+                    <div v-else-if="ui.selectedComponent.layoutSize && isResizablePrim">
+                        <span>Size</span>
+                        <code>{{ ui.selectedComponent.layoutSize.width }}×{{ ui.selectedComponent.layoutSize.height }}</code>
+                    </div>
+                    <div v-else>
+                        <span>Rot</span>
+                        <code>{{ ui.selectedComponent.rotation * 90 }}°</code>
+                    </div>
+                </div>
+
+                <div v-if="ui.selectedComponent.worldPins?.length && ui.selectedComponent.worldPins.length <= 10" class="pins-list">
+                    <span class="pins-label">Pins:</span>
+                    <span v-for="(p, idx) in ui.selectedComponent.worldPins" :key="idx" class="pin-chip">
+                        {{ p.name }}({{ p.x }},{{ p.y }})
+                    </span>
+                </div>
+
+                <!-- TEXT note fields -->
+                <template v-if="ui.selectedComponent.moduleId === 'TEXT'">
+                    <div class="field">
+                        <label>Text</label>
+                        <input
+                            class="input"
+                            :value="ui.selectedComponent.props?.text || ''"
+                            @input="emit('updateComp', { props: { text: $event.target.value } })"
+                        />
+                    </div>
+                    <div class="field">
+                        <label>Font Size</label>
+                        <select
+                            class="select"
+                            :value="ui.selectedComponent.props?.fontSize || 16"
+                            @change="emit('updateComp', { props: { fontSize: Number($event.target.value) } })"
+                        >
+                            <option :value="12">Small (12px)</option>
+                            <option :value="16">Medium (16px)</option>
+                            <option :value="24">Large (24px)</option>
+                            <option :value="36">Title (36px)</option>
+                        </select>
+                    </div>
+                </template>
+
+                <!-- Label field -->
+                <div
+                    v-if="['INPUT_SWITCH', 'BUTTON', 'CLOCK', 'LED_PROBE', 'SEVEN_SEG', 'BUS_DISPLAY', 'ROM', 'RAM', 'PORT'].includes(ui.selectedComponent.moduleId) || !ui.selectedComponent.isPrimitive"
+                    class="field"
+                >
+                    <label>Label</label>
                     <input
                         class="input"
-                        :value="ui.selectedComponent.props?.text || ''"
-                        @input="emit('updateComp', { props: { text: $event.target.value } })"
+                        :value="ui.selectedComponent.props?.label || ''"
+                        @input="emit('updateComp', { props: { label: $event.target.value } })"
                     />
                 </div>
-                <div class="field">
-                    <label>Font Size</label>
+
+                <!-- Switch / Button / Clock lead distance -->
+                <div v-if="['INPUT_SWITCH', 'BUTTON', 'CLOCK'].includes(ui.selectedComponent.moduleId)" class="field">
+                    <label>Pin Lead Distance</label>
                     <select
                         class="select"
-                        :value="ui.selectedComponent.props?.fontSize || 16"
-                        @change="emit('updateComp', { props: { fontSize: Number($event.target.value) } })"
+                        :value="ui.selectedComponent.props?.lead ?? 1"
+                        @change="emit('updateComp', { props: { lead: Number($event.target.value) } })"
                     >
-                        <option :value="12">Small (12px)</option>
-                        <option :value="16">Medium (16px)</option>
-                        <option :value="24">Large (24px)</option>
-                        <option :value="36">Title (36px)</option>
+                        <option :value="0">Flush (0u)</option>
+                        <option :value="1">Tight (1u / 8px)</option>
+                        <option :value="2">Standard (2u / 16px)</option>
+                        <option :value="4">Long (4u / 32px)</option>
                     </select>
                 </div>
-            </template>
 
-            <!-- Label field for most components -->
-            <div
-                v-if="['INPUT_SWITCH', 'BUTTON', 'CLOCK', 'LED_PROBE', 'SEVEN_SEG', 'BUS_DISPLAY', 'ROM', 'RAM', 'PORT'].includes(ui.selectedComponent.moduleId) || !ui.selectedComponent.isPrimitive"
-                class="field"
-            >
-                <label>Label</label>
-                <input
-                    class="input"
-                    :value="ui.selectedComponent.props?.label || ''"
-                    @input="emit('updateComp', { props: { label: $event.target.value } })"
-                />
-            </div>
-
-            <!-- Switch & Button Hotkey -->
-            <div v-if="['INPUT_SWITCH', 'BUTTON'].includes(ui.selectedComponent.moduleId)" class="field">
-                <label>{{ ui.selectedComponent.moduleId === 'BUTTON' ? 'Hold Hotkey' : 'Toggle Hotkey' }}</label>
-                <div class="hotkey-row">
-                    <input
-                        class="input hotkey-input"
-                        maxlength="1"
-                        placeholder="Key"
-                        :value="(ui.selectedComponent.props?.hotkey || '').toUpperCase()"
-                        @input="emit('updateComp', { props: { hotkey: $event.target.value } })"
-                    />
-                    <button
-                        v-if="ui.selectedComponent.props?.hotkey"
-                        class="btn"
-                        @click="emit('updateComp', { props: { hotkey: '' } })"
-                    >
-                        Clear
-                    </button>
+                <!-- Switch & Button Hotkey -->
+                <div v-if="['INPUT_SWITCH', 'BUTTON'].includes(ui.selectedComponent.moduleId)" class="field">
+                    <label>{{ ui.selectedComponent.moduleId === 'BUTTON' ? 'Hold Hotkey' : 'Toggle Hotkey' }}</label>
+                    <div class="hotkey-row">
+                        <input
+                            class="input hotkey-input"
+                            maxlength="1"
+                            placeholder="Key"
+                            :value="(ui.selectedComponent.props?.hotkey || '').toUpperCase()"
+                            @input="emit('updateComp', { props: { hotkey: $event.target.value } })"
+                        />
+                        <button
+                            v-if="ui.selectedComponent.props?.hotkey"
+                            class="btn"
+                            @click="emit('updateComp', { props: { hotkey: '' } })"
+                        >
+                            Clear
+                        </button>
+                    </div>
+                    <span v-if="hotkeyOverridesTool" class="tiny-warn">
+                        Overrides built-in shortcut while in this module.
+                    </span>
                 </div>
-                <span v-if="hotkeyOverridesTool" class="tiny-warn">
-                    Overrides built-in shortcut while in this module.
-                </span>
-            </div>
 
-            <!-- Push Button polarity -->
-            <div v-if="ui.selectedComponent.moduleId === 'BUTTON'" class="field">
-                <label>Momentary Output</label>
-                <select
-                    class="select"
-                    :value="ui.selectedComponent.props?.activeHigh !== false ? 'high' : 'low'"
-                    @change="emit('updateComp', { props: { activeHigh: $event.target.value === 'high' } })"
-                >
-                    <option value="high">Pulse 1 (rests at 0)</option>
-                    <option value="low">Pulse 0 (rests at 1 / Active-Low)</option>
-                </select>
-            </div>
+                <!-- Push Button polarity -->
+                <div v-if="ui.selectedComponent.moduleId === 'BUTTON'" class="field">
+                    <label>Momentary Output</label>
+                    <select
+                        class="select"
+                        :value="ui.selectedComponent.props?.activeHigh !== false ? 'high' : 'low'"
+                        @change="emit('updateComp', { props: { activeHigh: $event.target.value === 'high' } })"
+                    >
+                        <option value="high">Pulse 1 (rests at 0)</option>
+                        <option value="low">Pulse 0 (rests at 1 / Active-Low)</option>
+                    </select>
+                </div>
 
-            <!-- SEVEN_SEG pitch -->
-            <div v-if="ui.selectedComponent.moduleId === 'SEVEN_SEG'" class="field">
-                <label>Pin Spacing</label>
-                <select
-                    class="select"
-                    :value="ui.selectedComponent.props?.pinPitch || 2"
-                    @change="emit('updateComp', { props: { pinPitch: Number($event.target.value) } })"
-                >
-                    <option :value="1">Dense (1 unit / 8px)</option>
-                    <option :value="2">Standard (2 units / 16px)</option>
-                </select>
-            </div>
-
-            <!-- BUS_DISPLAY config -->
-            <template v-if="ui.selectedComponent.moduleId === 'BUS_DISPLAY'">
-                <div class="field-row">
+                <!-- LED_PROBE lead & size (matrix-ready!) -->
+                <div v-if="ui.selectedComponent.moduleId === 'LED_PROBE'" class="field-row">
                     <div class="field">
-                        <label>Width</label>
+                        <label>Pin Lead</label>
+                        <select
+                            class="select"
+                            :value="ui.selectedComponent.props?.lead ?? 1"
+                            @change="emit('updateComp', { props: { lead: Number($event.target.value) } })"
+                        >
+                            <option :value="0">Flush (Matrix)</option>
+                            <option :value="1">Tight (1u)</option>
+                            <option :value="2">Compact (2u)</option>
+                            <option :value="4">Long (4u)</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>LED Size</label>
+                        <select
+                            class="select"
+                            :value="ui.selectedComponent.props?.size || 'md'"
+                            @change="emit('updateComp', { props: { size: $event.target.value } })"
+                        >
+                            <option value="sm">Small</option>
+                            <option value="md">Medium</option>
+                            <option value="lg">Large</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- BUS_DISPLAY width & format -->
+                <div v-if="ui.selectedComponent.moduleId === 'BUS_DISPLAY'" class="field-row">
+                    <div class="field">
+                        <label>Bus Bits</label>
                         <select
                             class="select"
                             :value="ui.selectedComponent.props?.bits || 5"
@@ -174,6 +250,8 @@ function formatHz(hz) {
                             <option :value="4">4-bit</option>
                             <option :value="5">5-bit</option>
                             <option :value="8">8-bit</option>
+                            <option :value="12">12-bit</option>
+                            <option :value="16">16-bit</option>
                         </select>
                     </div>
                     <div class="field">
@@ -189,241 +267,297 @@ function formatHz(hz) {
                         </select>
                     </div>
                 </div>
-                <div class="field">
-                    <label>Pin Spacing</label>
-                    <select
-                        class="select"
-                        :value="ui.selectedComponent.props?.pinPitch || 1"
-                        @change="emit('updateComp', { props: { pinPitch: Number($event.target.value) } })"
-                    >
-                        <option :value="1">Dense (1 unit / 8px)</option>
-                        <option :value="2">Standard (2 units / 16px)</option>
-                    </select>
-                </div>
-            </template>
 
-            <!-- ROM / RAM config -->
-            <template v-if="['ROM', 'RAM'].includes(ui.selectedComponent.moduleId)">
-                <div class="field-row">
-                    <div class="field">
-                        <label>Addr Bits</label>
-                        <select
-                            class="select"
-                            :value="ui.selectedComponent.props?.addrBits || (ui.selectedComponent.moduleId === 'ROM' ? 8 : 5)"
-                            @change="emit('updateComp', { props: { addrBits: Number($event.target.value) } })"
-                        >
-                            <option v-for="b in ADDR_BITS" :key="b" :value="b">
-                                {{ b }} ({{ 1 << b }}w)
-                            </option>
-                        </select>
-                    </div>
-                    <div class="field">
-                        <label>Data Bits</label>
-                        <select
-                            class="select"
-                            :value="ui.selectedComponent.props?.dataBits || 5"
-                            @change="emit('updateComp', { props: { dataBits: Number($event.target.value) } })"
-                        >
-                            <option v-for="b in DATA_BITS" :key="b" :value="b">
-                                {{ b }}-bit
-                            </option>
-                        </select>
-                    </div>
-                </div>
-
-                <div v-if="ui.selectedComponent.moduleId === 'RAM'" class="field">
-                    <label>Write Trigger</label>
-                    <select
-                        class="select"
-                        :value="ui.selectedComponent.props?.trigger || 'rising'"
-                        @change="emit('updateComp', { props: { trigger: $event.target.value } })"
-                    >
-                        <option value="rising">Rising Edge (CLK + WE)</option>
-                        <option value="level">Level Triggered (WE)</option>
-                    </select>
-                </div>
-
-                <div class="field">
-                    <label>Pin Spacing</label>
-                    <select
-                        class="select"
-                        :value="ui.selectedComponent.props?.pinPitch || 2"
-                        @change="emit('updateComp', { props: { pinPitch: Number($event.target.value) } })"
-                    >
-                        <option :value="1">Dense (1 unit / 8px)</option>
-                        <option :value="2">Standard (2 units / 16px)</option>
-                    </select>
-                </div>
-
-                <button class="btn primary full" @click="emit('openMemory', ui.selectedComponent.id)">
-                    Open Live Memory View
-                </button>
-            </template>
-
-            <!-- User Module Instance Controls -->
-            <template v-if="!ui.selectedComponent.isPrimitive">
-                <div class="field">
-                    <label>Power-of-2 Scale</label>
+                <!-- Pin Side selector for SEVEN_SEG & BUS_DISPLAY -->
+                <div v-if="['SEVEN_SEG', 'BUS_DISPLAY'].includes(ui.selectedComponent.moduleId)" class="field">
+                    <label>Pin Side</label>
                     <div class="scale-grid-4">
                         <button
-                            v-for="opt in SCALE_OPTIONS"
-                            :key="opt.shift"
+                            v-for="s in PIN_SIDES"
+                            :key="s.value"
                             class="btn"
-                            :class="{ active: (ui.selectedComponent.scaleShift ?? 0) === opt.shift }"
-                            @click="emit('updateComp', { scaleShift: opt.shift })"
+                            :class="{ active: (ui.selectedComponent.props?.pinSide || 'left') === s.value }"
+                            @click="emit('updateComp', { props: { pinSide: s.value } })"
                         >
-                            {{ opt.label }}
+                            {{ s.label }}
                         </button>
                     </div>
                 </div>
 
-                <div class="field">
-                    <label>X-Ray Internals Override</label>
-                    <div class="tri-grid">
-                        <button
-                            v-for="m in OVERRIDE_MODES"
-                            :key="m.value"
-                            class="btn"
-                            :class="{ active: (ui.selectedComponent.xrayMode || 'inherit') === m.value }"
-                            @click="emit('updateComp', { xrayMode: m.value })"
+                <!-- ROM / RAM config -->
+                <template v-if="['ROM', 'RAM'].includes(ui.selectedComponent.moduleId)">
+                    <div class="field-row">
+                        <div class="field">
+                            <label>Addr Bits</label>
+                            <select
+                                class="select"
+                                :value="ui.selectedComponent.props?.addrBits || (ui.selectedComponent.moduleId === 'ROM' ? 8 : 5)"
+                                @change="emit('updateComp', { props: { addrBits: Number($event.target.value) } })"
+                            >
+                                <option v-for="b in ADDR_BITS" :key="b" :value="b">
+                                    {{ b }} ({{ 1 << b }}w)
+                                </option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label>Data Bits</label>
+                            <select
+                                class="select"
+                                :value="ui.selectedComponent.props?.dataBits || 5"
+                                @change="emit('updateComp', { props: { dataBits: Number($event.target.value) } })"
+                            >
+                                <option v-for="b in DATA_BITS" :key="b" :value="b">
+                                    {{ b }}-bit
+                                </option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div v-if="ui.selectedComponent.moduleId === 'RAM'" class="field">
+                        <label>Write Trigger</label>
+                        <select
+                            class="select"
+                            :value="ui.selectedComponent.props?.trigger || 'rising'"
+                            @change="emit('updateComp', { props: { trigger: $event.target.value } })"
                         >
-                            {{ m.label }}
-                        </button>
+                            <option value="rising">Rising Edge (CLK + WE)</option>
+                            <option value="level">Level Triggered (WE)</option>
+                        </select>
+                    </div>
+
+                    <div class="field">
+                        <label>Pin Flow Direction</label>
+                        <select
+                            class="select"
+                            :value="ui.selectedComponent.props?.pinLayout || 'lr'"
+                            @change="emit('updateComp', { props: { pinLayout: $event.target.value } })"
+                        >
+                            <option value="lr">Left → Right</option>
+                            <option value="rl">Right → Left</option>
+                            <option value="tb">Top → Bottom</option>
+                            <option value="bt">Bottom → Top</option>
+                        </select>
+                    </div>
+
+                    <button class="btn primary full" @click="emit('openMemory', ui.selectedComponent.id)">
+                        Open Live Memory View
+                    </button>
+                </template>
+
+                <!-- Shared Pin Spacing + Custom Width/Height controls for SEVEN_SEG, BUS_DISPLAY, ROM, RAM -->
+                <template v-if="isResizablePrim">
+                    <div class="field">
+                        <label>Pin Spacing</label>
+                        <select
+                            class="select"
+                            :value="ui.selectedComponent.props?.pinPitch ?? (ui.selectedComponent.moduleId === 'BUS_DISPLAY' ? 1 : 2)"
+                            @change="emit('updateComp', { props: { pinPitch: Number($event.target.value) } })"
+                        >
+                            <option v-for="p in PIN_PITCHES" :key="p.value" :value="p.value">
+                                {{ p.label }}
+                            </option>
+                        </select>
+                    </div>
+
+                    <div v-if="ui.selectedComponent.layoutSize" class="field">
+                        <div class="dim-head">
+                            <label>Box Size (W × H)</label>
+                            <button
+                                v-if="ui.selectedComponent.props?.customWidth || ui.selectedComponent.props?.customHeight"
+                                class="link-btn"
+                                @click="resetDims"
+                            >
+                                Auto
+                            </button>
+                        </div>
+                        <div class="dim-steppers">
+                            <div class="stepper">
+                                <span class="step-lbl">W</span>
+                                <button class="step-btn" @click="stepDim('w', -2)">−</button>
+                                <span class="step-val">{{ ui.selectedComponent.layoutSize.width }}</span>
+                                <button class="step-btn" @click="stepDim('w', 2)">+</button>
+                            </div>
+                            <div class="stepper">
+                                <span class="step-lbl">H</span>
+                                <button class="step-btn" @click="stepDim('h', -2)">−</button>
+                                <span class="step-val">{{ ui.selectedComponent.layoutSize.height }}</span>
+                                <button class="step-btn" @click="stepDim('h', 2)">+</button>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+
+                <!-- User Module Instance Controls -->
+                <template v-if="!ui.selectedComponent.isPrimitive">
+                    <div class="field">
+                        <label>Power-of-2 Scale</label>
+                        <div class="scale-grid-4">
+                            <button
+                                v-for="opt in SCALE_OPTIONS"
+                                :key="opt.shift"
+                                class="btn"
+                                :class="{ active: (ui.selectedComponent.scaleShift ?? 0) === opt.shift }"
+                                @click="emit('updateComp', { scaleShift: opt.shift })"
+                            >
+                                {{ opt.label }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="field">
+                        <label>X-Ray Internals Override</label>
+                        <div class="tri-grid">
+                            <button
+                                v-for="m in OVERRIDE_MODES"
+                                :key="m.value"
+                                class="btn"
+                                :class="{ active: (ui.selectedComponent.xrayMode || 'inherit') === m.value }"
+                                @click="emit('updateComp', { xrayMode: m.value })"
+                            >
+                                {{ m.label }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="field">
+                        <label>Title Label Override</label>
+                        <div class="tri-grid">
+                            <button
+                                v-for="m in OVERRIDE_MODES"
+                                :key="m.value"
+                                class="btn"
+                                :class="{ active: (ui.selectedComponent.labelMode || 'inherit') === m.value }"
+                                @click="emit('updateComp', { labelMode: m.value })"
+                            >
+                                {{ m.label }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div v-if="ui.selectedModuleDef?.emulatorId" class="field">
+                        <label class="checkbox-row">
+                            <input
+                                type="checkbox"
+                                :checked="!!ui.selectedComponent.useEmulation"
+                                @change="emit('updateComp', { useEmulation: $event.target.checked })"
+                            />
+                            <span>Use Fast Emulator ({{ ui.selectedModuleDef.emulatorId }})</span>
+                        </label>
+                    </div>
+                </template>
+
+                <div class="actions">
+                    <button class="btn" @click="emit('rotate')">Rotate (R)</button>
+                    <button class="btn" title="Duplicate (Ctrl+D)" @click="emit('duplicate')">Duplicate</button>
+                    <button
+                        v-if="!ui.selectedComponent.isPrimitive"
+                        class="btn"
+                        @click="emit('openModule', ui.selectedComponent.moduleId)"
+                    >
+                        Edit Internals
+                    </button>
+                    <button class="btn danger" @click="emit('delete')">Delete</button>
+                </div>
+            </div>
+
+            <div v-else-if="ui.selectedWire" class="card">
+                <div class="comp-header">
+                    <strong>Wire Segment</strong>
+                    <span class="coords">L={{ ui.selectedWire.length }}</span>
+                </div>
+                <div class="meta-grid">
+                    <div><span>Start</span><code>({{ ui.selectedWire.x1 }}, {{ ui.selectedWire.y1 }})</code></div>
+                    <div><span>End</span><code>({{ ui.selectedWire.x2 }}, {{ ui.selectedWire.y2 }})</code></div>
+                </div>
+                <div class="hint">
+                    Drag blue endpoints or nudge with <strong>Arrows</strong> (step {{ ui.arrowStep }}).
+                </div>
+                <div class="actions">
+                    <button class="btn" title="Duplicate (Ctrl+D)" @click="emit('duplicate')">Duplicate</button>
+                    <button class="btn danger" @click="emit('delete')">Delete</button>
+                </div>
+            </div>
+
+            <div v-else-if="ui.selectionSummary.total > 0" class="card">
+                <div class="comp-header"><strong>Selection</strong></div>
+                <div v-if="ui.selectionSummary.bounds" class="meta-grid">
+                    <div>
+                        <span>From</span>
+                        <code>({{ ui.selectionSummary.bounds.minX }}, {{ ui.selectionSummary.bounds.minY }})</code>
+                    </div>
+                    <div>
+                        <span>Span</span>
+                        <code>{{ ui.selectionSummary.bounds.width }}×{{ ui.selectionSummary.bounds.height }}</code>
                     </div>
                 </div>
-
-                <div class="field">
-                    <label>Title Label Override</label>
-                    <div class="tri-grid">
-                        <button
-                            v-for="m in OVERRIDE_MODES"
-                            :key="m.value"
-                            class="btn"
-                            :class="{ active: (ui.selectedComponent.labelMode || 'inherit') === m.value }"
-                            @click="emit('updateComp', { labelMode: m.value })"
-                        >
-                            {{ m.label }}
-                        </button>
-                    </div>
+                <div class="hint">
+                    <span v-if="ui.selectionSummary.components">{{ ui.selectionSummary.components }} component(s)<br /></span>
+                    <span v-if="ui.selectionSummary.wires">{{ ui.selectionSummary.wires }} wire(s)<br /></span>
+                    <span v-if="ui.selectionSummary.wireEnds">{{ ui.selectionSummary.wireEnds }} wire endpoint(s)<br /></span>
+                    Drag or use <strong>Arrow keys</strong> (step {{ ui.arrowStep }}) to move / stretch.
                 </div>
-
-                <div v-if="ui.selectedModuleDef?.emulatorId" class="field">
-                    <label class="checkbox-row">
-                        <input
-                            type="checkbox"
-                            :checked="!!ui.selectedComponent.useEmulation"
-                            @change="emit('updateComp', { useEmulation: $event.target.checked })"
-                        />
-                        <span>Use Fast Emulator ({{ ui.selectedModuleDef.emulatorId }})</span>
-                    </label>
-                </div>
-            </template>
-
-            <div class="actions">
-                <button class="btn" @click="emit('rotate')">Rotate (R)</button>
-                <button class="btn" title="Duplicate (Ctrl+D)" @click="emit('duplicate')">Duplicate</button>
-                <button
-                    v-if="!ui.selectedComponent.isPrimitive"
-                    class="btn"
-                    @click="emit('openModule', ui.selectedComponent.moduleId)"
-                >
-                    Edit Internals
-                </button>
-                <button class="btn danger" @click="emit('delete')">Delete</button>
-            </div>
-        </div>
-
-        <div v-else-if="ui.selectedWire" class="card">
-            <div class="comp-header">
-                <strong>Wire Segment</strong>
-                <span class="coords">L={{ ui.selectedWire.length }}</span>
-            </div>
-            <div class="meta-grid">
-                <div><span>Start</span><code>({{ ui.selectedWire.x1 }}, {{ ui.selectedWire.y1 }})</code></div>
-                <div><span>End</span><code>({{ ui.selectedWire.x2 }}, {{ ui.selectedWire.y2 }})</code></div>
-            </div>
-            <div class="hint">
-                Drag blue endpoints or nudge with <strong>Arrows</strong> (step {{ ui.arrowStep }}).
-            </div>
-            <div class="actions">
-                <button class="btn" title="Duplicate (Ctrl+D)" @click="emit('duplicate')">Duplicate</button>
-                <button class="btn danger" @click="emit('delete')">Delete</button>
-            </div>
-        </div>
-
-        <div v-else-if="ui.selectionSummary.total > 0" class="card">
-            <div class="comp-header"><strong>Selection</strong></div>
-            <div v-if="ui.selectionSummary.bounds" class="meta-grid">
-                <div>
-                    <span>From</span>
-                    <code>({{ ui.selectionSummary.bounds.minX }}, {{ ui.selectionSummary.bounds.minY }})</code>
-                </div>
-                <div>
-                    <span>Span</span>
-                    <code>{{ ui.selectionSummary.bounds.width }}×{{ ui.selectionSummary.bounds.height }}</code>
+                <div class="actions">
+                    <button v-if="ui.selectionSummary.components > 0" class="btn" @click="emit('rotate')">Rotate (R)</button>
+                    <button
+                        v-if="ui.selectionSummary.components > 0 || ui.selectionSummary.wires > 0"
+                        class="btn"
+                        title="Duplicate (Ctrl+D)"
+                        @click="emit('duplicate')"
+                    >
+                        Duplicate
+                    </button>
+                    <button class="btn danger" @click="emit('delete')">Delete All</button>
                 </div>
             </div>
-            <div class="hint">
-                <span v-if="ui.selectionSummary.components">{{ ui.selectionSummary.components }} component(s)<br /></span>
-                <span v-if="ui.selectionSummary.wires">{{ ui.selectionSummary.wires }} wire(s)<br /></span>
-                <span v-if="ui.selectionSummary.wireEnds">{{ ui.selectionSummary.wireEnds }} wire endpoint(s)<br /></span>
-                Drag or use <strong>Arrow keys</strong> (step {{ ui.arrowStep }}) to move / stretch.
-            </div>
-            <div class="actions">
-                <button v-if="ui.selectionSummary.components > 0" class="btn" @click="emit('rotate')">Rotate (R)</button>
-                <button
-                    v-if="ui.selectionSummary.components > 0 || ui.selectionSummary.wires > 0"
-                    class="btn"
-                    title="Duplicate (Ctrl+D)"
-                    @click="emit('duplicate')"
-                >
-                    Duplicate
-                </button>
-                <button class="btn danger" @click="emit('delete')">Delete All</button>
-            </div>
-        </div>
 
-        <div v-else class="empty">
-            Select components, wires, or drag a box across bus endpoints. Double-click any <strong>ROM</strong> or <strong>RAM</strong> to open its live memory viewer.
-        </div>
-
-        <div v-if="ui.ercErrors.length > 0" class="erc-box">
-            <div class="erc-title">ERC Errors ({{ ui.ercErrors.length }}) — Clamped to 0</div>
-            <div v-for="(err, idx) in ui.ercErrors" :key="idx" class="erc-item">
-                <span class="erc-scope">[{{ err.scope }}]</span> {{ err.message }}
+            <div v-else class="empty">
+                Select components, wires, or drag a box across bus endpoints. Double-click any <strong>ROM</strong> or <strong>RAM</strong> to open its live memory viewer.
             </div>
-        </div>
 
-        <div class="stats-box">
-            <div class="section-title">Engine Stats</div>
-            <div class="stat-row"><span>Flat Wires</span><strong>{{ ui.stats.wires }}</strong></div>
-            <div class="stat-row"><span>Diodes / Inv</span><strong>{{ ui.stats.primitives }}</strong></div>
-            <div class="stat-row"><span>Mem / Emulated</span><strong>{{ ui.stats.behavioral }}</strong></div>
-            <div class="stat-row">
-                <span>State</span>
-                <strong
-                    :class="ui.stats.isOscillating ? 'text-warn' : ui.stats.isPropagating ? 'text-info' : 'text-ok'"
-                >
-                    {{ ui.stats.isOscillating ? 'OSCILLATING' : ui.stats.isPropagating ? 'PROPAGATING' : 'STABLE' }}
-                </strong>
+            <div v-if="ui.ercErrors.length > 0" class="erc-box">
+                <div class="erc-title">ERC Errors ({{ ui.ercErrors.length }}) — Clamped to 0</div>
+                <div v-for="(err, idx) in ui.ercErrors" :key="idx" class="erc-item">
+                    <span class="erc-scope">[{{ err.scope }}]</span> {{ err.message }}
+                </div>
             </div>
-            <div class="stat-row"><span>Actual CLK</span><strong>{{ formatHz(ui.stats.clockActualHz) }}</strong></div>
-            <div class="stat-row"><span>Last Settle</span><strong>{{ ui.stats.lastSettleDeltas }} Δ</strong></div>
-            <div class="stat-row"><span>Delta / sec</span><strong>{{ ui.stats.deltasPerSec.toLocaleString() }}</strong></div>
+
+            <div class="stats-box">
+                <div class="section-title">Engine Stats</div>
+                <div class="stat-row"><span>Flat Wires</span><strong>{{ ui.stats.wires }}</strong></div>
+                <div class="stat-row"><span>Diodes / Inv</span><strong>{{ ui.stats.primitives }}</strong></div>
+                <div class="stat-row"><span>Mem / Emulated</span><strong>{{ ui.stats.behavioral }}</strong></div>
+                <div class="stat-row">
+                    <span>State</span>
+                    <strong
+                        :class="ui.stats.isOscillating ? 'text-warn' : ui.stats.isPropagating ? 'text-info' : 'text-ok'"
+                    >
+                        {{ ui.stats.isOscillating ? 'OSCILLATING' : ui.stats.isPropagating ? 'PROPAGATING' : 'STABLE' }}
+                    </strong>
+                </div>
+                <div class="stat-row"><span>Actual CLK</span><strong>{{ formatHz(ui.stats.clockActualHz) }}</strong></div>
+                <div class="stat-row"><span>Last Settle</span><strong>{{ ui.stats.lastSettleDeltas }} Δ</strong></div>
+                <div class="stat-row"><span>Delta / sec</span><strong>{{ ui.stats.deltasPerSec.toLocaleString() }}</strong></div>
+            </div>
         </div>
     </aside>
 </template>
 
 <style scoped>
-.inspector {
-    width: 262px;
+.inspector-shell {
     background: var(--panel-alt);
     border-left: 1px solid var(--border);
+    flex-shrink: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+.inspector {
+    flex: 1;
+    min-height: 0;
     padding: 10px;
     display: flex;
     flex-direction: column;
     gap: 10px;
-    flex-shrink: 0;
     overflow-y: auto;
 }
 .inspector-head {
@@ -512,9 +646,61 @@ function formatHz(hz) {
     grid-template-columns: 1fr 1fr;
     gap: 6px;
 }
-.field > label {
+.field > label, .dim-head > label {
     font-size: 11px;
     color: var(--muted);
+}
+.dim-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.link-btn {
+    background: transparent;
+    border: none;
+    color: var(--accent);
+    cursor: pointer;
+    font-size: 11px;
+    padding: 0;
+}
+.link-btn:hover {
+    text-decoration: underline;
+}
+.dim-steppers {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+}
+.stepper {
+    display: flex;
+    align-items: center;
+    background: #0f172a;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+}
+.step-lbl {
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--muted);
+    padding: 0 5px;
+}
+.step-btn {
+    background: #1e293b;
+    border: none;
+    width: 22px;
+    height: 24px;
+    cursor: pointer;
+    font-weight: 700;
+}
+.step-btn:hover {
+    background: #334155;
+}
+.step-val {
+    flex: 1;
+    text-align: center;
+    font-family: monospace;
+    font-size: 11px;
 }
 .hotkey-row {
     display: flex;
@@ -543,7 +729,7 @@ function formatHz(hz) {
 }
 .tri-grid .btn, .scale-grid-4 .btn {
     justify-content: center;
-    padding: 4px 5px;
+    padding: 4px 4px;
     font-size: 11px;
 }
 .btn.full {

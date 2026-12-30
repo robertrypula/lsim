@@ -1,38 +1,50 @@
 <script setup>
-import { ref, computed, watch, nextTick } from 'vue';
-import { formatWord, parseWord, exportFalstadHex } from '../core/memoryFormat.js';
+import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue';
+import { formatWord, parseWord, exportHexDump } from '../core/memoryFormat.js';
+import { useScrollFade } from './useScrollFade.js';
 
 const props = defineProps({
     memory: { type: Object, default: null },
 });
 
-const emit = defineEmits(['close', 'editWord', 'importHex', 'clear']);
+const emit = defineEmits(['close', 'editWord', 'importHex', 'clear', 'clearTrail']);
 
-const radix = ref('hex'); // 'hex' | 'dec' | 'bin'
+const COL_OPTIONS = [1, 2, 4, 8, 16];
+
+const drawerHeight = ref(230);
+const cols = ref(8);
+const addrRadix = ref('hex'); // 'hex' | 'dec' | 'bin'
+const dataRadix = ref('hex'); // 'hex' | 'dec' | 'bin'
+const showTrail = ref(true);
 const followActive = ref(true);
 const showPaste = ref(false);
 const pasteText = ref('');
 const editingAddr = ref(null);
 const editDraft = ref('');
-const gridScrollRef = ref(null);
 
-const cols = computed(() => (radix.value === 'bin' ? 4 : 8));
+const barRef = ref(null);
+const gridScrollRef = ref(null);
+const barFade = useScrollFade(barRef, 'x');
+const gridFade = useScrollFade(gridScrollRef, 'y');
 
 const rows = computed(() => {
     if (!props.memory) return [];
-    const perRow = cols.value;
+    const perRow = Math.max(1, Number(cols.value) || 8);
     const list = [];
     for (let base = 0; base < props.memory.words.length; base += perRow) {
         const cells = [];
         for (let i = base; i < Math.min(props.memory.words.length, base + perRow); i++) {
-            cells.push({ addr: i, val: props.memory.words[i] });
+            cells.push({
+                addr: i,
+                val: props.memory.words[i],
+                heat: props.memory.heat ? props.memory.heat[i] : 0,
+            });
         }
         list.push({ base, cells });
     }
     return list;
 });
 
-// Auto-scroll active addressed word into view while CPU runs
 watch(
     () => props.memory?.activeAddr,
     async (addr) => {
@@ -43,14 +55,27 @@ watch(
     }
 );
 
+function cellStyle(cell) {
+    if (!props.memory || cell.addr === props.memory.activeAddr) return undefined;
+    if (!showTrail.value || !cell.heat) return undefined;
+    const t = Math.min(1, cell.heat / 255);
+    const bgAlpha = (t * 0.28).toFixed(3);
+    const borderAlpha = (0.2 + t * 0.65).toFixed(3);
+    return {
+        backgroundColor: `rgba(56, 189, 248, ${bgAlpha})`,
+        borderColor: `rgba(56, 189, 248, ${borderAlpha})`,
+        color: t > 0.35 ? '#e0f2fe' : undefined,
+    };
+}
+
 function startEdit(addr, val) {
     editingAddr.value = addr;
-    editDraft.value = formatWord(val, props.memory.dataBits, radix.value);
+    editDraft.value = formatWord(val, props.memory.dataBits, dataRadix.value);
 }
 
 function commitEdit(addr) {
     if (editingAddr.value !== addr || !props.memory) return;
-    const parsed = parseWord(editDraft.value, props.memory.dataBits, radix.value);
+    const parsed = parseWord(editDraft.value, props.memory.dataBits, dataRadix.value);
     if (parsed !== null) {
         emit('editWord', { compId: props.memory.compId, addr, value: parsed });
     }
@@ -59,7 +84,7 @@ function commitEdit(addr) {
 
 function openPastePanel() {
     if (!props.memory) return;
-    pasteText.value = exportFalstadHex(props.memory.words, props.memory.dataBits, 8);
+    pasteText.value = exportHexDump(props.memory.words, props.memory.dataBits, cols.value === 1 ? 1 : 8);
     showPaste.value = !showPaste.value;
 }
 
@@ -68,49 +93,121 @@ function applyPaste() {
     emit('importHex', { compId: props.memory.compId, text: pasteText.value });
     showPaste.value = false;
 }
+
+// --- Draggable top resize handle ---
+let resizing = false;
+let startY = 0;
+let startH = 0;
+
+function onResizeStart(e) {
+    resizing = true;
+    startY = e.clientY;
+    startH = drawerHeight.value;
+    document.body.style.cursor = 'ns-resize';
+    window.addEventListener('pointermove', onResizeMove);
+    window.addEventListener('pointerup', onResizeEnd);
+}
+
+function onResizeMove(e) {
+    if (!resizing) return;
+    const maxH = Math.max(220, Math.floor(window.innerHeight * 0.72));
+    const nextH = startH + (startY - e.clientY);
+    drawerHeight.value = Math.max(120, Math.min(maxH, nextH));
+}
+
+function onResizeEnd() {
+    resizing = false;
+    document.body.style.cursor = '';
+    window.removeEventListener('pointermove', onResizeMove);
+    window.removeEventListener('pointerup', onResizeEnd);
+}
+
+onBeforeUnmount(onResizeEnd);
 </script>
 
 <template>
-    <section v-if="memory" class="mem-drawer">
-        <div class="drawer-bar">
-            <div class="left">
-                <span class="kind-badge" :class="memory.kind.toLowerCase()">{{ memory.kind }}</span>
-                <strong>{{ memory.label }}</strong>
-                <span class="meta">
-                    {{ memory.words.length }}×{{ memory.dataBits }}-bit
-                    <template v-if="memory.kind === 'RAM'">
-                        ({{ memory.trigger === 'level' ? 'Level WE' : 'Rising CLK+WE' }})
-                    </template>
-                </span>
-                <span class="active-pill">
-                    Active @{{ formatWord(memory.activeAddr, memory.addrBits, radix) }}
-                    = {{ formatWord(memory.words[memory.activeAddr], memory.dataBits, radix) }}
-                </span>
-            </div>
+    <section v-if="memory" class="mem-drawer" :style="{ height: `${drawerHeight}px` }">
+        <div class="resize-handle" title="Drag to resize Memory View" @pointerdown.prevent="onResizeStart">
+            <span class="grip"></span>
+        </div>
 
-            <div class="right">
-                <div class="radix-group">
-                    <button class="btn tiny" :class="{ active: radix === 'hex' }" @click="radix = 'hex'">HEX</button>
-                    <button class="btn tiny" :class="{ active: radix === 'dec' }" @click="radix = 'dec'">DEC</button>
-                    <button class="btn tiny" :class="{ active: radix === 'bin' }" @click="radix = 'bin'">BIN</button>
+        <div class="drawer-bar-shell">
+            <div
+                ref="barRef"
+                class="drawer-bar no-scrollbar"
+                :class="{ 'fade-x-left': barFade.fadeStart.value, 'fade-x-right': barFade.fadeEnd.value }"
+            >
+                <div class="left">
+                    <span class="kind-badge" :class="memory.kind.toLowerCase()">{{ memory.kind }}</span>
+                    <strong>{{ memory.label }}</strong>
+                    <span class="meta">
+                        {{ memory.words.length }}×{{ memory.dataBits }}b
+                        <template v-if="memory.kind === 'RAM'">
+                            ({{ memory.trigger === 'level' ? 'LVL' : 'EDGE' }})
+                        </template>
+                    </span>
+                    <span class="active-pill">
+                        @{{ formatWord(memory.activeAddr, memory.addrBits, addrRadix) }}
+                        = {{ formatWord(memory.words[memory.activeAddr], memory.dataBits, dataRadix) }}
+                    </span>
                 </div>
 
-                <label class="follow-toggle">
-                    <input v-model="followActive" type="checkbox" />
-                    <span>Follow Active</span>
-                </label>
+                <div class="right">
+                    <label class="ctrl-field" title="Words displayed per row (use 1 for line-by-line microcode)">
+                        <span>Cols</span>
+                        <select v-model.number="cols" class="mini-select">
+                            <option v-for="c in COL_OPTIONS" :key="c" :value="c">{{ c }}</option>
+                        </select>
+                    </label>
 
-                <button class="btn tiny" :class="{ active: showPaste }" @click="openPastePanel">
-                    Paste Falstad Hex
-                </button>
-                <button class="btn tiny danger" @click="emit('clear', memory.compId)">Clear</button>
-                <button class="btn tiny" title="Close Memory View" @click="emit('close')">✕</button>
+                    <label class="ctrl-field" title="Address display format">
+                        <span>Addr</span>
+                        <select v-model="addrRadix" class="mini-select">
+                            <option value="hex">HEX</option>
+                            <option value="dec">DEC</option>
+                            <option value="bin">BIN</option>
+                        </select>
+                    </label>
+
+                    <label class="ctrl-field" title="Data display format">
+                        <span>Data</span>
+                        <select v-model="dataRadix" class="mini-select">
+                            <option value="hex">HEX</option>
+                            <option value="dec">DEC</option>
+                            <option value="bin">BIN</option>
+                        </select>
+                    </label>
+
+                    <label class="check-toggle" title="Highlight recently executed addresses with a decay trail">
+                        <input v-model="showTrail" type="checkbox" />
+                        <span>Trail</span>
+                    </label>
+
+                    <label class="check-toggle" title="Auto-scroll active address into view">
+                        <input v-model="followActive" type="checkbox" />
+                        <span>Follow</span>
+                    </label>
+
+                    <button
+                        v-if="showTrail"
+                        class="btn tiny"
+                        title="Reset visited address trail"
+                        @click="emit('clearTrail', memory.compId)"
+                    >
+                        Clear Trail
+                    </button>
+                    <button class="btn tiny" :class="{ active: showPaste }" @click="openPastePanel">
+                        Paste Hex
+                    </button>
+                    <button class="btn tiny danger" @click="emit('clear', memory.compId)">Clear</button>
+                    <button class="btn tiny" title="Close Memory View" @click="emit('close')">✕</button>
+                </div>
             </div>
         </div>
 
         <div v-if="showPaste" class="paste-pane">
             <div class="paste-hint">
-                Paste space/newline hex bytes (Falstad/Logisim format: supports <code>0x</code>, comments, <code>addr:</code> jumps, and repeats like <code>4*0a</code>):
+                Paste space/newline hex values (supports <code>0x</code> prefixes, <code>#</code>/<code>//</code> comments, <code>addr:</code> jumps, and repeats like <code>4*0a</code>):
             </div>
             <textarea v-model="pasteText" class="paste-area" spellcheck="false"></textarea>
             <div class="paste-actions">
@@ -119,10 +216,18 @@ function applyPaste() {
             </div>
         </div>
 
-        <div v-else ref="gridScrollRef" class="mem-grid">
+        <div
+            v-else
+            ref="gridScrollRef"
+            class="mem-grid"
+            :class="{
+                'fade-y-top': gridFade.fadeStart.value,
+                'fade-y-bottom': gridFade.fadeEnd.value,
+            }"
+        >
             <div v-for="row in rows" :key="row.base" class="mem-row">
-                <span class="addr-col">{{ formatWord(row.base, memory.addrBits, 'hex') }}:</span>
-                <div class="cells-row">
+                <span class="addr-col">{{ formatWord(row.base, memory.addrBits, addrRadix) }}:</span>
+                <div class="cells-row" :class="{ single: cols === 1 }">
                     <div
                         v-for="cell in row.cells"
                         :key="cell.addr"
@@ -130,9 +235,10 @@ function applyPaste() {
                         class="mem-cell"
                         :class="{
                             active: cell.addr === memory.activeAddr,
-                            nonzero: cell.val !== 0,
+                            nonzero: cell.val !== 0n && cell.val !== 0,
                         }"
-                        :title="`Addr ${formatWord(cell.addr, memory.addrBits, 'hex')} (${cell.addr}) — click to edit`"
+                        :style="cellStyle(cell)"
+                        :title="`Addr ${formatWord(cell.addr, memory.addrBits, addrRadix)} (${cell.addr}) — click to edit`"
                         @click="startEdit(cell.addr, cell.val)"
                     >
                         <input
@@ -145,7 +251,7 @@ function applyPaste() {
                             @keyup.enter="commitEdit(cell.addr)"
                             @keyup.escape="editingAddr = null"
                         />
-                        <span v-else>{{ formatWord(cell.val, memory.dataBits, radix) }}</span>
+                        <span v-else>{{ formatWord(cell.val, memory.dataBits, dataRadix) }}</span>
                     </div>
                 </div>
             </div>
@@ -155,27 +261,53 @@ function applyPaste() {
 
 <style scoped>
 .mem-drawer {
-    height: 215px;
     background: #111a2e;
-    border-top: 2px solid var(--border);
     display: flex;
     flex-direction: column;
     flex-shrink: 0;
+    min-height: 120px;
 }
-.drawer-bar {
+.resize-handle {
+    height: 7px;
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    cursor: ns-resize;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.resize-handle:hover {
+    background: #273449;
+}
+.grip {
+    width: 36px;
+    height: 3px;
+    border-radius: 999px;
+    background: #475569;
+}
+.drawer-bar-shell {
     height: 34px;
     background: var(--panel);
     border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    overflow: hidden;
+}
+.drawer-bar {
+    height: 100%;
     display: flex;
     align-items: center;
     justify-content: space-between;
     padding: 0 10px;
     gap: 10px;
+    overflow-x: auto;
+    overflow-y: hidden;
 }
 .left, .right {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
+    flex-shrink: 0;
 }
 .kind-badge {
     font-family: monospace;
@@ -197,6 +329,7 @@ function applyPaste() {
 .meta {
     font-size: 11px;
     color: var(--muted);
+    white-space: nowrap;
 }
 .active-pill {
     font-family: monospace;
@@ -206,26 +339,40 @@ function applyPaste() {
     border: 1px solid rgba(34, 197, 94, 0.45);
     padding: 1px 6px;
     border-radius: 4px;
+    white-space: nowrap;
 }
-.radix-group {
-    display: flex;
-    gap: 2px;
+.ctrl-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 11px;
+    color: var(--muted);
+}
+.mini-select {
+    background: #0f172a;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 2px 4px;
+    font-size: 11px;
+    cursor: pointer;
 }
 .btn.tiny {
     padding: 2px 7px;
     font-size: 11px;
 }
-.follow-toggle {
+.check-toggle {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 3px;
     font-size: 11px;
     color: var(--muted);
     cursor: pointer;
+    white-space: nowrap;
 }
 .mem-grid {
     flex: 1;
-    overflow-y: auto;
+    min-height: 0;
+    overflow: auto;
     padding: 6px 10px;
     font-family: monospace;
     font-size: 12px;
@@ -240,14 +387,22 @@ function applyPaste() {
 }
 .addr-col {
     color: var(--muted);
-    min-width: 34px;
+    min-width: 38px;
     text-align: right;
     font-size: 11px;
+    white-space: nowrap;
 }
 .cells-row {
     display: flex;
     flex-wrap: nowrap;
     gap: 4px;
+}
+.cells-row.single {
+    flex: 1;
+}
+.cells-row.single .mem-cell {
+    text-align: left;
+    padding: 2px 8px;
 }
 .mem-cell {
     min-width: 36px;
@@ -258,6 +413,8 @@ function applyPaste() {
     color: #64748b;
     text-align: center;
     cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.08s linear, border-color 0.08s linear;
 }
 .mem-cell:hover {
     border-color: var(--accent);
@@ -266,15 +423,14 @@ function applyPaste() {
     color: #e2e8f0;
 }
 .mem-cell.active {
-    background: rgba(34, 197, 94, 0.24);
-    border-color: #22c55e;
-    color: #bbf7d0;
+    background: rgba(34, 197, 94, 0.28) !important;
+    border-color: #22c55e !important;
+    color: #bbf7d0 !important;
     font-weight: 700;
 }
 .cell-input {
     width: 100%;
-    min-width: 36px;
-    max-width: 120px;
+    min-width: 40px;
     background: #020617;
     border: none;
     outline: none;
@@ -285,6 +441,7 @@ function applyPaste() {
 }
 .paste-pane {
     flex: 1;
+    min-height: 0;
     padding: 8px 10px;
     display: flex;
     flex-direction: column;

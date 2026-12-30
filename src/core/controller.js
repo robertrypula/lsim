@@ -1,6 +1,7 @@
 import {
     PRIMITIVES,
     isPrimitive,
+    getPrimitiveLayout,
     nextId,
     createEmptyModule,
     createStarterProject,
@@ -20,10 +21,10 @@ import {
 } from './geometry.js';
 import { compileProject } from './compiler.js';
 import { renderCanvas } from './renderer.js';
-import { maskForBits, parseFalstadHex } from './memoryFormat.js';
+import { clampDataBits, formatWord, loHiToBigInt, bigIntToLoHi, parseHexDump } from './memoryFormat.js';
 import { EMULATORS } from '../emulators/index.js';
 
-const STORAGE_KEY = 'lsim_project_v6';
+const STORAGE_KEY = 'lsim_project_v7';
 const FRAME_SIM_BUDGET_MS = 10; // Caps simulation CPU time per frame so 60 FPS UI never freezes
 
 function createEmptySelection() {
@@ -306,16 +307,23 @@ export class SimulatorController {
         const rootView = this.compilation?.instanceViews.get('root');
         const state = rootView?.compToBehavioralState?.get(comp.id);
         const addrBits = Number(comp.props?.addrBits) || (comp.moduleId === 'ROM' ? 8 : 5);
-        const dataBits = Number(comp.props?.dataBits) || 5;
+        const dataBits = clampDataBits(comp.props?.dataBits ?? 5);
         const size = 1 << addrBits;
 
-        let words;
-        if (state?.mem) {
-            words = Array.from(state.mem);
+        const words = new Array(size);
+        const heat = new Array(size);
+
+        if (state?.memLo) {
+            for (let i = 0; i < size; i++) {
+                words[i] = loHiToBigInt(state.memLo[i], state.memHi[i]);
+                heat[i] = state.heat ? state.heat[i] : 0;
+            }
         } else {
             const raw = comp.props?.data || [];
-            words = new Array(size).fill(0);
-            for (let i = 0; i < Math.min(size, raw.length); i++) words[i] = Number(raw[i]) || 0;
+            for (let i = 0; i < size; i++) {
+                words[i] = raw[i] ?? 0n;
+                heat[i] = 0;
+            }
         }
 
         return {
@@ -327,7 +335,38 @@ export class SimulatorController {
             trigger: comp.props?.trigger || 'rising',
             activeAddr: state ? state.lastAddr : 0,
             words,
+            heat,
         };
+    }
+
+    _decayOpenMemoryHeat() {
+        if (!this.openMemoryCompId || !this.running) return;
+        const rootView = this.compilation?.instanceViews.get('root');
+        const state = rootView?.compToBehavioralState?.get(this.openMemoryCompId);
+        if (!state?.heat) return;
+        const heat = state.heat;
+        for (let i = 0; i < heat.length; i++) {
+            const h = heat[i];
+            if (h > 0) {
+                const next = Math.floor(h * 0.86);
+                heat[i] = next < 6 ? 0 : next;
+            }
+        }
+        if (state.lastAddr >= 0 && state.lastAddr < heat.length) {
+            heat[state.lastAddr] = 255;
+        }
+    }
+
+    clearMemoryTrail(compId) {
+        const rootView = this.compilation?.instanceViews.get('root');
+        const state = rootView?.compToBehavioralState?.get(compId);
+        if (state?.heat) {
+            state.heat.fill(0);
+            if (state.lastAddr >= 0 && state.lastAddr < state.heat.length) {
+                state.heat[state.lastAddr] = 255;
+            }
+            this._emitMemorySnapshot();
+        }
     }
 
     _emitMemorySnapshot() {
@@ -342,25 +381,30 @@ export class SimulatorController {
         if (!comp || (comp.moduleId !== 'ROM' && comp.moduleId !== 'RAM')) return;
 
         const addrBits = Number(comp.props?.addrBits) || (comp.moduleId === 'ROM' ? 8 : 5);
-        const dataBits = Number(comp.props?.dataBits) || 5;
+        const dataBits = clampDataBits(comp.props?.dataBits ?? 5);
         const size = 1 << addrBits;
         if (addr < 0 || addr >= size) return;
 
-        const masked = (Number(value) || 0) & maskForBits(dataBits);
+        const hexVal = formatWord(value, dataBits, 'hex');
+        const { lo, hi } = bigIntToLoHi(value, dataBits);
+
         if (!Array.isArray(comp.props.data) || comp.props.data.length < size) {
-            const nextData = new Array(size).fill(0);
+            const zeroHex = formatWord(0n, dataBits, 'hex');
+            const nextData = new Array(size).fill(zeroHex);
             const old = comp.props.data || [];
-            for (let i = 0; i < Math.min(size, old.length); i++) nextData[i] = old[i];
+            for (let i = 0; i < Math.min(size, old.length); i++) {
+                nextData[i] = formatWord(old[i], dataBits, 'hex');
+            }
             comp.props.data = nextData;
         }
-        comp.props.data[addr] = masked;
+        comp.props.data[addr] = hexVal;
 
-        // Live-update running engine state without recompiling
         const rootView = this.compilation?.instanceViews.get('root');
         const state = rootView?.compToBehavioralState?.get(comp.id);
         const bIdx = rootView?.compToBehavioralIdx?.get(comp.id);
-        if (state?.mem) {
-            state.mem[addr] = masked;
+        if (state?.memLo) {
+            state.memLo[addr] = lo;
+            state.memHi[addr] = hi;
         }
         if (bIdx !== undefined) {
             this.compilation.engine.triggerBehavioralNode(bIdx);
@@ -371,24 +415,28 @@ export class SimulatorController {
         this._emitMemorySnapshot();
     }
 
-    importMemoryFalstadHex(compId, hexText) {
+    importMemoryHex(compId, hexText) {
         const mod = this.getActiveModule();
         const comp = mod?.components.find((c) => c.id === compId);
         if (!comp || (comp.moduleId !== 'ROM' && comp.moduleId !== 'RAM')) return 0;
 
         const addrBits = Number(comp.props?.addrBits) || (comp.moduleId === 'ROM' ? 8 : 5);
-        const dataBits = Number(comp.props?.dataBits) || 5;
+        const dataBits = clampDataBits(comp.props?.dataBits ?? 5);
         const size = 1 << addrBits;
 
         this._pushUndo(this._snapshot());
-        const { data, writtenCount } = parseFalstadHex(hexText, size, dataBits);
+        const { data, writtenCount } = parseHexDump(hexText, size, dataBits);
         comp.props.data = data;
 
         const rootView = this.compilation?.instanceViews.get('root');
         const state = rootView?.compToBehavioralState?.get(comp.id);
         const bIdx = rootView?.compToBehavioralIdx?.get(comp.id);
-        if (state?.mem) {
-            for (let i = 0; i < size; i++) state.mem[i] = data[i];
+        if (state?.memLo) {
+            for (let i = 0; i < size; i++) {
+                const { lo, hi } = bigIntToLoHi(data[i], dataBits);
+                state.memLo[i] = lo;
+                state.memHi[i] = hi;
+            }
         }
         if (bIdx !== undefined) {
             this.compilation.engine.triggerBehavioralNode(bIdx);
@@ -408,14 +456,18 @@ export class SimulatorController {
         if (!comp || (comp.moduleId !== 'ROM' && comp.moduleId !== 'RAM')) return;
 
         const addrBits = Number(comp.props?.addrBits) || (comp.moduleId === 'ROM' ? 8 : 5);
+        const dataBits = clampDataBits(comp.props?.dataBits ?? 5);
         const size = 1 << addrBits;
         this._pushUndo(this._snapshot());
-        comp.props.data = new Array(size).fill(0);
+        comp.props.data = new Array(size).fill(formatWord(0n, dataBits, 'hex'));
 
         const rootView = this.compilation?.instanceViews.get('root');
         const state = rootView?.compToBehavioralState?.get(comp.id);
         const bIdx = rootView?.compToBehavioralIdx?.get(comp.id);
-        if (state?.mem) state.mem.fill(0);
+        if (state?.memLo) {
+            state.memLo.fill(0);
+            state.memHi.fill(0);
+        }
         if (bIdx !== undefined) {
             this.compilation.engine.triggerBehavioralNode(bIdx);
             if (!this.running) this.compilation.engine.propagate(256);
@@ -753,18 +805,18 @@ export class SimulatorController {
             if (typeof nextProps.hotkey === 'string') {
                 nextProps.hotkey = nextProps.hotkey.trim().slice(-1).toLowerCase();
             }
-            // Resize persisted ROM/RAM array cleanly if addrBits or dataBits changed
+            // Resize persisted ROM/RAM array cleanly if addrBits or dataBits changed (1..64 bits)
             if (comp.moduleId === 'ROM' || comp.moduleId === 'RAM') {
                 const aBits = Math.max(1, Math.min(10, Number(nextProps.addrBits) || 8));
-                const dBits = Math.max(1, Math.min(16, Number(nextProps.dataBits) || 5));
+                const dBits = clampDataBits(nextProps.dataBits ?? 5);
                 nextProps.addrBits = aBits;
                 nextProps.dataBits = dBits;
                 const size = 1 << aBits;
-                const mask = maskForBits(dBits);
+                const zeroHex = formatWord(0n, dBits, 'hex');
                 const oldData = Array.isArray(nextProps.data) ? nextProps.data : [];
-                const resized = new Array(size).fill(0);
+                const resized = new Array(size).fill(zeroHex);
                 for (let i = 0; i < Math.min(size, oldData.length); i++) {
-                    resized[i] = (Number(oldData[i]) || 0) & mask;
+                    resized[i] = formatWord(oldData[i], dBits, 'hex');
                 }
                 nextProps.data = resized;
             }
@@ -1661,11 +1713,12 @@ export class SimulatorController {
             }
         }
 
-        // Throttled live Memory Drawer refresh (~12 Hz)
+        // Throttled live Memory Drawer refresh (~12.5 Hz) + visited-address decay trail
         if (this.openMemoryCompId) {
             this._memTickTimer += dt;
             if (this._memTickTimer >= 0.08) {
                 this._memTickTimer = 0;
+                this._decayOpenMemoryHeat();
                 this._emitMemorySnapshot();
             }
         }
@@ -1751,10 +1804,19 @@ export class SimulatorController {
             const [compId] = this.selection.components;
             const c = activeMod.components.find((item) => item.id === compId);
             if (c) {
+                const primLayout = isPrimitive(c.moduleId) ? getPrimitiveLayout(c) : null;
                 selectedComponent = {
                     ...c,
                     props: { ...(c.props || {}) },
                     isPrimitive: isPrimitive(c.moduleId),
+                    layoutSize: primLayout
+                        ? {
+                            width: primLayout.width,
+                            height: primLayout.height,
+                            minW: primLayout.minW ?? primLayout.width,
+                            minH: primLayout.minH ?? primLayout.height,
+                        }
+                        : null,
                     worldPins: getComponentWorldPins(c, this.project).map((p) => ({
                         name: p.name,
                         x: p.wx,

@@ -1,7 +1,7 @@
 import { DtlEngine, DtlNodeType } from './dtlEngine.js';
 import { PRIMITIVES, PinRole, isPrimitive } from './model.js';
 import { getComponentWorldPins, computeJunctionDots, analyzeWireHygiene } from './geometry.js';
-import { maskForBits } from './memoryFormat.js';
+import { clampDataBits, bigIntToLoHi } from './memoryFormat.js';
 import { EMULATORS } from '../emulators/index.js';
 
 const ERC_SIGNAL_DRIVER = 1 << 0;
@@ -33,17 +33,42 @@ class DisjointSet {
     }
 }
 
+function createMemoryMasks(dataBits) {
+    const loBits = Math.min(32, dataBits);
+    const hiBits = Math.max(0, dataBits - 32);
+    const maskLo = loBits >= 32 ? 0xffffffff : ((1 << loBits) - 1) >>> 0;
+    const maskHi = hiBits === 0 ? 0 : (hiBits >= 32 ? 0xffffffff : ((1 << hiBits) - 1) >>> 0);
+    return { loBits, hiBits, maskLo, maskHi };
+}
+
+function loadRawIntoMem(raw, memLo, memHi, size, dataBits) {
+    for (let i = 0; i < size; i++) {
+        if (i < raw.length && raw[i] !== undefined && raw[i] !== 0 && raw[i] !== '0') {
+            const { lo, hi } = bigIntToLoHi(raw[i], dataBits);
+            memLo[i] = lo;
+            memHi[i] = hi;
+        } else {
+            memLo[i] = 0;
+            memHi[i] = 0;
+        }
+    }
+}
+
+/**
+ * Pure 32-bit dual-TypedArray ROM emulator (supports 1..64 data bits with zero BigInt overhead).
+ * Stamps `state.heat[addr] = 255` on every access for live visited-address decay trails.
+ */
 function createRomEmulator(addrBits, dataBits) {
-    const mask = maskForBits(dataBits);
     const size = 1 << addrBits;
+    const { loBits, hiBits, maskLo, maskHi } = createMemoryMasks(dataBits);
+
     return {
         createState(comp) {
-            const mem = new Uint16Array(size);
-            const raw = comp.props?.data || [];
-            for (let i = 0; i < Math.min(size, raw.length); i++) {
-                mem[i] = (Number(raw[i]) || 0) & mask;
-            }
-            return { mem, lastAddr: 0, addrBits, dataBits, kind: 'ROM' };
+            const memLo = new Uint32Array(size);
+            const memHi = new Uint32Array(size);
+            const heat = new Uint8Array(size);
+            loadRawIntoMem(comp.props?.data || [], memLo, memHi, size, dataBits);
+            return { memLo, memHi, heat, lastAddr: 0, addrBits, dataBits, kind: 'ROM' };
         },
         emulate(wires, inWires, outBuf, state) {
             let addr = 0;
@@ -52,29 +77,39 @@ function createRomEmulator(addrBits, dataBits) {
                 if (w >= 0 && wires[w]) addr |= 1 << i;
             }
             state.lastAddr = addr;
-            const val = state.mem[addr] & mask;
-            for (let i = 0; i < dataBits; i++) {
-                outBuf[i] = (val >> i) & 1;
+            state.heat[addr] = 255;
+
+            const lo = (state.memLo[addr] & maskLo) >>> 0;
+            for (let i = 0; i < loBits; i++) {
+                outBuf[i] = (lo >>> i) & 1;
+            }
+            if (hiBits > 0) {
+                const hi = (state.memHi[addr] & maskHi) >>> 0;
+                for (let i = 0; i < hiBits; i++) {
+                    outBuf[32 + i] = (hi >>> i) & 1;
+                }
             }
         },
     };
 }
 
+/**
+ * Pure 32-bit dual-TypedArray RAM emulator (supports 1..64 data bits, rising-edge or level-triggered).
+ */
 function createRamEmulator(addrBits, dataBits, trigger) {
-    const mask = maskForBits(dataBits);
     const size = 1 << addrBits;
+    const { loBits, hiBits, maskLo, maskHi } = createMemoryMasks(dataBits);
     const isRising = trigger !== 'level';
     const addrOffset = isRising ? 2 : 1;
     const dataInOffset = addrOffset + addrBits;
 
     return {
         createState(comp) {
-            const mem = new Uint16Array(size);
-            const raw = comp.props?.data || [];
-            for (let i = 0; i < Math.min(size, raw.length); i++) {
-                mem[i] = (Number(raw[i]) || 0) & mask;
-            }
-            return { mem, lastAddr: 0, prevClk: 0, addrBits, dataBits, trigger, kind: 'RAM' };
+            const memLo = new Uint32Array(size);
+            const memHi = new Uint32Array(size);
+            const heat = new Uint8Array(size);
+            loadRawIntoMem(comp.props?.data || [], memLo, memHi, size, dataBits);
+            return { memLo, memHi, heat, lastAddr: 0, prevClk: 0, addrBits, dataBits, trigger, kind: 'RAM' };
         },
         emulate(wires, inWires, outBuf, state) {
             const clk = isRising ? (inWires[0] >= 0 ? wires[inWires[0]] : 0) : 0;
@@ -87,25 +122,40 @@ function createRamEmulator(addrBits, dataBits, trigger) {
                 if (w >= 0 && wires[w]) addr |= 1 << i;
             }
             state.lastAddr = addr;
+            state.heat[addr] = 255;
 
-            let dIn = 0;
-            for (let i = 0; i < dataBits; i++) {
-                const w = inWires[dataInOffset + i];
-                if (w >= 0 && wires[w]) dIn |= 1 << i;
-            }
+            const shouldWrite = isRising
+                ? (clk === 1 && state.prevClk === 0 && we === 1)
+                : (we === 1);
+            if (isRising) state.prevClk = clk;
 
-            if (isRising) {
-                if (clk === 1 && state.prevClk === 0 && we === 1) {
-                    state.mem[addr] = dIn & mask;
+            if (shouldWrite) {
+                let dLo = 0;
+                for (let i = 0; i < loBits; i++) {
+                    const w = inWires[dataInOffset + i];
+                    if (w >= 0 && wires[w]) dLo |= (1 << i);
                 }
-                state.prevClk = clk;
-            } else if (we === 1) {
-                state.mem[addr] = dIn & mask;
+                state.memLo[addr] = (dLo & maskLo) >>> 0;
+
+                if (hiBits > 0) {
+                    let dHi = 0;
+                    for (let i = 0; i < hiBits; i++) {
+                        const w = inWires[dataInOffset + 32 + i];
+                        if (w >= 0 && wires[w]) dHi |= (1 << i);
+                    }
+                    state.memHi[addr] = (dHi & maskHi) >>> 0;
+                }
             }
 
-            const val = state.mem[addr] & mask;
-            for (let i = 0; i < dataBits; i++) {
-                outBuf[i] = (val >> i) & 1;
+            const lo = (state.memLo[addr] & maskLo) >>> 0;
+            for (let i = 0; i < loBits; i++) {
+                outBuf[i] = (lo >>> i) & 1;
+            }
+            if (hiBits > 0) {
+                const hi = (state.memHi[addr] & maskHi) >>> 0;
+                for (let i = 0; i < hiBits; i++) {
+                    outBuf[32 + i] = (hi >>> i) & 1;
+                }
             }
         },
     };
@@ -122,7 +172,7 @@ export function compileProject(
 ) {
     const dsu = new DisjointSet();
     const pendingPrimitives = [];
-    const pendingBehavioral = []; // { instancePath, compId, parentPath, emulator, comp, inDsu, outDsu }
+    const pendingBehavioral = [];
     const pendingExtDrivers = [];
     const pullUpDsuNodes = [];
     const ercTags = [];
@@ -149,7 +199,6 @@ export function compileProject(
         ercTags.push({ dsuNode, flag, scope, isBaseLoad });
     };
 
-    // --- Pass 1: Recursive flatten into global DSU ---
     function visit(moduleDef, instancePath, parentPortDsuMap, ancestors) {
         const pointToDsu = new Map();
         const getPointDsu = (x, y) => {
@@ -211,7 +260,6 @@ export function compileProject(
                         });
                     }
                 } else if (prim.isExternalDriver) {
-                    // For momentary BUTTON: activeHigh rests LOW (closed=true), activeLow rests HIGH (closed=false)
                     const initialClosed = prim.isMomentary
                         ? (comp.props?.activeHigh !== false)
                         : !!comp.props?.closed;
@@ -224,7 +272,7 @@ export function compileProject(
                     });
                 } else if (prim.isMemory) {
                     const addrBits = Math.max(1, Math.min(10, Number(comp.props?.addrBits) || (comp.moduleId === 'ROM' ? 8 : 5)));
-                    const dataBits = Math.max(1, Math.min(16, Number(comp.props?.dataBits) || 5));
+                    const dataBits = clampDataBits(comp.props?.dataBits ?? 5);
                     const inDsu = [];
                     const outDsu = [];
                     for (let i = 0; i < pins.length; i++) {
@@ -390,7 +438,6 @@ export function compileProject(
         }
     }
 
-    // Mark pull-ups (zero runtime cost) and identify floating (High-Z) nets
     const pullUpWires = new Set();
     for (const dsuNode of pullUpDsuNodes) {
         const wid = resolveWireId(dsuNode);
@@ -407,7 +454,6 @@ export function compileProject(
         }
     }
 
-    // Emit primitives — skip diodes with a floating cathode
     for (const p of pendingPrimitives) {
         const inWid = resolveWireId(p.inDsu);
         const outWid = resolveWireId(p.outDsu);
@@ -417,7 +463,6 @@ export function compileProject(
         engine.addNode(p.type, inWid, outWid);
     }
 
-    // Build final instanceViews & collect warm-restart wire seeds
     const instanceViews = new Map();
     const initialWireStates = prevWireStateByPos ? new Map() : null;
 
@@ -447,7 +492,6 @@ export function compileProject(
         });
     }
 
-    // Emit behavioral nodes (emulated submodules + built-in ROM/RAM)
     const activeBehavioralPaths = new Set();
     for (const b of pendingBehavioral) {
         activeBehavioralPaths.add(b.instancePath);
@@ -455,19 +499,14 @@ export function compileProject(
 
         if (b.isBuiltInMemory) {
             const addrBits = Math.max(1, Math.min(10, Number(b.comp.props?.addrBits) || (b.comp.moduleId === 'ROM' ? 8 : 5)));
-            const dataBits = Math.max(1, Math.min(16, Number(b.comp.props?.dataBits) || 5));
+            const dataBits = clampDataBits(b.comp.props?.dataBits ?? 5);
             const size = 1 << addrBits;
-            const mask = maskForBits(dataBits);
 
             if (!state || state.kind !== b.comp.moduleId || state.addrBits !== addrBits || state.dataBits !== dataBits) {
                 state = b.emulator.createState(b.comp);
                 behavioralStates.set(b.instancePath, state);
             } else if (b.comp.moduleId === 'ROM') {
-                // Keep ROM synchronized with comp.props.data
-                const raw = b.comp.props?.data || [];
-                for (let i = 0; i < size; i++) {
-                    state.mem[i] = (Number(raw[i]) || 0) & mask;
-                }
+                loadRawIntoMem(b.comp.props?.data || [], state.memLo, state.memHi, size, dataBits);
             } else if (b.comp.moduleId === 'RAM') {
                 state.trigger = b.comp.props?.trigger || 'rising';
             }

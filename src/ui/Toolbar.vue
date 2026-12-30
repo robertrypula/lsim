@@ -1,5 +1,6 @@
 <script setup>
 import { ref } from 'vue';
+import { useScrollFade } from './useScrollFade.js';
 
 defineProps({
     ui: { type: Object, required: true },
@@ -66,6 +67,8 @@ const CLOCK_PRESETS = [
     { value: -1, label: 'MAX (Uncapped)' },
 ];
 
+const toolbarRef = ref(null);
+const { fadeStart, fadeEnd } = useScrollFade(toolbarRef, 'x');
 const fileInput = ref(null);
 
 function triggerImport() {
@@ -83,151 +86,163 @@ function handleFile(e) {
 </script>
 
 <template>
-    <header class="toolbar">
-        <div class="group">
-            <span class="brand" title="lsim.pl — DTL Logic Simulator">lsim</span>
-            <button
-                class="btn"
-                :class="{ active: ui.tool === 'select' }"
-                title="Select / Box-Select / Drag / Toggle Switch (V)"
-                @click="emit('setTool', 'select')"
-            >
-                Select (V)
-            </button>
-            <button
-                class="btn"
-                :class="{ active: ui.tool === 'wire' }"
-                title="Draw Wires or Parallel Buses (W, press R to flip corner)"
-                @click="emit('setTool', 'wire')"
-            >
-                Wire (W)
-            </button>
-            <select
-                class="tb-select"
-                title="Parallel bus lanes drawn per drag (8px spacing)"
-                :value="ui.busLanes"
-                @change="emit('setBusLanes', Number($event.target.value))"
-            >
-                <option v-for="l in LANE_PRESETS" :key="l.value" :value="l.value">
-                    {{ l.label }}
-                </option>
-            </select>
-            <label class="inline-field" title="Grid step for Arrow keys and Ctrl+D duplicate">
-                <span>Step</span>
+    <header class="toolbar-shell">
+        <div
+            ref="toolbarRef"
+            class="toolbar no-scrollbar"
+            :class="{ 'fade-x-left': fadeStart, 'fade-x-right': fadeEnd }"
+        >
+            <div class="group">
+                <span class="brand" title="lsim.pl — DTL Logic Simulator">lsim</span>
+                <button
+                    class="btn"
+                    :class="{ active: ui.tool === 'select' }"
+                    title="Select / Box-Select / Drag / Toggle Switch (V)"
+                    @click="emit('setTool', 'select')"
+                >
+                    Select (V)
+                </button>
+                <button
+                    class="btn"
+                    :class="{ active: ui.tool === 'wire' }"
+                    title="Draw Wires or Parallel Buses (W, press R to flip corner)"
+                    @click="emit('setTool', 'wire')"
+                >
+                    Wire (W)
+                </button>
                 <select
                     class="tb-select"
-                    :value="ui.arrowStep"
-                    @change="emit('setArrowStep', Number($event.target.value))"
+                    title="Parallel bus lanes drawn per drag (8px spacing)"
+                    :value="ui.busLanes"
+                    @change="emit('setBusLanes', Number($event.target.value))"
                 >
-                    <option v-for="a in ARROW_PRESETS" :key="a.value" :value="a.value">
-                        {{ a.label }}
+                    <option v-for="l in LANE_PRESETS" :key="l.value" :value="l.value">
+                        {{ l.label }}
                     </option>
                 </select>
-            </label>
-            <button
-                class="btn"
-                :class="{ warn: ui.wireIssuesCount > 0 }"
-                :title="ui.wireIssuesCount > 0
-                    ? `Merge ${ui.wireOverlapsCount} overlap(s) and ${ui.wireSplitsCount} redundant inline split(s)`
-                    : 'Merge overlapping or fragmented straight wires'"
-                @click="emit('cleanWires')"
-            >
-                Clean Wires<span v-if="ui.wireIssuesCount > 0" class="count-tag">{{ ui.wireIssuesCount }}</span>
-            </button>
-        </div>
-
-        <div class="sep"></div>
-
-        <div class="group">
-            <button class="btn primary" @click="emit('toggleRun')">
-                {{ ui.running ? 'Pause' : 'Run' }}
-            </button>
-            <button class="btn" title="Advance one delta-cycle" @click="emit('stepDelta')">
-                Step Δ
-            </button>
-            <button class="btn" title="Toggle all CLOCK elements" @click="emit('tickClocks')">
-                Tick CLK
-            </button>
-            <label class="inline-field" title="Propagation speed (use 0.5-5 Δ/s for slow-motion wave stepping)">
-                <span>Speed</span>
-                <select
-                    class="tb-select"
-                    :value="ui.simRate"
-                    @change="emit('setSimRate', Number($event.target.value))"
+                <label class="inline-field" title="Grid step for Arrow keys and Ctrl+D duplicate">
+                    <span>Step</span>
+                    <select
+                        class="tb-select"
+                        :value="ui.arrowStep"
+                        @change="emit('setArrowStep', Number($event.target.value))"
+                    >
+                        <option v-for="a in ARROW_PRESETS" :key="a.value" :value="a.value">
+                            {{ a.label }}
+                        </option>
+                    </select>
+                </label>
+                <button
+                    class="btn"
+                    :class="{ warn: ui.wireIssuesCount > 0 }"
+                    :title="ui.wireIssuesCount > 0
+                        ? `Merge ${ui.wireOverlapsCount} overlap(s) and ${ui.wireSplitsCount} redundant inline split(s)`
+                        : 'Merge overlapping or fragmented straight wires'"
+                    @click="emit('cleanWires')"
                 >
-                    <option v-for="p in SPEED_PRESETS" :key="p.value" :value="p.value">
-                        {{ p.label }}
-                    </option>
-                </select>
-            </label>
-            <label class="inline-field" title="Target clock frequency (interleaved high-speed up to MAX)">
-                <span>CLK</span>
-                <select
-                    class="tb-select"
-                    :value="ui.clockHz"
-                    @change="emit('setClockHz', Number($event.target.value))"
+                    Clean Wires<span v-if="ui.wireIssuesCount > 0" class="count-tag">{{ ui.wireIssuesCount }}</span>
+                </button>
+            </div>
+
+            <div class="sep"></div>
+
+            <div class="group">
+                <button class="btn primary" @click="emit('toggleRun')">
+                    {{ ui.running ? 'Pause' : 'Run' }}
+                </button>
+                <button class="btn" title="Advance one delta-cycle" @click="emit('stepDelta')">
+                    Step Δ
+                </button>
+                <button class="btn" title="Toggle all CLOCK elements" @click="emit('tickClocks')">
+                    Tick CLK
+                </button>
+                <label class="inline-field" title="Propagation speed (use 0.5-5 Δ/s for slow-motion wave stepping)">
+                    <span>Speed</span>
+                    <select
+                        class="tb-select"
+                        :value="ui.simRate"
+                        @change="emit('setSimRate', Number($event.target.value))"
+                    >
+                        <option v-for="p in SPEED_PRESETS" :key="p.value" :value="p.value">
+                            {{ p.label }}
+                        </option>
+                    </select>
+                </label>
+                <label class="inline-field" title="Target clock frequency (interleaved high-speed up to MAX)">
+                    <span>CLK</span>
+                    <select
+                        class="tb-select"
+                        :value="ui.clockHz"
+                        @change="emit('setClockHz', Number($event.target.value))"
+                    >
+                        <option v-for="c in CLOCK_PRESETS" :key="c.value" :value="c.value">
+                            {{ c.label }}
+                        </option>
+                    </select>
+                </label>
+            </div>
+
+            <div class="sep"></div>
+
+            <div class="group">
+                <button
+                    class="btn"
+                    :class="{ active: ui.showInternals }"
+                    title="Global X-Ray Internals toggle (can be overridden per module instance)"
+                    @click="emit('toggleShowInternals')"
                 >
-                    <option v-for="c in CLOCK_PRESETS" :key="c.value" :value="c.value">
-                        {{ c.label }}
-                    </option>
-                </select>
-            </label>
-        </div>
+                    X-Ray
+                </button>
+                <button
+                    class="btn"
+                    :class="{ active: ui.showModuleLabels }"
+                    title="Global Module Labels toggle (can be overridden per module instance)"
+                    @click="emit('toggleShowModuleLabels')"
+                >
+                    Labels
+                </button>
+                <span v-if="ui.stats.isOscillating" class="pill warn" title="Circuit has not stabilized">
+                    OSCILLATING
+                </span>
+                <span v-else-if="ui.stats.isPropagating" class="pill info" title="Wave propagating in slow motion">
+                    WAVE
+                </span>
+                <span v-if="ui.ercErrors.length > 0" class="pill err" title="Illegal DTL wiring clamped to 0">
+                    ERC: {{ ui.ercErrors.length }}
+                </span>
+            </div>
 
-        <div class="sep"></div>
+            <div class="sep"></div>
 
-        <div class="group">
-            <button
-                class="btn"
-                :class="{ active: ui.showInternals }"
-                title="Global X-Ray Internals toggle (can be overridden per module instance)"
-                @click="emit('toggleShowInternals')"
-            >
-                X-Ray
-            </button>
-            <button
-                class="btn"
-                :class="{ active: ui.showModuleLabels }"
-                title="Global Module Labels toggle (can be overridden per module instance)"
-                @click="emit('toggleShowModuleLabels')"
-            >
-                Labels
-            </button>
-            <span v-if="ui.stats.isOscillating" class="pill warn" title="Circuit has not stabilized">
-                OSCILLATING
-            </span>
-            <span v-else-if="ui.stats.isPropagating" class="pill info" title="Wave propagating in slow motion">
-                WAVE
-            </span>
-            <span v-if="ui.ercErrors.length > 0" class="pill err" title="Illegal DTL wiring clamped to 0">
-                ERC: {{ ui.ercErrors.length }}
-            </span>
-        </div>
-
-        <div class="sep"></div>
-
-        <div class="group">
-            <button class="btn" :disabled="!ui.canUndo" title="Undo (Ctrl+Z)" @click="emit('undo')">Undo</button>
-            <button class="btn" :disabled="!ui.canRedo" title="Redo (Ctrl+Y)" @click="emit('redo')">Redo</button>
-            <button class="btn" @click="emit('resetView')">Reset View</button>
-            <button class="btn" @click="emit('exportJson')">Export</button>
-            <button class="btn" @click="triggerImport">Import</button>
-            <button class="btn danger" title="Restore starter NAND2 demo" @click="emit('resetDemo')">Reset</button>
-            <input ref="fileInput" type="file" accept=".json" style="display: none" @change="handleFile" />
+            <div class="group">
+                <button class="btn" :disabled="!ui.canUndo" title="Undo (Ctrl+Z)" @click="emit('undo')">Undo</button>
+                <button class="btn" :disabled="!ui.canRedo" title="Redo (Ctrl+Y)" @click="emit('redo')">Redo</button>
+                <button class="btn" @click="emit('resetView')">Reset View</button>
+                <button class="btn" @click="emit('exportJson')">Export</button>
+                <button class="btn" @click="triggerImport">Import</button>
+                <button class="btn danger" title="Restore starter NAND2 demo" @click="emit('resetDemo')">Reset</button>
+                <input ref="fileInput" type="file" accept=".json" style="display: none" @change="handleFile" />
+            </div>
         </div>
     </header>
 </template>
 
 <style scoped>
-.toolbar {
+.toolbar-shell {
     height: 44px;
     background: var(--panel);
     border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    overflow: hidden;
+}
+.toolbar {
+    height: 100%;
     display: flex;
     align-items: center;
     gap: 7px;
     padding: 0 10px;
     overflow-x: auto;
+    overflow-y: hidden;
 }
 .brand {
     font-weight: 800;
@@ -240,6 +255,7 @@ function handleFile(e) {
     display: flex;
     align-items: center;
     gap: 5px;
+    flex-shrink: 0;
 }
 .sep {
     width: 1px;

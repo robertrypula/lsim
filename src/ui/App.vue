@@ -1,6 +1,7 @@
 <script setup>
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 import { SimulatorController } from '../core/controller.js';
+import { useScrollFade } from './useScrollFade.js';
 import Toolbar from './Toolbar.vue';
 import Sidebar from './Sidebar.vue';
 import Inspector from './Inspector.vue';
@@ -8,9 +9,15 @@ import MemoryDrawer from './MemoryDrawer.vue';
 import ModuleModal from './ModuleModal.vue';
 
 const canvasRef = ref(null);
+const tabsRef = ref(null);
 const ui = ref(null);
 const cursor = ref({ x: 0, y: 0, inside: false });
 const memorySnapshot = ref(null);
+
+const sidebarWidth = ref(224);
+const inspectorWidth = ref(266);
+
+const tabsFade = useScrollFade(tabsRef, 'x');
 
 const modalOpen = ref(false);
 const modalMode = ref('create');
@@ -34,8 +41,40 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+    stopSideResize();
     controller.unmount();
 });
+
+// --- Draggable Sidebar & Inspector edges ---
+let activeResizeSide = null; // 'left' | 'right'
+let resizeStartX = 0;
+let resizeStartW = 0;
+
+function startSideResize(side, e) {
+    activeResizeSide = side;
+    resizeStartX = e.clientX;
+    resizeStartW = side === 'left' ? sidebarWidth.value : inspectorWidth.value;
+    document.body.style.cursor = 'ew-resize';
+    window.addEventListener('pointermove', onSideResizeMove);
+    window.addEventListener('pointerup', stopSideResize);
+}
+
+function onSideResizeMove(e) {
+    if (!activeResizeSide) return;
+    const dx = e.clientX - resizeStartX;
+    if (activeResizeSide === 'left') {
+        sidebarWidth.value = Math.max(170, Math.min(360, resizeStartW + dx));
+    } else {
+        inspectorWidth.value = Math.max(210, Math.min(420, resizeStartW - dx));
+    }
+}
+
+function stopSideResize() {
+    activeResizeSide = null;
+    document.body.style.cursor = '';
+    window.removeEventListener('pointermove', onSideResizeMove);
+    window.removeEventListener('pointerup', stopSideResize);
+}
 
 function openCreateModal() {
     modalMode.value = 'create';
@@ -114,25 +153,37 @@ function handleImport(text) {
         <div class="workspace">
             <Sidebar
                 :ui="ui"
+                :width="sidebarWidth"
                 @place="(id) => controller.setTool('place', id)"
                 @open-module="(id) => controller.openModule(id)"
                 @new-module="openCreateModal"
                 @edit-module="openEditModal"
             />
+            <div
+                class="v-resizer"
+                title="Drag to resize Sidebar"
+                @pointerdown.prevent="startSideResize('left', $event)"
+            ></div>
 
             <main class="center-pane">
-                <div class="tabs-bar">
-                    <button
-                        v-for="m in ui.modules"
-                        :key="m.id"
-                        class="tab"
-                        :class="{ active: m.id === ui.activeModuleId }"
-                        @click="controller.openModule(m.id)"
+                <div class="tabs-shell">
+                    <div
+                        ref="tabsRef"
+                        class="tabs-bar no-scrollbar"
+                        :class="{ 'fade-x-left': tabsFade.fadeStart.value, 'fade-x-right': tabsFade.fadeEnd.value }"
                     >
-                        {{ m.name }}
-                        <span v-if="m.isRoot" class="root-pill">ROOT</span>
-                    </button>
-                    <button class="tab add-tab" title="Create new submodule" @click="openCreateModal">+</button>
+                        <button
+                            v-for="m in ui.modules"
+                            :key="m.id"
+                            class="tab"
+                            :class="{ active: m.id === ui.activeModuleId }"
+                            @click="controller.openModule(m.id)"
+                        >
+                            {{ m.name }}
+                            <span v-if="m.isRoot" class="root-pill">ROOT</span>
+                        </button>
+                        <button class="tab add-tab" title="Create new submodule" @click="openCreateModal">+</button>
+                    </div>
                 </div>
 
                 <div class="canvas-wrap">
@@ -143,14 +194,21 @@ function handleImport(text) {
                     :memory="memorySnapshot"
                     @close="controller.closeMemoryDrawer()"
                     @edit-word="({ compId, addr, value }) => controller.editMemoryWord(compId, addr, value)"
-                    @import-hex="({ compId, text }) => controller.importMemoryFalstadHex(compId, text)"
+                    @import-hex="({ compId, text }) => controller.importMemoryHex(compId, text)"
                     @clear="(compId) => controller.clearMemory(compId)"
+                    @clear-trail="(compId) => controller.clearMemoryTrail(compId)"
                 />
             </main>
 
+            <div
+                class="v-resizer"
+                title="Drag to resize Inspector"
+                @pointerdown.prevent="startSideResize('right', $event)"
+            ></div>
             <Inspector
                 :ui="ui"
                 :cursor="cursor"
+                :width="inspectorWidth"
                 @update-comp="(patch) => controller.updateSelectedComponent(patch)"
                 @rotate="controller.rotateAction()"
                 @duplicate="controller.duplicateSelection()"
@@ -184,21 +242,39 @@ function handleImport(text) {
     min-height: 0;
     display: flex;
 }
+.v-resizer {
+    width: 4px;
+    background: transparent;
+    cursor: ew-resize;
+    flex-shrink: 0;
+    transition: background 0.12s;
+    margin: 0 -2px;
+    z-index: 10;
+}
+.v-resizer:hover {
+    background: rgba(56, 189, 248, 0.45);
+}
 .center-pane {
     flex: 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
 }
-.tabs-bar {
+.tabs-shell {
     height: 32px;
     background: #131c2e;
     border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    overflow: hidden;
+}
+.tabs-bar {
+    height: 100%;
     display: flex;
     align-items: stretch;
     padding: 0 8px;
     gap: 3px;
     overflow-x: auto;
+    overflow-y: hidden;
 }
 .tab {
     background: transparent;
@@ -210,6 +286,7 @@ function handleImport(text) {
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    flex-shrink: 0;
 }
 .tab:hover {
     color: var(--text);

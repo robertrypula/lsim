@@ -1,6 +1,6 @@
-import { PRIMITIVES, isPrimitive, getPrimitiveLayout } from './model.js';
+import { isPrimitive, getPrimitiveLayout } from './model.js';
 import { getModuleMetrics, rotateOffset, buildBusWireSegments } from './geometry.js';
-import { formatWord } from './memoryFormat.js';
+import { formatWord, clampDataBits } from './memoryFormat.js';
 import { EMULATORS } from '../emulators/index.js';
 
 const COLOR_HIGH = '#22c55e';
@@ -37,11 +37,9 @@ export function renderCanvas(ctx, width, height, state) {
     const gridPx = camera.gridSize * camera.zoom;
     ctx.translate(camera.offsetX, camera.offsetY);
 
-    // 1. Power-of-2 grid (8px base -> major lines at 2, 4, 8, 16 units)
     drawGrid(ctx, width, height, camera);
     ctx.scale(camera.zoom, camera.zoom);
 
-    // 2. Main schematic content
     const rootView = compilation.instanceViews.get('root');
     drawSchematicContent(ctx, {
         moduleDef,
@@ -61,17 +59,14 @@ export function renderCanvas(ctx, width, height, state) {
         depth: 0,
     });
 
-    // 3. Wire hygiene overlays (overlaps & redundant inline splits — amber, distinct from red ERC)
     if (compilation?.wireHygiene) {
         drawWireHygiene(ctx, compilation.wireHygiene, camera.gridSize);
     }
 
-    // 4. Active wire / parallel bus draft preview
     if (wireDraft) {
         drawWireDraft(ctx, wireDraft, camera.gridSize);
     }
 
-    // 5. Marquee multi-selection box
     if (marquee) {
         const gs = camera.gridSize;
         const x = Math.min(marquee.x1, marquee.x2) * gs;
@@ -88,7 +83,6 @@ export function renderCanvas(ctx, width, height, state) {
         ctx.restore();
     }
 
-    // 6. Component placement ghost preview
     if (tool === 'place' && ghost) {
         ctx.save();
         ctx.globalAlpha = 0.65;
@@ -231,8 +225,8 @@ function drawMinimalPullUp(ctx, x, y, u, pinColor) {
 }
 
 function drawMinimalGnd(ctx, x, y, u) {
-    ctx.strokeStyle = COLOR_STROKE;
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = COLOR_LOW;
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(x - u * 0.24, y);
     ctx.lineTo(x + u * 0.24, y);
@@ -283,7 +277,6 @@ function drawSchematicContent(ctx, opts) {
         depth,
     } = opts;
 
-    // 1. Wires (crisp 1.8px stroke so 8px parallel buses stay visually separated)
     ctx.lineCap = 'round';
     for (const w of moduleDef.wires) {
         const wid = view?.wireToEngineId.get(w.id);
@@ -319,7 +312,6 @@ function drawSchematicContent(ctx, opts) {
         }
     }
 
-    // 2. Components
     for (const comp of moduleDef.components) {
         if (!isRoot && comp.moduleId === 'PORT') continue;
 
@@ -342,7 +334,6 @@ function drawSchematicContent(ctx, opts) {
         });
     }
 
-    // 3. Falstad junction dots (compact 2.6px for dense 8px buses)
     if (view?.junctionDots) {
         for (const [jx, jy] of view.junctionDots) {
             const info = getPointNetInfo(view, compilation, jx, jy);
@@ -401,15 +392,29 @@ function drawComponent(ctx, comp, opts) {
     }
 }
 
-function drawSevenSegmentGlyph(ctx, x, y, w, h, segVals) {
-    const t = Math.max(2.5, Math.min(w * 0.16, h * 0.085));
+/**
+ * Draws an aspect-ratio-preserved 7-segment digit centered inside `(x, y, maxW, maxH)`.
+ */
+function drawSevenSegmentGlyph(ctx, x, y, maxW, maxH, segVals) {
+    if (maxW < 8 || maxH < 12) return;
+    const ASPECT = 0.56; // Classic 7-segment width / height ratio
+    let w = maxW;
+    let h = w / ASPECT;
+    if (h > maxH) {
+        h = maxH;
+        w = h * ASPECT;
+    }
+    const gx = x + (maxW - w) / 2;
+    const gy = y + (maxH - h) / 2;
+
+    const t = Math.max(2.4, Math.min(w * 0.17, h * 0.095));
     const pad = t * 0.55;
-    const x0 = x + pad;
-    const x1 = x + w - pad;
-    const y0 = y + pad;
-    const ym = y + h / 2;
-    const y1 = y + h - pad;
-    const g = t * 0.32;
+    const x0 = gx + pad;
+    const x1 = gx + w - pad;
+    const y0 = gy + pad;
+    const ym = gy + h / 2;
+    const y1 = gy + h - pad;
+    const g = t * 0.34;
 
     const drawH = (lx, rx, cy, on) => {
         ctx.fillStyle = on ? COLOR_HIGH : '#1e293b';
@@ -437,7 +442,6 @@ function drawSevenSegmentGlyph(ctx, x, y, w, h, segVals) {
         ctx.fill();
     };
 
-    // a, b, c, d, e, f, g
     drawH(x0, x1, y0, segVals[0] === 1);
     drawV(x1, y0, ym, segVals[1] === 1);
     drawV(x1, ym, y1, segVals[2] === 1);
@@ -445,6 +449,28 @@ function drawSevenSegmentGlyph(ctx, x, y, w, h, segVals) {
     drawV(x0, ym, y1, segVals[4] === 1);
     drawV(x0, y0, ym, segVals[5] === 1);
     drawH(x0, x1, ym, segVals[6] === 1);
+}
+
+function drawPinLabelInsideBox(ctx, pin, gs) {
+    const px = pin.dx * gs;
+    const py = pin.dy * gs;
+    if (pin.side === 'left') {
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(pin.name, px + 5, py);
+    } else if (pin.side === 'right') {
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(pin.name, px - 5, py);
+    } else if (pin.side === 'top') {
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(pin.name, px, py + 4);
+    } else {
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(pin.name, px, py - 4);
+    }
 }
 
 function drawPrimitive(ctx, comp, opts) {
@@ -459,7 +485,6 @@ function drawPrimitive(ctx, comp, opts) {
         standalonePortStates,
     } = opts;
 
-    // 1 symbol scale unit `u` = 4 fine grid cells (32px at zoom 1.0 -> 64px wide gate)
     const u = gs * 4;
     const layout = getPrimitiveLayout(comp);
     const pinInfos = layout.pins.map((p) => {
@@ -533,6 +558,7 @@ function drawPrimitive(ctx, comp, opts) {
             const outInfo = pinInfos[1];
             const on = inInfo.val === 1;
 
+            // Base lead
             ctx.lineWidth = 2.0;
             ctx.strokeStyle = inInfo.color;
             ctx.beginPath();
@@ -546,6 +572,7 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.arc(-u * 0.62, 0, 2.0, 0, Math.PI * 2);
             ctx.fill();
 
+            // Collector lead
             ctx.lineWidth = 2.0;
             ctx.strokeStyle = outInfo.color;
             ctx.beginPath();
@@ -561,6 +588,17 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.arc(u * 0.56, -u * 0.24, 2.0, 0, Math.PI * 2);
             ctx.fill();
 
+            // External emitter-to-GND wire drawn in LOW signal color (fixes white GND wire!)
+            ctx.strokeStyle = COLOR_LOW;
+            ctx.lineWidth = 2.0;
+            ctx.beginPath();
+            ctx.moveTo(u * 0.15, u * 0.34);
+            ctx.lineTo(u * 0.15, u * 0.72);
+            ctx.stroke();
+
+            drawMinimalGnd(ctx, u * 0.15, u * 0.72, u);
+
+            // Transistor circle
             ctx.fillStyle = on ? 'rgba(34, 197, 94, 0.14)' : '#1e293b';
             ctx.strokeStyle = (inInfo.isError || outInfo.isError)
                 ? COLOR_ERROR
@@ -573,6 +611,7 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.fill();
             ctx.stroke();
 
+            // Internal transistor symbol (base bar, collector & emitter inside circle)
             ctx.strokeStyle = '#e2e8f0';
             ctx.lineWidth = 2.1;
             ctx.beginPath();
@@ -586,10 +625,7 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.lineTo(u * 0.22, -u * 0.24);
             ctx.moveTo(-u * 0.19, u * 0.1);
             ctx.lineTo(u * 0.15, u * 0.34);
-            ctx.lineTo(u * 0.15, u * 0.72);
             ctx.stroke();
-
-            drawMinimalGnd(ctx, u * 0.15, u * 0.72, u);
             break;
         }
 
@@ -598,13 +634,20 @@ function drawPrimitive(ctx, comp, opts) {
             const info = pinInfos[0];
             const closed = !!comp.props?.closed;
             const isClock = comp.moduleId === 'CLOCK';
+            const leadPx = layout.lead * gs;
+            const boxW = layout.boxW * gs;
+            const boxH = gs * 3.8;
+            const boxX = -(leadPx + boxW);
+            const cx = boxX + boxW / 2;
 
-            ctx.lineWidth = 2.0;
-            ctx.strokeStyle = info.color;
-            ctx.beginPath();
-            ctx.moveTo(-u * 0.45, 0);
-            ctx.lineTo(0, 0);
-            ctx.stroke();
+            if (leadPx > 0) {
+                ctx.lineWidth = 2.0;
+                ctx.strokeStyle = info.color;
+                ctx.beginPath();
+                ctx.moveTo(-leadPx, 0);
+                ctx.lineTo(0, 0);
+                ctx.stroke();
+            }
 
             ctx.fillStyle = info.isError
                 ? 'rgba(239, 68, 68, 0.2)'
@@ -612,24 +655,24 @@ function drawPrimitive(ctx, comp, opts) {
                     ? '#1e293b'
                     : 'rgba(34, 197, 94, 0.2)';
             ctx.strokeStyle = info.isError ? COLOR_ERROR : closed ? '#64748b' : COLOR_HIGH;
-            ctx.lineWidth = 1.8;
+            ctx.lineWidth = 1.7;
             ctx.beginPath();
-            ctx.roundRect(-u * 2.0, -u * 0.48, u * 1.55, u * 0.96, 5);
+            ctx.roundRect(boxX, -boxH / 2, boxW, boxH, 5);
             ctx.fill();
             ctx.stroke();
 
             if (effectiveGridPx >= 3) {
                 ctx.fillStyle = closed ? '#94a3b8' : '#bbf7d0';
-                ctx.font = `bold ${Math.round(u * 0.46)}px monospace`;
+                ctx.font = `bold ${Math.round(gs * 1.85)}px monospace`;
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
                 const txt = isClock ? (closed ? 'CLK0' : 'CLK1') : (closed ? '0' : '1');
-                ctx.fillText(txt, -u * 1.22, 1);
+                ctx.fillText(txt, cx, 1);
 
                 if (comp.props?.label && !isClock) {
                     ctx.fillStyle = '#cbd5e1';
-                    ctx.font = `${Math.round(u * 0.4)}px sans-serif`;
-                    ctx.fillText(comp.props.label, -u * 1.22, -u * 0.78);
+                    ctx.font = `${Math.round(gs * 1.55)}px sans-serif`;
+                    ctx.fillText(comp.props.label, cx, -boxH / 2 - gs * 1.1);
                 }
 
                 if (!isClock && comp.props?.hotkey) {
@@ -637,15 +680,15 @@ function drawPrimitive(ctx, comp, opts) {
                     ctx.fillStyle = '#0f172a';
                     ctx.strokeStyle = COLOR_ACCENT;
                     ctx.lineWidth = 1;
-                    const kw = u * 0.54;
-                    const kh = u * 0.44;
+                    const kw = gs * 2.1;
+                    const kh = gs * 1.75;
                     ctx.beginPath();
-                    ctx.roundRect(-u * 1.22 - kw / 2, u * 0.58, kw, kh, 3);
+                    ctx.roundRect(cx - kw / 2, boxH / 2 + gs * 0.45, kw, kh, 3);
                     ctx.fill();
                     ctx.stroke();
                     ctx.fillStyle = '#bae6fd';
-                    ctx.font = `bold ${Math.round(u * 0.34)}px monospace`;
-                    ctx.fillText(keyTxt, -u * 1.22, u * 0.58 + kh / 2 + 0.5);
+                    ctx.font = `bold ${Math.round(gs * 1.35)}px monospace`;
+                    ctx.fillText(keyTxt, cx, boxH / 2 + gs * 0.45 + kh / 2 + 0.5);
                 }
             }
             break;
@@ -654,13 +697,20 @@ function drawPrimitive(ctx, comp, opts) {
         case 'BUTTON': {
             const info = pinInfos[0];
             const pressed = !!pressedButtons?.has(comp.id);
+            const leadPx = layout.lead * gs;
+            const boxW = layout.boxW * gs;
+            const boxH = gs * 3.8;
+            const boxX = -(leadPx + boxW);
+            const cx = boxX + boxW / 2;
 
-            ctx.lineWidth = 2.0;
-            ctx.strokeStyle = info.color;
-            ctx.beginPath();
-            ctx.moveTo(-u * 0.45, 0);
-            ctx.lineTo(0, 0);
-            ctx.stroke();
+            if (leadPx > 0) {
+                ctx.lineWidth = 2.0;
+                ctx.strokeStyle = info.color;
+                ctx.beginPath();
+                ctx.moveTo(-leadPx, 0);
+                ctx.lineTo(0, 0);
+                ctx.stroke();
+            }
 
             ctx.fillStyle = info.isError
                 ? 'rgba(239, 68, 68, 0.2)'
@@ -668,42 +718,41 @@ function drawPrimitive(ctx, comp, opts) {
                     ? 'rgba(56, 189, 248, 0.25)'
                     : '#1e293b';
             ctx.strokeStyle = info.isError ? COLOR_ERROR : pressed ? COLOR_ACCENT : '#64748b';
-            ctx.lineWidth = 1.8;
+            ctx.lineWidth = 1.7;
             ctx.beginPath();
-            ctx.roundRect(-u * 2.0, -u * 0.48, u * 1.55, u * 0.96, 12);
+            ctx.roundRect(boxX, -boxH / 2, boxW, boxH, 11);
             ctx.fill();
             ctx.stroke();
 
-            // Inner button plunger circle
             ctx.fillStyle = info.val === 1 ? COLOR_HIGH : '#475569';
             ctx.beginPath();
-            ctx.arc(-u * 1.22, 0, u * (pressed ? 0.22 : 0.28), 0, Math.PI * 2);
+            ctx.arc(cx, 0, gs * (pressed ? 0.85 : 1.1), 0, Math.PI * 2);
             ctx.fill();
 
             if (effectiveGridPx >= 3) {
                 if (comp.props?.label) {
                     ctx.fillStyle = '#cbd5e1';
-                    ctx.font = `${Math.round(u * 0.4)}px sans-serif`;
+                    ctx.font = `${Math.round(gs * 1.55)}px sans-serif`;
                     ctx.textAlign = 'center';
                     ctx.textBaseline = 'middle';
-                    ctx.fillText(comp.props.label, -u * 1.22, -u * 0.78);
+                    ctx.fillText(comp.props.label, cx, -boxH / 2 - gs * 1.1);
                 }
                 if (comp.props?.hotkey) {
                     const keyTxt = comp.props.hotkey.toUpperCase();
                     ctx.fillStyle = '#0f172a';
                     ctx.strokeStyle = COLOR_ACCENT;
                     ctx.lineWidth = 1;
-                    const kw = u * 0.54;
-                    const kh = u * 0.44;
+                    const kw = gs * 2.1;
+                    const kh = gs * 1.75;
                     ctx.beginPath();
-                    ctx.roundRect(-u * 1.22 - kw / 2, u * 0.58, kw, kh, 3);
+                    ctx.roundRect(cx - kw / 2, boxH / 2 + gs * 0.45, kw, kh, 3);
                     ctx.fill();
                     ctx.stroke();
                     ctx.fillStyle = '#bae6fd';
-                    ctx.font = `bold ${Math.round(u * 0.34)}px monospace`;
+                    ctx.font = `bold ${Math.round(gs * 1.35)}px monospace`;
                     ctx.textAlign = 'center';
                     ctx.textBaseline = 'middle';
-                    ctx.fillText(keyTxt, -u * 1.22, u * 0.58 + kh / 2 + 0.5);
+                    ctx.fillText(keyTxt, cx, boxH / 2 + gs * 0.45 + kh / 2 + 0.5);
                 }
             }
             break;
@@ -711,34 +760,39 @@ function drawPrimitive(ctx, comp, opts) {
 
         case 'LED_PROBE': {
             const info = pinInfos[0];
-            ctx.lineWidth = 2.0;
-            ctx.strokeStyle = info.color;
-            ctx.beginPath();
-            ctx.moveTo(0, 0);
-            ctx.lineTo(u * 0.55, 0);
-            ctx.stroke();
+            const cx = layout.centerX * gs;
+            const r = layout.radiusUnits * gs;
 
-            ctx.fillStyle = info.isError ? 'rgba(239, 68, 68, 0.35)' : info.val === 1 ? '#22c55e' : '#1e293b';
-            ctx.strokeStyle = info.isError ? COLOR_ERROR : info.val === 1 ? '#86efac' : '#64748b';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.arc(u * 0.95, 0, u * 0.4, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
+            if (layout.lead > 0) {
+                ctx.lineWidth = 2.0;
+                ctx.strokeStyle = info.color;
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(cx - r, 0);
+                ctx.stroke();
+            }
 
             if (info.val === 1 && !info.isError) {
-                ctx.fillStyle = 'rgba(34, 197, 94, 0.25)';
+                ctx.fillStyle = 'rgba(34, 197, 94, 0.28)';
                 ctx.beginPath();
-                ctx.arc(u * 0.95, 0, u * 0.62, 0, Math.PI * 2);
+                ctx.arc(cx, 0, r * 1.45, 0, Math.PI * 2);
                 ctx.fill();
             }
 
+            ctx.fillStyle = info.isError ? 'rgba(239, 68, 68, 0.38)' : info.val === 1 ? '#22c55e' : '#1e293b';
+            ctx.strokeStyle = info.isError ? COLOR_ERROR : info.val === 1 ? '#86efac' : '#64748b';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.arc(cx, 0, r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
             if (effectiveGridPx >= 3 && comp.props?.label) {
                 ctx.fillStyle = '#cbd5e1';
-                ctx.font = `${Math.round(u * 0.4)}px sans-serif`;
+                ctx.font = `${Math.round(gs * 1.5)}px sans-serif`;
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'bottom';
-                ctx.fillText(comp.props.label, u * 0.95, -u * 0.58);
+                ctx.fillText(comp.props.label, cx, -r - 3);
             }
             break;
         }
@@ -756,17 +810,20 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.fill();
             ctx.stroke();
 
+            // Leave clean margin on whichever side carries pin labels, then preserve 7-seg aspect ratio!
+            const padL = layout.side === 'left' ? gs * 2.2 : gs * 1.2;
+            const padR = layout.side === 'right' ? gs * 2.2 : gs * 1.2;
+            const padT = layout.side === 'top' ? gs * 2.4 : gs * 1.2;
+            const padB = layout.side === 'bottom' ? gs * 2.4 : gs * 1.2;
+
             const segVals = pinInfos.map((p) => (p.isError ? 0 : p.val));
-            drawSevenSegmentGlyph(ctx, gs * 2.5, gs * 1.4, bw - gs * 4.0, bh - gs * 2.8, segVals);
+            drawSevenSegmentGlyph(ctx, padL, padT, bw - padL - padR, bh - padT - padB, segVals);
 
             if (effectiveGridPx >= 4) {
                 ctx.fillStyle = '#94a3b8';
                 ctx.font = `bold ${Math.max(7, Math.round(gs * 0.95))}px monospace`;
-                ctx.textAlign = 'left';
-                ctx.textBaseline = 'middle';
                 for (let i = 0; i < layout.pins.length; i++) {
-                    const p = layout.pins[i];
-                    ctx.fillText(p.name, p.dx * gs + 5, p.dy * gs);
+                    drawPinLabelInsideBox(ctx, layout.pins[i], gs);
                 }
             }
             break;
@@ -788,25 +845,34 @@ function drawPrimitive(ctx, comp, opts) {
 
             ctx.fillStyle = '#0f172a';
             ctx.strokeStyle = hasErr ? COLOR_ERROR : '#475569';
-            ctx.lineWidth = 1.6;
+            ctx.lineWidth = 1.5;
             ctx.beginPath();
-            ctx.roundRect(0, 0, bw, bh, 5);
+            ctx.roundRect(0, 0, bw, bh, 4);
             ctx.fill();
             ctx.stroke();
 
             const text = hasErr ? 'ERR' : formatWord(val, bits, format);
+            // Fit font cleanly into tight indicator box
+            const maxFontByW = (bw - 8) / Math.max(1, text.length * 0.64);
+            const maxFontByH = (bh - 6) * 0.72;
+            const fontPx = Math.max(9, Math.min(22, Math.floor(Math.min(maxFontByW, maxFontByH))));
+
             ctx.fillStyle = hasErr ? COLOR_ERROR : '#4ade80';
-            ctx.font = `bold ${Math.max(10, Math.round(gs * (format === 'bin' ? 1.55 : 2.1)))}px monospace`;
+            ctx.font = `bold ${fontPx}px monospace`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(text, bw * 0.56, bh / 2);
+            ctx.fillText(text, bw / 2, bh / 2 + 0.5);
 
             if (effectiveGridPx >= 3 && comp.props?.label) {
                 ctx.fillStyle = '#94a3b8';
                 ctx.font = `${Math.max(8, Math.round(gs * 1.15))}px sans-serif`;
                 ctx.textAlign = 'center';
-                ctx.textBaseline = 'bottom';
-                ctx.fillText(`${comp.props.label} (${format.toUpperCase()})`, bw / 2, -3);
+                ctx.textBaseline = layout.side === 'top' ? 'top' : 'bottom';
+                ctx.fillText(
+                    comp.props.label,
+                    bw / 2,
+                    layout.side === 'top' ? bh + 3 : -3
+                );
             }
             break;
         }
@@ -817,7 +883,7 @@ function drawPrimitive(ctx, comp, opts) {
             const bh = layout.height * gs;
             const isRom = comp.moduleId === 'ROM';
             const addrBits = Number(comp.props?.addrBits) || (isRom ? 8 : 5);
-            const dataBits = Number(comp.props?.dataBits) || 5;
+            const dataBits = clampDataBits(comp.props?.dataBits ?? 5);
             const memState = view?.compToBehavioralState?.get(comp.id);
             const activeAddr = memState ? memState.lastAddr : 0;
 
@@ -852,13 +918,9 @@ function drawPrimitive(ctx, comp, opts) {
 
             if (effectiveGridPx >= 4) {
                 ctx.fillStyle = '#cbd5e1';
-                ctx.font = `bold ${Math.max(7, Math.round(gs * 0.95))}px monospace`;
-                ctx.textBaseline = 'middle';
+                ctx.font = `bold ${Math.max(7, Math.round(gs * 0.9))}px monospace`;
                 for (let i = 0; i < layout.pins.length; i++) {
-                    const p = layout.pins[i];
-                    const onRight = p.dx >= layout.width;
-                    ctx.textAlign = onRight ? 'right' : 'left';
-                    ctx.fillText(p.name, p.dx * gs + (onRight ? -5 : 5), p.dy * gs);
+                    drawPinLabelInsideBox(ctx, layout.pins[i], gs);
                 }
             }
             break;
@@ -913,7 +975,9 @@ function drawPrimitive(ctx, comp, opts) {
         }
     }
 
-    if (effectiveGridPx >= 4 && layout.pins.length > 0) {
+    // Pin terminal dots (skip center dot on flush lead=0 LED_PROBE so matrix pixel stays clean)
+    const hideFlushLedDot = comp.moduleId === 'LED_PROBE' && layout.lead === 0;
+    if (!hideFlushLedDot && effectiveGridPx >= 4 && layout.pins.length > 0) {
         for (let i = 0; i < layout.pins.length; i++) {
             const p = layout.pins[i];
             ctx.fillStyle = pinInfos[i].color;
@@ -949,7 +1013,6 @@ function drawModuleInstance(ctx, comp, opts) {
     const childView = compilation?.instanceViews.get(childPath);
     const isEmulated = !!(comp.useEmulation && mod.emulatorId);
 
-    // Resolve per-instance X-Ray & Label overrides (`inherit` | `show` | `hide`)
     const effectiveXRay =
         comp.xrayMode === 'show' ? true :
         comp.xrayMode === 'hide' ? false :

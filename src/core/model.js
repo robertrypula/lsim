@@ -1,18 +1,11 @@
 import { DtlNodeType } from './dtlEngine.js';
+import { hexDigitsForBits, decDigitsForBits, clampDataBits } from './memoryFormat.js';
 
 let _uidCounter = 1;
 export function nextId(prefix = 'id') {
     return `${prefix}_${Date.now().toString(36)}_${(_uidCounter++).toString(36)}`;
 }
 
-/**
- * Pin electrical roles used by the compile-time Two-Net-Class ERC:
- * - SIGNAL_DRIVER: Inverter collector, Switch, Button, Clock, ROM/RAM/Emulated output
- * - SIGNAL_LOAD:   Diode cathode, LED, 7-Seg, Bus Display, ROM/RAM/Emulated input
- * - BASE_DRIVER:   Diode anode
- * - BASE_LOAD:     Inverter base
- * - PORT:          Module boundary port (Option B: must stay on a Signal net)
- */
 export const PinRole = Object.freeze({
     SIGNAL_DRIVER: 'signal_driver',
     SIGNAL_LOAD: 'signal_load',
@@ -21,10 +14,6 @@ export const PinRole = Object.freeze({
     PORT: 'port',
 });
 
-/**
- * Built-in primitives on the ultra-dense 8px power-of-2 grid (1 unit = 8px at 100% zoom).
- * Standard DTL gates span 8 units (64px) so 5-bit buses pack cleanly at 1-unit (8px) spacing.
- */
 export const PRIMITIVES = {
     DIODE: {
         id: 'DIODE',
@@ -63,12 +52,8 @@ export const PRIMITIVES = {
         short: 'SW',
         shortcut: '3',
         isExternalDriver: true,
-        pins: [
-            { name: 'out', dx: 0, dy: 0, role: PinRole.SIGNAL_DRIVER, isPullUp: true },
-        ],
-        gridBounds: { minX: -8, minY: -2.2, maxX: 0, maxY: 2.2 },
-        hitBox: { minX: -8.4, minY: -2.2, maxX: 0.8, maxY: 2.2 },
-        defaultProps: () => ({ label: 'IN', closed: false, hotkey: '' }),
+        dynamicLayout: true,
+        defaultProps: () => ({ label: 'IN', closed: false, hotkey: '', lead: 1 }),
     },
 
     BUTTON: {
@@ -79,12 +64,8 @@ export const PRIMITIVES = {
         shortcut: '4',
         isExternalDriver: true,
         isMomentary: true,
-        pins: [
-            { name: 'out', dx: 0, dy: 0, role: PinRole.SIGNAL_DRIVER, isPullUp: true },
-        ],
-        gridBounds: { minX: -8, minY: -2.2, maxX: 0, maxY: 2.2 },
-        hitBox: { minX: -8.4, minY: -2.2, maxX: 0.8, maxY: 2.2 },
-        defaultProps: () => ({ label: 'RST', activeHigh: true, hotkey: '' }),
+        dynamicLayout: true,
+        defaultProps: () => ({ label: 'RST', activeHigh: true, hotkey: '', lead: 1 }),
     },
 
     CLOCK: {
@@ -95,12 +76,8 @@ export const PRIMITIVES = {
         shortcut: '5',
         isExternalDriver: true,
         isClock: true,
-        pins: [
-            { name: 'out', dx: 0, dy: 0, role: PinRole.SIGNAL_DRIVER, isPullUp: true },
-        ],
-        gridBounds: { minX: -8, minY: -2.2, maxX: 0, maxY: 2.2 },
-        hitBox: { minX: -8.4, minY: -2.2, maxX: 0.8, maxY: 2.2 },
-        defaultProps: () => ({ label: 'CLK', closed: false }),
+        dynamicLayout: true,
+        defaultProps: () => ({ label: 'CLK', closed: false, lead: 1 }),
     },
 
     LED_PROBE: {
@@ -110,12 +87,8 @@ export const PRIMITIVES = {
         short: 'LED',
         shortcut: '6',
         visualOnly: true,
-        pins: [
-            { name: 'in', dx: 0, dy: 0, role: PinRole.SIGNAL_LOAD },
-        ],
-        gridBounds: { minX: 0, minY: -2.2, maxX: 5.6, maxY: 2.2 },
-        hitBox: { minX: -0.8, minY: -2.2, maxX: 6.0, maxY: 2.2 },
-        defaultProps: () => ({ label: 'OUT' }),
+        dynamicLayout: true,
+        defaultProps: () => ({ label: 'OUT', lead: 1, size: 'md' }),
     },
 
     SEVEN_SEG: {
@@ -126,7 +99,13 @@ export const PRIMITIVES = {
         shortcut: '7',
         visualOnly: true,
         dynamicLayout: true,
-        defaultProps: () => ({ label: '7SEG', pinPitch: 2 }),
+        defaultProps: () => ({
+            label: '7SEG',
+            pinPitch: 2,
+            pinSide: 'left',
+            customWidth: 0,
+            customHeight: 0,
+        }),
     },
 
     BUS_DISPLAY: {
@@ -137,7 +116,15 @@ export const PRIMITIVES = {
         shortcut: '8',
         visualOnly: true,
         dynamicLayout: true,
-        defaultProps: () => ({ label: 'BUS', bits: 5, format: 'hex', pinPitch: 1 }),
+        defaultProps: () => ({
+            label: 'BUS',
+            bits: 5,
+            format: 'hex',
+            pinPitch: 1,
+            pinSide: 'left',
+            customWidth: 0,
+            customHeight: 0,
+        }),
     },
 
     ROM: {
@@ -149,10 +136,18 @@ export const PRIMITIVES = {
         isMemory: true,
         dynamicLayout: true,
         defaultProps: () => {
-            // Prefill a small demo pattern on the first 16 words
-            const data = new Array(256).fill(0);
-            for (let i = 0; i < 16; i++) data[i] = i;
-            return { label: 'ROM', addrBits: 8, dataBits: 5, pinPitch: 2, data };
+            const data = new Array(256).fill('00');
+            for (let i = 0; i < 16; i++) data[i] = i.toString(16).toUpperCase().padStart(2, '0');
+            return {
+                label: 'ROM',
+                addrBits: 8,
+                dataBits: 5,
+                pinPitch: 2,
+                pinLayout: 'lr', // 'lr' | 'rl' | 'tb' | 'bt'
+                customWidth: 0,
+                customHeight: 0,
+                data,
+            };
         },
     },
 
@@ -169,8 +164,11 @@ export const PRIMITIVES = {
             addrBits: 5,
             dataBits: 5,
             pinPitch: 2,
-            trigger: 'rising', // 'rising' | 'level'
-            data: new Array(32).fill(0),
+            pinLayout: 'lr',
+            customWidth: 0,
+            customHeight: 0,
+            trigger: 'rising',
+            data: new Array(32).fill('00'),
         }),
     },
 
@@ -207,9 +205,37 @@ export function isPrimitive(moduleId) {
     return Object.prototype.hasOwnProperty.call(PRIMITIVES, moduleId);
 }
 
+function normalizePitch(p, fallback = 2) {
+    const n = Number(p);
+    if (n === 1 || n === 2 || n === 4) return n;
+    return fallback;
+}
+
+function distributePinsOnSide(count, side, width, height, pitch, names, extraFn = null) {
+    const span = Math.max(0, (count - 1) * pitch);
+    const isVert = side === 'left' || side === 'right';
+    const totalAxis = isVert ? height : width;
+    const start = Math.max(1, Math.floor((totalAxis - span) / 2));
+    const pins = [];
+
+    for (let i = 0; i < count; i++) {
+        const pos = start + i * pitch;
+        const dx = side === 'left' ? 0 : side === 'right' ? width : pos;
+        const dy = side === 'top' ? 0 : side === 'bottom' ? height : pos;
+        const base = {
+            name: names[i],
+            dx,
+            dy,
+            side,
+            role: PinRole.SIGNAL_LOAD,
+        };
+        pins.push(extraFn ? { ...base, ...extraFn(i) } : base);
+    }
+    return pins;
+}
+
 /**
- * Computes local pins, gridBounds, hitBox, and visual box dimensions for ANY primitive
- * (both static and dynamic-pin components like SEVEN_SEG, BUS_DISPLAY, ROM, RAM, TEXT).
+ * Computes local pins, gridBounds, hitBox, and box dimensions for any primitive.
  */
 export function getPrimitiveLayout(comp) {
     const prim = PRIMITIVES[comp.moduleId];
@@ -235,136 +261,219 @@ export function getPrimitiveLayout(comp) {
 
     const props = comp.props || {};
 
-    if (comp.moduleId === 'SEVEN_SEG') {
-        const pitch = props.pinPitch === 1 ? 1 : 2;
-        const names = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
-        const pins = names.map((name, i) => ({
-            name,
-            dx: 0,
-            dy: 2 + i * pitch,
-            role: PinRole.SIGNAL_LOAD,
-        }));
-        const width = 12;
-        const height = Math.max(12, 4 + 6 * pitch);
+    // Interactive 1-pin sources with configurable lead (0 = flush, 1 = tight, 2 = standard, 4 = long)
+    if (comp.moduleId === 'INPUT_SWITCH' || comp.moduleId === 'BUTTON' || comp.moduleId === 'CLOCK') {
+        const lead = Math.max(0, Math.min(4, props.lead ?? 1));
+        const boxW = 6;
+        const minX = -(lead + boxW);
         return {
-            pins,
-            width,
-            height,
-            gridBounds: { minX: 0, minY: 0, maxX: width, maxY: height },
-            hitBox: { minX: -0.6, minY: -0.4, maxX: width + 0.4, maxY: height + 0.4 },
+            pins: [{ name: 'out', dx: 0, dy: 0, role: PinRole.SIGNAL_DRIVER, isPullUp: true }],
+            lead,
+            boxW,
+            width: lead + boxW,
+            height: 4,
+            gridBounds: { minX, minY: -2, maxX: 0, maxY: 2 },
+            hitBox: { minX: minX - 0.4, minY: -2.1, maxX: 0.6, maxY: 2.1 },
         };
     }
 
+    // LED_PROBE: lead 0 = matrix flush (circle centered directly on pin (0,0)), or 1 / 2 / 4
+    if (comp.moduleId === 'LED_PROBE') {
+        const lead = Math.max(0, Math.min(4, props.lead ?? 1));
+        const sizeKey = props.size || 'md';
+        const radiusUnits = sizeKey === 'sm' ? 1.0 : sizeKey === 'lg' ? 2.0 : 1.45;
+        const centerX = lead === 0 ? 0 : lead + radiusUnits;
+        const minX = lead === 0 ? -radiusUnits : 0;
+        const maxX = centerX + radiusUnits;
+        return {
+            pins: [{ name: 'in', dx: 0, dy: 0, role: PinRole.SIGNAL_LOAD }],
+            lead,
+            radiusUnits,
+            centerX,
+            width: maxX - minX,
+            height: radiusUnits * 2,
+            gridBounds: { minX, minY: -radiusUnits, maxX, maxY: radiusUnits },
+            hitBox: {
+                minX: minX - 0.5,
+                minY: -radiusUnits - 0.5,
+                maxX: maxX + 0.5,
+                maxY: radiusUnits + 0.5,
+            },
+        };
+    }
+
+    // SEVEN_SEG: 7 raw pins, selectable side & pitch, configurable W & H, aspect-ratio preserved glyph
+    if (comp.moduleId === 'SEVEN_SEG') {
+        const pitch = normalizePitch(props.pinPitch, 2);
+        const side = ['left', 'right', 'top', 'bottom'].includes(props.pinSide) ? props.pinSide : 'left';
+        const isVert = side === 'left' || side === 'right';
+        const pinSpan = 6 * pitch + 2;
+
+        const minW = isVert ? 10 : Math.max(10, pinSpan);
+        const minH = isVert ? Math.max(14, pinSpan) : 14;
+        const defW = isVert ? 12 : Math.max(12, pinSpan);
+        const defH = isVert ? Math.max(16, pinSpan) : 16;
+
+        const width = Math.max(minW, Number(props.customWidth) || defW);
+        const height = Math.max(minH, Number(props.customHeight) || defH);
+
+        const pins = distributePinsOnSide(7, side, width, height, pitch, ['a', 'b', 'c', 'd', 'e', 'f', 'g']);
+        return {
+            pins,
+            side,
+            width,
+            height,
+            minW,
+            minH,
+            gridBounds: { minX: 0, minY: 0, maxX: width, maxY: height },
+            hitBox: { minX: -0.6, minY: -0.6, maxX: width + 0.6, maxY: height + 0.6 },
+        };
+    }
+
+    // BUS_DISPLAY: compact indicator auto-sized tightly around its digits, with side/pitch/W/H options
     if (comp.moduleId === 'BUS_DISPLAY') {
         const bits = Math.max(1, Math.min(16, Number(props.bits) || 5));
-        const pitch = props.pinPitch === 2 ? 2 : 1;
+        const pitch = normalizePitch(props.pinPitch, 1);
         const format = props.format || 'hex';
-        const pins = [];
-        for (let i = 0; i < bits; i++) {
-            pins.push({
-                name: `B${i}`,
-                dx: 0,
-                dy: 2 + i * pitch,
-                role: PinRole.SIGNAL_LOAD,
-            });
-        }
-        const width = format === 'bin' ? Math.max(14, bits * 2 + 6) : 14;
-        const height = Math.max(6, 4 + (bits - 1) * pitch);
+        const side = ['left', 'right', 'top', 'bottom'].includes(props.pinSide) ? props.pinSide : 'left';
+        const isVert = side === 'left' || side === 'right';
+
+        const chars = format === 'bin'
+            ? bits
+            : format === 'dec'
+                ? decDigitsForBits(bits)
+                : hexDigitsForBits(bits);
+        const textUnitsW = Math.max(4, Math.ceil(chars * 1.45) + 2);
+        const pinSpan = (bits - 1) * pitch + 2;
+
+        const minW = isVert ? textUnitsW : Math.max(textUnitsW, pinSpan);
+        const minH = isVert ? Math.max(4, pinSpan) : 4;
+
+        const width = Math.max(minW, Number(props.customWidth) || minW);
+        const height = Math.max(minH, Number(props.customHeight) || minH);
+
+        const names = Array.from({ length: bits }, (_, i) => `B${i}`);
+        const pins = distributePinsOnSide(bits, side, width, height, pitch, names);
         return {
             pins,
+            side,
             width,
             height,
+            minW,
+            minH,
             gridBounds: { minX: 0, minY: 0, maxX: width, maxY: height },
-            hitBox: { minX: -0.6, minY: -0.4, maxX: width + 0.4, maxY: height + 0.4 },
+            hitBox: { minX: -0.6, minY: -0.6, maxX: width + 0.6, maxY: height + 0.6 },
         };
     }
 
+    // ROM: 1..10 addr bits, 1..64 data bits, selectable pitch, layout side, & custom W/H
     if (comp.moduleId === 'ROM') {
         const addrBits = Math.max(1, Math.min(10, Number(props.addrBits) || 8));
-        const dataBits = Math.max(1, Math.min(16, Number(props.dataBits) || 5));
-        const pitch = props.pinPitch === 1 ? 1 : 2;
-        const width = 16;
-        const pins = [];
-        for (let i = 0; i < addrBits; i++) {
-            pins.push({
-                name: `A${i}`,
-                kind: 'addr',
-                bit: i,
-                dx: 0,
-                dy: 2 + i * pitch,
-                role: PinRole.SIGNAL_LOAD,
-            });
-        }
-        for (let i = 0; i < dataBits; i++) {
-            pins.push({
-                name: `D${i}`,
-                kind: 'dataOut',
-                bit: i,
-                dx: width,
-                dy: 2 + i * pitch,
-                role: PinRole.SIGNAL_DRIVER,
-                isPullUp: true,
-            });
-        }
+        const dataBits = clampDataBits(props.dataBits ?? 5);
+        const pitch = normalizePitch(props.pinPitch, 2);
+        const pinLayout = ['lr', 'rl', 'tb', 'bt'].includes(props.pinLayout) ? props.pinLayout : 'lr';
+        const isLR = pinLayout === 'lr' || pinLayout === 'rl';
+
         const maxSide = Math.max(addrBits, dataBits);
-        const height = Math.max(8, 4 + (maxSide - 1) * pitch);
-        return {
-            pins,
+        const pinSpan = (maxSide - 1) * pitch + 4;
+        const minW = isLR ? 14 : Math.max(14, pinSpan);
+        const minH = isLR ? Math.max(8, pinSpan) : 10;
+        const defW = isLR ? 16 : Math.max(16, pinSpan);
+        const defH = isLR ? Math.max(10, pinSpan) : 12;
+
+        const width = Math.max(minW, Number(props.customWidth) || defW);
+        const height = Math.max(minH, Number(props.customHeight) || defH);
+
+        const inSide = pinLayout === 'lr' ? 'left' : pinLayout === 'rl' ? 'right' : pinLayout === 'tb' ? 'top' : 'bottom';
+        const outSide = pinLayout === 'lr' ? 'right' : pinLayout === 'rl' ? 'left' : pinLayout === 'tb' ? 'bottom' : 'top';
+
+        const addrPins = distributePinsOnSide(
+            addrBits,
+            inSide,
             width,
             height,
+            pitch,
+            Array.from({ length: addrBits }, (_, i) => `A${i}`),
+            (i) => ({ kind: 'addr', bit: i, role: PinRole.SIGNAL_LOAD })
+        );
+        const dataPins = distributePinsOnSide(
+            dataBits,
+            outSide,
+            width,
+            height,
+            pitch,
+            Array.from({ length: dataBits }, (_, i) => `D${i}`),
+            (i) => ({ kind: 'dataOut', bit: i, role: PinRole.SIGNAL_DRIVER, isPullUp: true })
+        );
+
+        return {
+            pins: [...addrPins, ...dataPins],
+            pinLayout,
+            width,
+            height,
+            minW,
+            minH,
             gridBounds: { minX: 0, minY: 0, maxX: width, maxY: height },
-            hitBox: { minX: -0.6, minY: -0.4, maxX: width + 0.6, maxY: height + 0.4 },
+            hitBox: { minX: -0.6, minY: -0.6, maxX: width + 0.6, maxY: height + 0.6 },
         };
     }
 
+    // RAM: 1..10 addr bits, 1..64 data bits, rising-edge or level-triggered, selectable pitch/side/W/H
     if (comp.moduleId === 'RAM') {
         const addrBits = Math.max(1, Math.min(10, Number(props.addrBits) || 5));
-        const dataBits = Math.max(1, Math.min(16, Number(props.dataBits) || 5));
-        const pitch = props.pinPitch === 1 ? 1 : 2;
+        const dataBits = clampDataBits(props.dataBits ?? 5);
+        const pitch = normalizePitch(props.pinPitch, 2);
         const trigger = props.trigger === 'level' ? 'level' : 'rising';
-        const width = 18;
-        const pins = [];
+        const pinLayout = ['lr', 'rl', 'tb', 'bt'].includes(props.pinLayout) ? props.pinLayout : 'lr';
+        const isLR = pinLayout === 'lr' || pinLayout === 'rl';
 
-        let leftY = 2;
-        if (trigger === 'rising') {
-            pins.push({ name: 'CLK', kind: 'clk', dx: 0, dy: leftY, role: PinRole.SIGNAL_LOAD });
-            leftY += pitch;
-        }
-        pins.push({ name: 'WE', kind: 'we', dx: 0, dy: leftY, role: PinRole.SIGNAL_LOAD });
-        leftY += pitch * 2;
+        const inList = [];
+        if (trigger === 'rising') inList.push({ name: 'CLK', kind: 'clk' });
+        inList.push({ name: 'WE', kind: 'we' });
+        for (let i = 0; i < addrBits; i++) inList.push({ name: `A${i}`, kind: 'addr', bit: i });
+        for (let i = 0; i < dataBits; i++) inList.push({ name: `DI${i}`, kind: 'dataIn', bit: i });
 
-        for (let i = 0; i < addrBits; i++) {
-            pins.push({ name: `A${i}`, kind: 'addr', bit: i, dx: 0, dy: leftY, role: PinRole.SIGNAL_LOAD });
-            leftY += pitch;
-        }
-        leftY += pitch;
+        const maxSide = Math.max(inList.length, dataBits);
+        const pinSpan = (maxSide - 1) * pitch + 4;
+        const minW = isLR ? 16 : Math.max(16, pinSpan);
+        const minH = isLR ? Math.max(10, pinSpan) : 12;
+        const defW = isLR ? 18 : Math.max(18, pinSpan);
+        const defH = isLR ? Math.max(12, pinSpan) : 14;
 
-        for (let i = 0; i < dataBits; i++) {
-            pins.push({ name: `DI${i}`, kind: 'dataIn', bit: i, dx: 0, dy: leftY, role: PinRole.SIGNAL_LOAD });
-            leftY += pitch;
-        }
+        const width = Math.max(minW, Number(props.customWidth) || defW);
+        const height = Math.max(minH, Number(props.customHeight) || defH);
 
-        let rightY = 2;
-        for (let i = 0; i < dataBits; i++) {
-            pins.push({
-                name: `DO${i}`,
-                kind: 'dataOut',
-                bit: i,
-                dx: width,
-                dy: rightY,
-                role: PinRole.SIGNAL_DRIVER,
-                isPullUp: true,
-            });
-            rightY += pitch;
-        }
+        const inSide = pinLayout === 'lr' ? 'left' : pinLayout === 'rl' ? 'right' : pinLayout === 'tb' ? 'top' : 'bottom';
+        const outSide = pinLayout === 'lr' ? 'right' : pinLayout === 'rl' ? 'left' : pinLayout === 'tb' ? 'bottom' : 'top';
 
-        const height = Math.max(10, Math.max(leftY, rightY) + 2 - pitch);
-        return {
-            pins,
+        const inPins = distributePinsOnSide(
+            inList.length,
+            inSide,
             width,
             height,
+            pitch,
+            inList.map((x) => x.name),
+            (i) => ({ ...inList[i], role: PinRole.SIGNAL_LOAD })
+        );
+        const outPins = distributePinsOnSide(
+            dataBits,
+            outSide,
+            width,
+            height,
+            pitch,
+            Array.from({ length: dataBits }, (_, i) => `DO${i}`),
+            (i) => ({ kind: 'dataOut', bit: i, role: PinRole.SIGNAL_DRIVER, isPullUp: true })
+        );
+
+        return {
+            pins: [...inPins, ...outPins],
+            pinLayout,
+            width,
+            height,
+            minW,
+            minH,
             gridBounds: { minX: 0, minY: 0, maxX: width, maxY: height },
-            hitBox: { minX: -0.6, minY: -0.4, maxX: width + 0.6, maxY: height + 0.4 },
+            hitBox: { minX: -0.6, minY: -0.6, maxX: width + 0.6, maxY: height + 0.6 },
         };
     }
 
@@ -403,12 +512,6 @@ export function createEmptyModule(name, { defaultScaleShift = 0, emulatorId = ''
     };
 }
 
-/**
- * Starter project on the 8px power-of-2 grid:
- * - Submodule `NAND2`: 2 diodes + 1 dual-pull-up inverter, ports on multiples of 8
- *   so it scales cleanly across 1x (32x20), 1/2x (16x10), 1/4x (8x5), and 1/8x (4x3).
- * - Root `main`: Switches A (key 'A') & B (key 'B') -> 1x NAND2 -> 1/2x NAND2 inverter.
- */
 export function createStarterProject() {
     const nandMod = {
         id: 'mod_nand2',
@@ -451,8 +554,8 @@ export function createStarterProject() {
             { id: 'mw9', x1: 80, y1: 16, x2: 88, y2: 16 },
         ],
         components: [
-            { id: 'mc_swA', moduleId: 'INPUT_SWITCH', x: 8, y: 16, rotation: 0, props: { label: 'A', closed: false, hotkey: 'a' } },
-            { id: 'mc_swB', moduleId: 'INPUT_SWITCH', x: 8, y: 24, rotation: 0, props: { label: 'B', closed: false, hotkey: 'b' } },
+            { id: 'mc_swA', moduleId: 'INPUT_SWITCH', x: 8, y: 16, rotation: 0, props: { label: 'A', closed: false, hotkey: 'a', lead: 1 } },
+            { id: 'mc_swB', moduleId: 'INPUT_SWITCH', x: 8, y: 24, rotation: 0, props: { label: 'B', closed: false, hotkey: 'b', lead: 1 } },
             {
                 id: 'mc_n1',
                 moduleId: 'mod_nand2',
@@ -465,7 +568,7 @@ export function createStarterProject() {
                 labelMode: 'inherit',
                 props: { label: 'U1' },
             },
-            { id: 'mc_led1', moduleId: 'LED_PROBE', x: 64, y: 8, rotation: 0, props: { label: 'NAND' } },
+            { id: 'mc_led1', moduleId: 'LED_PROBE', x: 64, y: 8, rotation: 0, props: { label: 'NAND', lead: 1, size: 'md' } },
             {
                 id: 'mc_n2',
                 moduleId: 'mod_nand2',
@@ -478,12 +581,12 @@ export function createStarterProject() {
                 labelMode: 'inherit',
                 props: { label: 'U2' },
             },
-            { id: 'mc_led2', moduleId: 'LED_PROBE', x: 88, y: 16, rotation: 0, props: { label: 'AND' } },
+            { id: 'mc_led2', moduleId: 'LED_PROBE', x: 88, y: 16, rotation: 0, props: { label: 'AND', lead: 1, size: 'md' } },
         ],
     };
 
     return {
-        version: 6,
+        version: 7,
         rootModuleId: 'main',
         modules: {
             main: mainMod,

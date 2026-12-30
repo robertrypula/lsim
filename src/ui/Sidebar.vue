@@ -1,8 +1,11 @@
 <script setup>
+import { ref } from 'vue';
 import { PRIMITIVE_LIST } from '../core/model.js';
+import { useScrollFade } from './useScrollFade.js';
 
 defineProps({
     ui: { type: Object, required: true },
+    width: { type: Number, default: 224 },
 });
 
 const emit = defineEmits(['place', 'openModule', 'newModule', 'editModule']);
@@ -14,89 +17,104 @@ const GROUPS = [
     { id: 'struct', title: 'Module & Notes' },
 ];
 
+const scrollRef = ref(null);
+const { fadeStart, fadeEnd } = useScrollFade(scrollRef, 'y');
+
 function itemsInGroup(groupId) {
     return PRIMITIVE_LIST.filter((p) => p.group === groupId);
 }
 </script>
 
 <template>
-    <aside class="sidebar">
-        <div v-for="g in GROUPS" :key="g.id" class="section">
-            <div class="section-title">{{ g.title }}</div>
-            <div class="palette-list">
-                <button
-                    v-for="p in itemsInGroup(g.id)"
-                    :key="p.id"
-                    class="palette-item"
-                    :class="{ active: ui.tool === 'place' && ui.placeModuleId === p.id }"
-                    @click="emit('place', p.id)"
-                >
-                    <span class="badge" :class="p.group">{{ p.short }}</span>
-                    <span class="label">{{ p.name }}</span>
-                    <span class="key">{{ p.shortcut.toUpperCase() }}</span>
-                </button>
-            </div>
-        </div>
-
-        <div class="section">
-            <div class="section-head">
-                <span class="section-title">Modules</span>
-                <button class="btn tiny" @click="emit('newModule')">+ New</button>
-            </div>
-            <div class="palette-list">
-                <div
-                    v-for="m in ui.modules.filter((x) => !x.isRoot)"
-                    :key="m.id"
-                    class="module-row"
-                >
+    <aside class="sidebar-shell" :style="{ width: `${width}px` }">
+        <div
+            ref="scrollRef"
+            class="sidebar"
+            :class="{ 'fade-y-top': fadeStart, 'fade-y-bottom': fadeEnd }"
+        >
+            <div v-for="g in GROUPS" :key="g.id" class="section">
+                <div class="section-title">{{ g.title }}</div>
+                <div class="palette-list">
                     <button
-                        class="palette-item grow"
-                        :class="{ active: ui.tool === 'place' && ui.placeModuleId === m.id }"
-                        :disabled="m.id === ui.activeModuleId"
-                        :title="m.id === ui.activeModuleId ? 'Cannot place a module inside itself' : 'Click to place instance'"
-                        @click="emit('place', m.id)"
+                        v-for="p in itemsInGroup(g.id)"
+                        :key="p.id"
+                        class="palette-item"
+                        :class="{ active: ui.tool === 'place' && ui.placeModuleId === p.id }"
+                        @click="emit('place', p.id)"
                     >
-                        <span class="badge mod">IC</span>
-                        <span class="label">{{ m.name }}</span>
-                        <span v-if="m.defaultScaleShift > 0" class="key">1/{{ 1 << m.defaultScaleShift }}x</span>
+                        <span class="badge" :class="p.group">{{ p.short }}</span>
+                        <span class="label">{{ p.name }}</span>
+                        <span class="key">{{ p.shortcut.toUpperCase() }}</span>
                     </button>
-                    <button class="icon-btn" title="Open schematic" @click="emit('openModule', m.id)">Edit</button>
-                    <button class="icon-btn" title="Module settings" @click="emit('editModule', m)">⚙</button>
-                </div>
-                <div v-if="ui.modules.filter((x) => !x.isRoot).length === 0" class="empty-hint">
-                    No submodules yet. Click "+ New".
                 </div>
             </div>
-        </div>
 
-        <div v-if="ui.statusMessage" class="status-warn">
-            {{ ui.statusMessage }}
-        </div>
+            <div class="section">
+                <div class="section-head">
+                    <span class="section-title">Modules</span>
+                    <button class="btn tiny" @click="emit('newModule')">+ New</button>
+                </div>
+                <div class="palette-list">
+                    <div
+                        v-for="m in ui.modules.filter((x) => !x.isRoot)"
+                        :key="m.id"
+                        class="module-row"
+                    >
+                        <button
+                            class="palette-item grow"
+                            :class="{ active: ui.tool === 'place' && ui.placeModuleId === m.id }"
+                            :disabled="m.id === ui.activeModuleId"
+                            :title="m.id === ui.activeModuleId ? 'Cannot place a module inside itself' : 'Click to place instance'"
+                            @click="emit('place', m.id)"
+                        >
+                            <span class="badge mod">IC</span>
+                            <span class="label">{{ m.name }}</span>
+                            <span v-if="m.defaultScaleShift > 0" class="key">1/{{ 1 << m.defaultScaleShift }}x</span>
+                        </button>
+                        <button class="icon-btn" title="Open schematic" @click="emit('openModule', m.id)">Edit</button>
+                        <button class="icon-btn" title="Module settings" @click="emit('editModule', m)">⚙</button>
+                    </div>
+                    <div v-if="ui.modules.filter((x) => !x.isRoot).length === 0" class="empty-hint">
+                        No submodules yet. Click "+ New".
+                    </div>
+                </div>
+            </div>
 
-        <div class="help-box">
-            <div><strong>Quick Controls</strong></div>
-            <div>• Double-click <strong>ROM/RAM</strong> for live editor</div>
-            <div>• <code>Ctrl+C/V/D</code> copy, paste, duplicate</div>
-            <div>• Box-drag bus ends + <code>Arrows</code></div>
-            <div>• <code>R</code> rotate / flip bus corner</div>
-            <div v-if="ui.isSubmoduleView" class="sub-tip">
-                Submodule view: click any <strong>PORT</strong> diamond to toggle a test input.
+            <div v-if="ui.statusMessage" class="status-warn">
+                {{ ui.statusMessage }}
+            </div>
+
+            <div class="help-box">
+                <div><strong>Quick Controls</strong></div>
+                <div>• Double-click <strong>ROM/RAM</strong> for live editor</div>
+                <div>• <code>Ctrl+C/V/D</code> copy, paste, duplicate</div>
+                <div>• Box-drag bus ends + <code>Arrows</code></div>
+                <div>• <code>R</code> rotate / flip bus corner</div>
+                <div v-if="ui.isSubmoduleView" class="sub-tip">
+                    Submodule view: click any <strong>PORT</strong> diamond to toggle a test input.
+                </div>
             </div>
         </div>
     </aside>
 </template>
 
 <style scoped>
-.sidebar {
-    width: 224px;
+.sidebar-shell {
     background: var(--panel-alt);
     border-right: 1px solid var(--border);
+    flex-shrink: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+.sidebar {
+    flex: 1;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     padding: 8px 9px;
     gap: 10px;
     overflow-y: auto;
-    flex-shrink: 0;
 }
 .section-head {
     display: flex;
