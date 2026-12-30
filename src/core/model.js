@@ -130,7 +130,7 @@ export const PRIMITIVES = {
     ROM: {
         id: 'ROM',
         group: 'mem',
-        name: 'ROM (Live Edit)',
+        name: 'ROM',
         short: 'ROM',
         shortcut: '9',
         isMemory: true,
@@ -143,7 +143,6 @@ export const PRIMITIVES = {
                 addrBits: 8,
                 dataBits: 5,
                 pinPitch: 2,
-                pinLayout: 'lr', // 'lr' | 'rl' | 'tb' | 'bt'
                 customWidth: 0,
                 customHeight: 0,
                 data,
@@ -154,7 +153,7 @@ export const PRIMITIVES = {
     RAM: {
         id: 'RAM',
         group: 'mem',
-        name: 'RAM / RegFile',
+        name: 'RAM',
         short: 'RAM',
         shortcut: '0',
         isMemory: true,
@@ -164,7 +163,6 @@ export const PRIMITIVES = {
             addrBits: 5,
             dataBits: 5,
             pinPitch: 2,
-            pinLayout: 'lr',
             customWidth: 0,
             customHeight: 0,
             trigger: 'rising',
@@ -205,10 +203,10 @@ export function isPrimitive(moduleId) {
     return Object.prototype.hasOwnProperty.call(PRIMITIVES, moduleId);
 }
 
-function normalizePitch(p, fallback = 2) {
-    const n = Number(p);
-    if (n === 1 || n === 2 || n === 4) return n;
-    return fallback;
+export function normalizePitch(p, fallback = 2) {
+    const n = Math.round(Number(p));
+    if (!Number.isFinite(n) || n < 1) return fallback;
+    return Math.max(1, Math.min(8, n));
 }
 
 function distributePinsOnSide(count, side, width, height, pitch, names, extraFn = null) {
@@ -261,7 +259,6 @@ export function getPrimitiveLayout(comp) {
 
     const props = comp.props || {};
 
-    // Interactive 1-pin sources with configurable lead (0 = flush, 1 = tight, 2 = standard, 4 = long)
     if (comp.moduleId === 'INPUT_SWITCH' || comp.moduleId === 'BUTTON' || comp.moduleId === 'CLOCK') {
         const lead = Math.max(0, Math.min(4, props.lead ?? 1));
         const boxW = 6;
@@ -277,7 +274,6 @@ export function getPrimitiveLayout(comp) {
         };
     }
 
-    // LED_PROBE: lead 0 = matrix flush (circle centered directly on pin (0,0)), or 1 / 2 / 4
     if (comp.moduleId === 'LED_PROBE') {
         const lead = Math.max(0, Math.min(4, props.lead ?? 1));
         const sizeKey = props.size || 'md';
@@ -302,7 +298,6 @@ export function getPrimitiveLayout(comp) {
         };
     }
 
-    // SEVEN_SEG: 7 raw pins, selectable side & pitch, configurable W & H, aspect-ratio preserved glyph
     if (comp.moduleId === 'SEVEN_SEG') {
         const pitch = normalizePitch(props.pinPitch, 2);
         const side = ['left', 'right', 'top', 'bottom'].includes(props.pinSide) ? props.pinSide : 'left';
@@ -321,6 +316,7 @@ export function getPrimitiveLayout(comp) {
         return {
             pins,
             side,
+            pinPitch: pitch,
             width,
             height,
             minW,
@@ -330,7 +326,6 @@ export function getPrimitiveLayout(comp) {
         };
     }
 
-    // BUS_DISPLAY: compact indicator auto-sized tightly around its digits, with side/pitch/W/H options
     if (comp.moduleId === 'BUS_DISPLAY') {
         const bits = Math.max(1, Math.min(16, Number(props.bits) || 5));
         const pitch = normalizePitch(props.pinPitch, 1);
@@ -357,6 +352,7 @@ export function getPrimitiveLayout(comp) {
         return {
             pins,
             side,
+            pinPitch: pitch,
             width,
             height,
             minW,
@@ -366,30 +362,25 @@ export function getPrimitiveLayout(comp) {
         };
     }
 
-    // ROM: 1..10 addr bits, 1..64 data bits, selectable pitch, layout side, & custom W/H
+    // ROM: Address (A) strictly on Left, Outputs (D) strictly on Right
     if (comp.moduleId === 'ROM') {
         const addrBits = Math.max(1, Math.min(10, Number(props.addrBits) || 8));
         const dataBits = clampDataBits(props.dataBits ?? 5);
         const pitch = normalizePitch(props.pinPitch, 2);
-        const pinLayout = ['lr', 'rl', 'tb', 'bt'].includes(props.pinLayout) ? props.pinLayout : 'lr';
-        const isLR = pinLayout === 'lr' || pinLayout === 'rl';
 
         const maxSide = Math.max(addrBits, dataBits);
         const pinSpan = (maxSide - 1) * pitch + 4;
-        const minW = isLR ? 14 : Math.max(14, pinSpan);
-        const minH = isLR ? Math.max(8, pinSpan) : 10;
-        const defW = isLR ? 16 : Math.max(16, pinSpan);
-        const defH = isLR ? Math.max(10, pinSpan) : 12;
+        const minW = 14;
+        const minH = Math.max(8, pinSpan);
+        const defW = 16;
+        const defH = Math.max(10, pinSpan);
 
         const width = Math.max(minW, Number(props.customWidth) || defW);
         const height = Math.max(minH, Number(props.customHeight) || defH);
 
-        const inSide = pinLayout === 'lr' ? 'left' : pinLayout === 'rl' ? 'right' : pinLayout === 'tb' ? 'top' : 'bottom';
-        const outSide = pinLayout === 'lr' ? 'right' : pinLayout === 'rl' ? 'left' : pinLayout === 'tb' ? 'bottom' : 'top';
-
         const addrPins = distributePinsOnSide(
             addrBits,
-            inSide,
+            'left',
             width,
             height,
             pitch,
@@ -398,7 +389,7 @@ export function getPrimitiveLayout(comp) {
         );
         const dataPins = distributePinsOnSide(
             dataBits,
-            outSide,
+            'right',
             width,
             height,
             pitch,
@@ -408,7 +399,7 @@ export function getPrimitiveLayout(comp) {
 
         return {
             pins: [...addrPins, ...dataPins],
-            pinLayout,
+            pinPitch: pitch,
             width,
             height,
             minW,
@@ -418,46 +409,79 @@ export function getPrimitiveLayout(comp) {
         };
     }
 
-    // RAM: 1..10 addr bits, 1..64 data bits, rising-edge or level-triggered, selectable pitch/side/W/H
+    // RAM: Outputs (DO) strictly on Right; Left has 3 separated groups:
+    //      [CLK, WE] -- gap -- [A0..An] -- gap -- [DI0..Dm]
     if (comp.moduleId === 'RAM') {
         const addrBits = Math.max(1, Math.min(10, Number(props.addrBits) || 5));
         const dataBits = clampDataBits(props.dataBits ?? 5);
         const pitch = normalizePitch(props.pinPitch, 2);
         const trigger = props.trigger === 'level' ? 'level' : 'rising';
-        const pinLayout = ['lr', 'rl', 'tb', 'bt'].includes(props.pinLayout) ? props.pinLayout : 'lr';
-        const isLR = pinLayout === 'lr' || pinLayout === 'rl';
 
-        const inList = [];
-        if (trigger === 'rising') inList.push({ name: 'CLK', kind: 'clk' });
-        inList.push({ name: 'WE', kind: 'we' });
-        for (let i = 0; i < addrBits; i++) inList.push({ name: `A${i}`, kind: 'addr', bit: i });
-        for (let i = 0; i < dataBits; i++) inList.push({ name: `DI${i}`, kind: 'dataIn', bit: i });
+        const ctrlGroup = [];
+        if (trigger === 'rising') ctrlGroup.push({ name: 'CLK', kind: 'clk' });
+        ctrlGroup.push({ name: 'WE', kind: 'we' });
 
-        const maxSide = Math.max(inList.length, dataBits);
-        const pinSpan = (maxSide - 1) * pitch + 4;
-        const minW = isLR ? 16 : Math.max(16, pinSpan);
-        const minH = isLR ? Math.max(10, pinSpan) : 12;
-        const defW = isLR ? 18 : Math.max(18, pinSpan);
-        const defH = isLR ? Math.max(12, pinSpan) : 14;
+        const addrGroup = Array.from({ length: addrBits }, (_, i) => ({
+            name: `A${i}`,
+            kind: 'addr',
+            bit: i,
+        }));
+        const dataInGroup = Array.from({ length: dataBits }, (_, i) => ({
+            name: `DI${i}`,
+            kind: 'dataIn',
+            bit: i,
+        }));
+
+        const groups = [ctrlGroup, addrGroup, dataInGroup];
+        const groupGap = Math.max(2, pitch); // Extra empty grid units separating groups
+
+        // Measure total left-side vertical span
+        let leftSpan = 0;
+        for (let g = 0; g < groups.length; g++) {
+            const cnt = groups[g].length;
+            leftSpan += Math.max(0, (cnt - 1) * pitch);
+            if (g < groups.length - 1) {
+                leftSpan += pitch + groupGap;
+            }
+        }
+
+        const rightSpan = Math.max(0, (dataBits - 1) * pitch);
+        const minW = 16;
+        const minH = Math.max(12, Math.max(leftSpan, rightSpan) + 4);
+        const defW = 18;
+        const defH = minH;
 
         const width = Math.max(minW, Number(props.customWidth) || defW);
         const height = Math.max(minH, Number(props.customHeight) || defH);
 
-        const inSide = pinLayout === 'lr' ? 'left' : pinLayout === 'rl' ? 'right' : pinLayout === 'tb' ? 'top' : 'bottom';
-        const outSide = pinLayout === 'lr' ? 'right' : pinLayout === 'rl' ? 'left' : pinLayout === 'tb' ? 'bottom' : 'top';
+        // Place left-side groups centered vertically with subtle divider Y positions
+        const leftStart = Math.max(2, Math.floor((height - leftSpan) / 2));
+        let y = leftStart;
+        const inPins = [];
+        const dividers = [];
 
-        const inPins = distributePinsOnSide(
-            inList.length,
-            inSide,
-            width,
-            height,
-            pitch,
-            inList.map((x) => x.name),
-            (i) => ({ ...inList[i], role: PinRole.SIGNAL_LOAD })
-        );
+        for (let g = 0; g < groups.length; g++) {
+            const grp = groups[g];
+            for (let i = 0; i < grp.length; i++) {
+                inPins.push({
+                    ...grp[i],
+                    dx: 0,
+                    dy: y,
+                    side: 'left',
+                    role: PinRole.SIGNAL_LOAD,
+                });
+                if (i < grp.length - 1) y += pitch;
+            }
+            if (g < groups.length - 1) {
+                const nextY = y + pitch + groupGap;
+                dividers.push((y + nextY) / 2);
+                y = nextY;
+            }
+        }
+
         const outPins = distributePinsOnSide(
             dataBits,
-            outSide,
+            'right',
             width,
             height,
             pitch,
@@ -467,7 +491,8 @@ export function getPrimitiveLayout(comp) {
 
         return {
             pins: [...inPins, ...outPins],
-            pinLayout,
+            dividers,
+            pinPitch: pitch,
             width,
             height,
             minW,
@@ -509,6 +534,23 @@ export function createEmptyModule(name, { defaultScaleShift = 0, emulatorId = ''
         emulatorId,
         wires: [],
         components: [],
+    };
+}
+
+export function createBlankProject() {
+    return {
+        version: 8,
+        rootModuleId: 'main',
+        modules: {
+            main: {
+                id: 'main',
+                name: 'main',
+                defaultScaleShift: 0,
+                emulatorId: '',
+                wires: [],
+                components: [],
+            },
+        },
     };
 }
 
@@ -586,7 +628,7 @@ export function createStarterProject() {
     };
 
     return {
-        version: 7,
+        version: 8,
         rootModuleId: 'main',
         modules: {
             main: mainMod,

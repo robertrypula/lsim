@@ -558,45 +558,45 @@ function drawPrimitive(ctx, comp, opts) {
             const outInfo = pinInfos[1];
             const on = inInfo.val === 1;
 
-            // Base lead
+            // External base lead stops cleanly at circle perimeter (-0.40u, 0)
             ctx.lineWidth = 2.0;
             ctx.strokeStyle = inInfo.color;
             ctx.beginPath();
             ctx.moveTo(-u, 0);
-            ctx.lineTo(-u * 0.25, 0);
+            ctx.lineTo(-u * 0.4, 0);
             ctx.stroke();
 
-            drawMinimalPullUp(ctx, -u * 0.62, 0, u * 0.85, inInfo.color);
+            drawMinimalPullUp(ctx, -u * 0.68, 0, u * 0.85, inInfo.color);
             ctx.fillStyle = inInfo.color;
             ctx.beginPath();
-            ctx.arc(-u * 0.62, 0, 2.0, 0, Math.PI * 2);
+            ctx.arc(-u * 0.68, 0, 2.0, 0, Math.PI * 2);
             ctx.fill();
 
-            // Collector lead
+            // External collector lead starts at exact circle perimeter (+0.32u, -0.24u)
             ctx.lineWidth = 2.0;
             ctx.strokeStyle = outInfo.color;
             ctx.beginPath();
-            ctx.moveTo(u * 0.22, -u * 0.24);
-            ctx.lineTo(u * 0.56, -u * 0.24);
-            ctx.lineTo(u * 0.56, 0);
+            ctx.moveTo(u * 0.32, -u * 0.24);
+            ctx.lineTo(u * 0.6, -u * 0.24);
+            ctx.lineTo(u * 0.6, 0);
             ctx.lineTo(u, 0);
             ctx.stroke();
 
-            drawMinimalPullUp(ctx, u * 0.56, -u * 0.24, u * 0.85, outInfo.color);
+            drawMinimalPullUp(ctx, u * 0.6, -u * 0.24, u * 0.85, outInfo.color);
             ctx.fillStyle = outInfo.color;
             ctx.beginPath();
-            ctx.arc(u * 0.56, -u * 0.24, 2.0, 0, Math.PI * 2);
+            ctx.arc(u * 0.6, -u * 0.24, 2.0, 0, Math.PI * 2);
             ctx.fill();
 
-            // External emitter-to-GND wire drawn in LOW signal color (fixes white GND wire!)
+            // External emitter-to-GND wire starts at exact circle perimeter (+0.24u, +0.32u) in LOW color
             ctx.strokeStyle = COLOR_LOW;
             ctx.lineWidth = 2.0;
             ctx.beginPath();
-            ctx.moveTo(u * 0.15, u * 0.34);
-            ctx.lineTo(u * 0.15, u * 0.72);
+            ctx.moveTo(u * 0.24, u * 0.32);
+            ctx.lineTo(u * 0.24, u * 0.72);
             ctx.stroke();
 
-            drawMinimalGnd(ctx, u * 0.15, u * 0.72, u);
+            drawMinimalGnd(ctx, u * 0.24, u * 0.72, u);
 
             // Transistor circle
             ctx.fillStyle = on ? 'rgba(34, 197, 94, 0.14)' : '#1e293b';
@@ -611,20 +611,22 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.fill();
             ctx.stroke();
 
-            // Internal transistor symbol (base bar, collector & emitter inside circle)
+            // Everything inside the transistor circle is crisp white (base stub, base bar, collector & emitter)
             ctx.strokeStyle = '#e2e8f0';
-            ctx.lineWidth = 2.1;
+            ctx.lineWidth = 2.2;
             ctx.beginPath();
-            ctx.moveTo(-u * 0.19, -u * 0.21);
-            ctx.lineTo(-u * 0.19, u * 0.21);
+            ctx.moveTo(-u * 0.18, -u * 0.21);
+            ctx.lineTo(-u * 0.18, u * 0.21);
             ctx.stroke();
 
-            ctx.lineWidth = 1.7;
+            ctx.lineWidth = 1.8;
             ctx.beginPath();
-            ctx.moveTo(-u * 0.19, -u * 0.1);
-            ctx.lineTo(u * 0.22, -u * 0.24);
-            ctx.moveTo(-u * 0.19, u * 0.1);
-            ctx.lineTo(u * 0.15, u * 0.34);
+            ctx.moveTo(-u * 0.39, 0);
+            ctx.lineTo(-u * 0.18, 0);
+            ctx.moveTo(-u * 0.18, -u * 0.1);
+            ctx.lineTo(u * 0.31, -u * 0.24);
+            ctx.moveTo(-u * 0.18, u * 0.1);
+            ctx.lineTo(u * 0.23, u * 0.31);
             ctx.stroke();
             break;
         }
@@ -914,6 +916,21 @@ function drawPrimitive(ctx, comp, opts) {
                 ctx.fillStyle = '#4ade80';
                 ctx.font = `bold ${Math.max(8, Math.round(gs * 1.15))}px monospace`;
                 ctx.fillText(`@${addrHex}`, bw / 2, bh / 2 + gs * 2.0);
+            }
+
+            // Subtle group dividers on the left side of RAM (CLK/WE | Address | Data In)
+            if (layout.dividers?.length) {
+                ctx.save();
+                ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+                ctx.lineWidth = 1;
+                ctx.setLineDash([3, 3]);
+                for (const dy of layout.dividers) {
+                    ctx.beginPath();
+                    ctx.moveTo(3, dy * gs);
+                    ctx.lineTo(bw * 0.48, dy * gs);
+                    ctx.stroke();
+                }
+                ctx.restore();
             }
 
             if (effectiveGridPx >= 4) {

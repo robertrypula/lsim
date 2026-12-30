@@ -12,6 +12,7 @@ const canvasRef = ref(null);
 const tabsRef = ref(null);
 const ui = ref(null);
 const cursor = ref({ x: 0, y: 0, inside: false });
+const zoomPercent = ref(100);
 const memorySnapshot = ref(null);
 
 const sidebarWidth = ref(224);
@@ -32,6 +33,9 @@ const controller = new SimulatorController(
     },
     (mem) => {
         memorySnapshot.value = mem;
+    },
+    (z) => {
+        zoomPercent.value = z;
     }
 );
 ui.value = controller.getUiSnapshot();
@@ -131,6 +135,7 @@ function handleImport(text) {
     <div v-if="ui" class="app-shell">
         <Toolbar
             :ui="ui"
+            :zoom-percent="zoomPercent"
             @set-tool="(t) => controller.setTool(t)"
             @set-bus-lanes="(n) => controller.setBusLanes(n)"
             @toggle-run="controller.toggleRun()"
@@ -144,7 +149,11 @@ function handleImport(text) {
             @clean-wires="controller.cleanActiveWires()"
             @undo="controller.undo()"
             @redo="controller.redo()"
+            @zoom-in="controller.zoomIn()"
+            @zoom-out="controller.zoomOut()"
             @reset-view="controller.resetView()"
+            @fit-view="controller.fitView()"
+            @new-circuit="controller.newBlankProject()"
             @reset-demo="controller.resetDemoProject()"
             @export-json="handleExport"
             @import-json="handleImport"

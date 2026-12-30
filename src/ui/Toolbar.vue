@@ -4,6 +4,7 @@ import { useScrollFade } from './useScrollFade.js';
 
 defineProps({
     ui: { type: Object, required: true },
+    zoomPercent: { type: Number, default: 100 },
 });
 
 const emit = defineEmits([
@@ -20,7 +21,11 @@ const emit = defineEmits([
     'cleanWires',
     'undo',
     'redo',
+    'zoomIn',
+    'zoomOut',
     'resetView',
+    'fitView',
+    'newCircuit',
     'resetDemo',
     'exportJson',
     'importJson',
@@ -215,12 +220,29 @@ function handleFile(e) {
             <div class="sep"></div>
 
             <div class="group">
+                <div class="zoom-group">
+                    <button class="btn zoom-btn" title="Zoom Out" @click="emit('zoomOut')">−</button>
+                    <button
+                        class="btn zoom-val"
+                        title="Reset zoom to 100%"
+                        @click="emit('resetView')"
+                    >
+                        {{ zoomPercent }}%
+                    </button>
+                    <button class="btn zoom-btn" title="Zoom In" @click="emit('zoomIn')">+</button>
+                </div>
+                <button class="btn" title="Fit circuit in viewport" @click="emit('fitView')">Fit</button>
+            </div>
+
+            <div class="sep"></div>
+
+            <div class="group">
                 <button class="btn" :disabled="!ui.canUndo" title="Undo (Ctrl+Z)" @click="emit('undo')">Undo</button>
                 <button class="btn" :disabled="!ui.canRedo" title="Redo (Ctrl+Y)" @click="emit('redo')">Redo</button>
-                <button class="btn" @click="emit('resetView')">Reset View</button>
                 <button class="btn" @click="emit('exportJson')">Export</button>
                 <button class="btn" @click="triggerImport">Import</button>
-                <button class="btn danger" title="Restore starter NAND2 demo" @click="emit('resetDemo')">Reset</button>
+                <button class="btn" title="Start a blank circuit (Ctrl+Z to undo)" @click="emit('newCircuit')">New</button>
+                <button class="btn danger" title="Restore starter NAND2 demo" @click="emit('resetDemo')">Demo</button>
                 <input ref="fileInput" type="file" accept=".json" style="display: none" @change="handleFile" />
             </div>
         </div>
@@ -316,5 +338,20 @@ function handleFile(e) {
     background: rgba(239, 68, 68, 0.18);
     border: 1px solid rgba(239, 68, 68, 0.65);
     color: #fca5a5;
+}
+.zoom-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+.zoom-btn {
+    padding: 5px 7px;
+    font-weight: 700;
+}
+.zoom-val {
+    font-family: monospace;
+    min-width: 50px;
+    justify-content: center;
+    padding: 5px 6px;
 }
 </style>

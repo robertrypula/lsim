@@ -4,6 +4,7 @@ import {
     getPrimitiveLayout,
     nextId,
     createEmptyModule,
+    createBlankProject,
     createStarterProject,
 } from './model.js';
 import {
@@ -24,7 +25,7 @@ import { renderCanvas } from './renderer.js';
 import { clampDataBits, formatWord, loHiToBigInt, bigIntToLoHi, parseHexDump } from './memoryFormat.js';
 import { EMULATORS } from '../emulators/index.js';
 
-const STORAGE_KEY = 'lsim_project_v7';
+const STORAGE_KEY = 'lsim_project_v8';
 const FRAME_SIM_BUDGET_MS = 10; // Caps simulation CPU time per frame so 60 FPS UI never freezes
 
 function createEmptySelection() {
@@ -36,10 +37,11 @@ function createEmptySelection() {
 }
 
 export class SimulatorController {
-    constructor(onUiChange, onCursorChange = null, onMemoryTick = null) {
+    constructor(onUiChange, onCursorChange = null, onMemoryTick = null, onZoomChange = null) {
         this.onUiChange = onUiChange;
         this.onCursorChange = onCursorChange;
         this.onMemoryTick = onMemoryTick;
+        this.onZoomChange = onZoomChange;
         this.canvas = null;
         this.ctx = null;
 
@@ -955,10 +957,97 @@ export class SimulatorController {
         this._emitUi();
     }
 
+    _emitZoom() {
+        if (this.onZoomChange) {
+            this.onZoomChange(Math.round(this.camera.zoom * 100));
+        }
+    }
+
+    setZoom(nextZoom, anchorScreenX = null, anchorScreenY = null) {
+        const clamped = Math.max(0.25, Math.min(5.0, nextZoom));
+        if (this.canvas) {
+            const rect = this.canvas.getBoundingClientRect();
+            const sx = anchorScreenX ?? rect.width / 2;
+            const sy = anchorScreenY ?? rect.height / 2;
+            const ratio = clamped / this.camera.zoom;
+            this.camera.offsetX = sx - (sx - this.camera.offsetX) * ratio;
+            this.camera.offsetY = sy - (sy - this.camera.offsetY) * ratio;
+        }
+        this.camera.zoom = clamped;
+        this._emitZoom();
+    }
+
+    zoomIn() {
+        this.setZoom(this.camera.zoom * 1.2);
+    }
+
+    zoomOut() {
+        this.setZoom(this.camera.zoom / 1.2);
+    }
+
     resetView() {
         this.camera.zoom = 1.0;
         this.camera.offsetX = 96;
         this.camera.offsetY = 80;
+        this._emitZoom();
+    }
+
+    fitView() {
+        const mod = this.getActiveModule();
+        if (!this.canvas || !mod || (mod.components.length === 0 && mod.wires.length === 0)) {
+            this.resetView();
+            return;
+        }
+        let minX = Infinity;
+        let minY = Infinity;
+        let maxX = -Infinity;
+        let maxY = -Infinity;
+
+        for (const w of mod.wires) {
+            minX = Math.min(minX, w.x1, w.x2);
+            minY = Math.min(minY, w.y1, w.y2);
+            maxX = Math.max(maxX, w.x1, w.x2);
+            maxY = Math.max(maxY, w.y1, w.y2);
+        }
+        for (const c of mod.components) {
+            const b = getComponentWorldBounds(c, this.project);
+            minX = Math.min(minX, b.minX);
+            minY = Math.min(minY, b.minY);
+            maxX = Math.max(maxX, b.maxX);
+            maxY = Math.max(maxY, b.maxY);
+        }
+        if (!Number.isFinite(minX)) {
+            this.resetView();
+            return;
+        }
+
+        const rect = this.canvas.getBoundingClientRect();
+        const padPx = 56;
+        const worldW = Math.max(8, (maxX - minX) * this.camera.gridSize);
+        const worldH = Math.max(8, (maxY - minY) * this.camera.gridSize);
+        const availW = Math.max(100, rect.width - padPx * 2);
+        const availH = Math.max(100, rect.height - padPx * 2);
+        const nextZoom = Math.max(0.25, Math.min(2.5, Math.min(availW / worldW, availH / worldH)));
+
+        this.camera.zoom = nextZoom;
+        const cx = ((minX + maxX) / 2) * this.camera.gridSize * nextZoom;
+        const cy = ((minY + maxY) / 2) * this.camera.gridSize * nextZoom;
+        this.camera.offsetX = rect.width / 2 - cx;
+        this.camera.offsetY = rect.height / 2 - cy;
+        this._emitZoom();
+    }
+
+    newBlankProject() {
+        this._pushUndo(this._snapshot());
+        this.project = createBlankProject();
+        this.activeModuleId = this.project.rootModuleId;
+        this.behavioralStates.clear();
+        this.standalonePortStates.clear();
+        this.openMemoryCompId = null;
+        this.clearSelection();
+        this.statusMessage = 'Started a new blank circuit (Ctrl+Z to undo).';
+        this.resetView();
+        this.recompile({ warmRestart: false });
     }
 
     resetDemoProject() {
@@ -1487,14 +1576,8 @@ export class SimulatorController {
         const rect = this.canvas.getBoundingClientRect();
         const sx = e.clientX - rect.left;
         const sy = e.clientY - rect.top;
-
         const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-        const nextZoom = Math.max(0.25, Math.min(5.0, this.camera.zoom * factor));
-        const ratio = nextZoom / this.camera.zoom;
-
-        this.camera.offsetX = sx - (sx - this.camera.offsetX) * ratio;
-        this.camera.offsetY = sy - (sy - this.camera.offsetY) * ratio;
-        this.camera.zoom = nextZoom;
+        this.setZoom(this.camera.zoom * factor, sx, sy);
     }
 
     _handleKeyDown(e) {
@@ -1815,6 +1898,7 @@ export class SimulatorController {
                             height: primLayout.height,
                             minW: primLayout.minW ?? primLayout.width,
                             minH: primLayout.minH ?? primLayout.height,
+                            pinPitch: primLayout.pinPitch ?? null,
                         }
                         : null,
                     worldPins: getComponentWorldPins(c, this.project).map((p) => ({

@@ -33,11 +33,13 @@ const PIN_SIDES = [
     { value: 'bottom', label: 'Bottom' },
 ];
 
-const PIN_PITCHES = [
-    { value: 1, label: 'Compact (1u / 8px)' },
-    { value: 2, label: 'Standard (2u / 16px)' },
-    { value: 4, label: 'Wide (4u / 32px)' },
-];
+function stepPitch(delta) {
+    const c = props.ui.selectedComponent;
+    if (!c) return;
+    const cur = c.layoutSize?.pinPitch ?? c.props?.pinPitch ?? (c.moduleId === 'BUS_DISPLAY' ? 1 : 2);
+    const next = Math.max(1, Math.min(8, cur + delta));
+    emit('updateComp', { props: { pinPitch: next } });
+}
 
 const ADDR_BITS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const DATA_BITS = [1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 40, 48, 64];
@@ -325,20 +327,6 @@ function formatHz(hz) {
                         </select>
                     </div>
 
-                    <div class="field">
-                        <label>Pin Flow Direction</label>
-                        <select
-                            class="select"
-                            :value="ui.selectedComponent.props?.pinLayout || 'lr'"
-                            @change="emit('updateComp', { props: { pinLayout: $event.target.value } })"
-                        >
-                            <option value="lr">Left → Right</option>
-                            <option value="rl">Right → Left</option>
-                            <option value="tb">Top → Bottom</option>
-                            <option value="bt">Bottom → Top</option>
-                        </select>
-                    </div>
-
                     <button class="btn primary full" @click="emit('openMemory', ui.selectedComponent.id)">
                         Open Live Memory View
                     </button>
@@ -347,16 +335,16 @@ function formatHz(hz) {
                 <!-- Shared Pin Spacing + Custom Width/Height controls for SEVEN_SEG, BUS_DISPLAY, ROM, RAM -->
                 <template v-if="isResizablePrim">
                     <div class="field">
-                        <label>Pin Spacing</label>
-                        <select
-                            class="select"
-                            :value="ui.selectedComponent.props?.pinPitch ?? (ui.selectedComponent.moduleId === 'BUS_DISPLAY' ? 1 : 2)"
-                            @change="emit('updateComp', { props: { pinPitch: Number($event.target.value) } })"
-                        >
-                            <option v-for="p in PIN_PITCHES" :key="p.value" :value="p.value">
-                                {{ p.label }}
-                            </option>
-                        </select>
+                        <label>Pin Spacing (1u–8u)</label>
+                        <div class="stepper">
+                            <span class="step-lbl">Pitch</span>
+                            <button class="step-btn" @click="stepPitch(-1)">−</button>
+                            <span class="step-val">
+                                {{ ui.selectedComponent.layoutSize?.pinPitch ?? 2 }}u
+                                ({{ (ui.selectedComponent.layoutSize?.pinPitch ?? 2) * 8 }}px)
+                            </span>
+                            <button class="step-btn" @click="stepPitch(1)">+</button>
+                        </div>
                     </div>
 
                     <div v-if="ui.selectedComponent.layoutSize" class="field">
