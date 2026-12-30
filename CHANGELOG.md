@@ -2,6 +2,23 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.5] - 2026-12-30
+
+### Changed
+- **Refined Ribbon Layout (`src/ui/Toolbar.vue`, `src/ui/App.vue`):**
+  - Reordered Ribbon tabs to standard **`File` | `Build` | `Sim` | `View`** (with `Build` active by default).
+  - Moved primary tools (**`Select`**, **`Wire`**, compact **`Undo` / `Redo`** icons, **`Run / Pause`**, **`Step Δ`**) into an always-pinned left dock on Row 2 so they sit immediately in the primary top-left focus zone on every tab.
+  - Removed duplicated selection actions (`Rotate`, `Flip X/Y`, `Copy/Paste/Duplicate/Delete`) from the `Build` ribbon—keeping selection transforms cleanly in the **Inspector**, plus an automatic floating selection pill on the canvas only when the Inspector is collapsed.
+  - Moved **Zoom (`− 100% + Fit`)** to a compact floating pill in the bottom-right corner of the canvas for one-click access from every tab.
+- **Stronger Scroll-Overflow Indicators (`src/style.css`, `src/ui/use-scroll-fade.js`):**
+  - Replaced faint `mask-image` fades with high-contrast dark edge overlay gradients (`::before` / `::after`) and subtle `‹` / `›` overflow chevrons on horizontal strips across the Ribbon, Module Tabs, Sidebar, Inspector, and Memory Drawer.
+  - Made `useScrollFade()` reactively watch its target element ref so conditionally mounted drawers and collapsible strips always track overflow accurately.
+
+### Fixed
+- Fixed vertical optical alignment of `<kbd>` shortcut badges inside Ribbon buttons (`line-height: 1`, flex centering).
+
+---
+
 ## [0.10.4] - 2026-12-30
 
 ### Added

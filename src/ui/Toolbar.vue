@@ -1,11 +1,10 @@
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, watch, nextTick } from 'vue';
 import { useScrollFade } from './use-scroll-fade.js';
 import { APP_VERSION } from '../version.js';
 
 const props = defineProps({
     ui: { type: Object, required: true },
-    zoomPercent: { type: Number, default: 100 },
     activeTab: { type: String, default: 'build' },
     ribbonCollapsed: { type: Boolean, default: false },
     showSidebar: { type: Boolean, default: true },
@@ -20,12 +19,6 @@ const emit = defineEmits([
     'setTool',
     'setBusLanes',
     'setArrowStep',
-    'rotate',
-    'flip',
-    'copy',
-    'paste',
-    'duplicate',
-    'delete',
     'cleanWires',
     'toggleRun',
     'stepDelta',
@@ -40,10 +33,6 @@ const emit = defineEmits([
     'setTransistorFx',
     'undo',
     'redo',
-    'zoomIn',
-    'zoomOut',
-    'resetView',
-    'fitView',
     'newCircuit',
     'resetDemo',
     'exportJson',
@@ -51,10 +40,10 @@ const emit = defineEmits([
 ]);
 
 const RIBBON_TABS = [
+    { id: 'file', label: 'File' },
     { id: 'build', label: 'Build' },
     { id: 'sim', label: 'Sim' },
     { id: 'view', label: 'View' },
-    { id: 'file', label: 'File' },
 ];
 
 const LANE_PRESETS = [
@@ -104,20 +93,15 @@ const topFade = useScrollFade(topBarRef, 'x');
 const stripFade = useScrollFade(stripRef, 'x');
 const fileInput = ref(null);
 
-const canTransform = computed(() => {
-    if (props.ui.isReadOnlyView) return false;
-    return props.ui.tool === 'place' || props.ui.selectionSummary.components > 0;
-});
-
-const canCopyOrDup = computed(() => {
-    if (props.ui.isReadOnlyView) return false;
-    return props.ui.selectionSummary.components > 0 || props.ui.selectionSummary.wires > 0;
-});
-
-const canDelete = computed(() => {
-    if (props.ui.isReadOnlyView) return false;
-    return props.ui.selectionSummary.total > 0;
-});
+watch(
+    () => props.activeTab,
+    () => {
+        nextTick(() => {
+            if (stripRef.value) stripRef.value.scrollLeft = 0;
+            stripFade.update();
+        });
+    }
+);
 
 function selectTab(tabId) {
     emit('update:activeTab', tabId);
@@ -142,13 +126,12 @@ function handleFile(e) {
 
 <template>
     <header class="ribbon-shell">
-        <!-- Row 1: Brand + Mode Tabs + Always-Pinned Quick Access -->
-        <div class="top-row-wrap">
-            <div
-                ref="topBarRef"
-                class="top-row no-scrollbar"
-                :class="{ 'fade-x-left': topFade.fadeStart.value, 'fade-x-right': topFade.fadeEnd.value }"
-            >
+        <!-- Row 1: Brand + Standard Tab Order (File | Build | Sim | View) + Live Status -->
+        <div
+            class="top-row-wrap scroll-wrap-x"
+            :class="{ 'fade-x-left': topFade.fadeStart.value, 'fade-x-right': topFade.fadeEnd.value }"
+        >
+            <div ref="topBarRef" class="top-row no-scrollbar">
                 <div class="group">
                     <a
                         class="brand"
@@ -178,7 +161,6 @@ function handleFile(e) {
 
                 <div class="sep"></div>
 
-                <!-- Ribbon Mode Tabs -->
                 <nav class="ribbon-tabs" aria-label="Ribbon Tabs">
                     <button
                         v-for="tab in RIBBON_TABS"
@@ -187,7 +169,7 @@ function handleFile(e) {
                         :class="{ active: !ribbonCollapsed && activeTab === tab.id }"
                         @click="selectTab(tab.id)"
                     >
-                        {{ tab.label }}
+                        <span>{{ tab.label }}</span>
                         <span
                             v-if="tab.id === 'build' && ui.wireIssuesCount > 0"
                             class="tab-badge"
@@ -200,47 +182,7 @@ function handleFile(e) {
 
                 <div class="spacer"></div>
 
-                <!-- Always-Pinned Quick Access Controls -->
-                <div class="group quick-access">
-                    <button
-                        class="btn qa-btn"
-                        :class="{ active: ui.tool === 'select' }"
-                        title="Select / Box-Select / Drag / Toggle Switch (V)"
-                        @click="emit('setTool', 'select')"
-                    >
-                        Select <kbd>V</kbd>
-                    </button>
-                    <button
-                        class="btn qa-btn"
-                        :class="{ active: ui.tool === 'wire' }"
-                        title="Draw Wires or Parallel Buses (W, press R to flip corner)"
-                        @click="emit('setTool', 'wire')"
-                    >
-                        Wire <kbd>W</kbd>
-                    </button>
-
-                    <div class="sep"></div>
-
-                    <button
-                        class="btn qa-btn primary"
-                        :title="ui.running ? 'Pause simulation' : 'Run simulation'"
-                        @click="emit('toggleRun')"
-                    >
-                        {{ ui.running ? 'Pause' : 'Run' }}
-                    </button>
-                    <button class="btn qa-btn" title="Advance one delta-cycle" @click="emit('stepDelta')">
-                        Step Δ
-                    </button>
-
-                    <div class="sep"></div>
-
-                    <button class="btn qa-btn" :disabled="!ui.canUndo" title="Undo (Ctrl+Z)" @click="emit('undo')">
-                        Undo
-                    </button>
-                    <button class="btn qa-btn" :disabled="!ui.canRedo" title="Redo (Ctrl+Y)" @click="emit('redo')">
-                        Redo
-                    </button>
-
+                <div class="group status-bar">
                     <span v-if="ui.stats.isOscillating" class="pill warn" title="Circuit has not stabilized">
                         OSCILLATING
                     </span>
@@ -250,9 +192,8 @@ function handleFile(e) {
                     <span v-if="ui.ercErrors.length > 0" class="pill err" title="Illegal DTL wiring clamped to 0">
                         ERC: {{ ui.ercErrors.length }}
                     </span>
-
                     <button
-                        class="btn qa-btn collapse-btn"
+                        class="btn collapse-btn"
                         :title="ribbonCollapsed ? 'Expand Ribbon strip' : 'Collapse Ribbon strip'"
                         @click="emit('toggleRibbon')"
                     >
@@ -262,17 +203,104 @@ function handleFile(e) {
             </div>
         </div>
 
-        <!-- Row 2: Context Ribbon Strip -->
-        <div v-if="!ribbonCollapsed" class="strip-wrap">
-            <div
-                ref="stripRef"
-                class="ribbon-strip no-scrollbar"
-                :class="{ 'fade-x-left': stripFade.fadeStart.value, 'fade-x-right': stripFade.fadeEnd.value }"
-            >
-                <!-- BUILD TAB -->
-                <template v-if="activeTab === 'build'">
+        <!-- Row 2: Pinned Primary Dock (far left, always visible) + Active Tab Strip -->
+        <div
+            v-if="!ribbonCollapsed"
+            class="strip-wrap scroll-wrap-x"
+            :class="{ 'fade-x-left': stripFade.fadeStart.value, 'fade-x-right': stripFade.fadeEnd.value }"
+        >
+            <div ref="stripRef" class="ribbon-strip no-scrollbar">
+                <!-- Pinned Primary Dock -->
+                <div class="rgroup primary-dock">
+                    <button
+                        class="btn rbtn"
+                        :class="{ active: ui.tool === 'select' }"
+                        title="Select / Box-Select / Drag / Toggle Switch (V)"
+                        @click="emit('setTool', 'select')"
+                    >
+                        <span>Select</span>
+                        <kbd>V</kbd>
+                    </button>
+                    <button
+                        class="btn rbtn"
+                        :class="{ active: ui.tool === 'wire' }"
+                        title="Draw Wires or Parallel Buses (W, press R to flip corner)"
+                        @click="emit('setTool', 'wire')"
+                    >
+                        <span>Wire</span>
+                        <kbd>W</kbd>
+                    </button>
+
+                    <div class="mini-sep"></div>
+
+                    <button
+                        class="btn rbtn icon-only"
+                        :disabled="!ui.canUndo"
+                        title="Undo (Ctrl+Z)"
+                        aria-label="Undo"
+                        @click="emit('undo')"
+                    >
+                        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 6.5H10.5a3.5 3.5 0 1 1 0 7H8" />
+                            <path d="M6.5 4L4 6.5L6.5 9" />
+                        </svg>
+                    </button>
+                    <button
+                        class="btn rbtn icon-only"
+                        :disabled="!ui.canRedo"
+                        title="Redo (Ctrl+Y)"
+                        aria-label="Redo"
+                        @click="emit('redo')"
+                    >
+                        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 6.5H5.5a3.5 3.5 0 1 0 0 7H8" />
+                            <path d="M9.5 4L12 6.5L9.5 9" />
+                        </svg>
+                    </button>
+
+                    <div class="mini-sep"></div>
+
+                    <button
+                        class="btn rbtn run-btn"
+                        :class="ui.running ? 'is-running' : 'primary'"
+                        :title="ui.running ? 'Pause simulation' : 'Run simulation'"
+                        @click="emit('toggleRun')"
+                    >
+                        <span class="play-glyph">{{ ui.running ? '❚❚' : '▶' }}</span>
+                        <span>{{ ui.running ? 'Pause' : 'Run' }}</span>
+                    </button>
+                    <button class="btn rbtn" title="Advance one delta-cycle" @click="emit('stepDelta')">
+                        Step Δ
+                    </button>
+                </div>
+
+                <div class="dock-sep"></div>
+
+                <!-- FILE TAB -->
+                <template v-if="activeTab === 'file'">
                     <div class="rgroup">
-                        <span class="rgroup-lbl">Wire</span>
+                        <span class="rgroup-lbl">Project</span>
+                        <button class="btn rbtn" title="Start a blank circuit (Ctrl+Z to undo)" @click="emit('newCircuit')">
+                            New Circuit
+                        </button>
+                        <button class="btn rbtn danger" title="Restore starter NAND2 demo" @click="emit('resetDemo')">
+                            Load Demo
+                        </button>
+                    </div>
+
+                    <div class="sep"></div>
+
+                    <div class="rgroup">
+                        <span class="rgroup-lbl">JSON</span>
+                        <button class="btn rbtn" @click="emit('exportJson')">Export .lsim.json</button>
+                        <button class="btn rbtn" @click="triggerImport">Import .json</button>
+                    </div>
+                </template>
+
+                <!-- BUILD TAB (Global tool settings only — selection actions live in Inspector) -->
+                <template v-else-if="activeTab === 'build'">
+                    <div class="rgroup">
+                        <span class="rgroup-lbl">Routing</span>
                         <select
                             class="tb-select"
                             title="Parallel bus lanes drawn per drag (8px spacing)"
@@ -300,59 +328,7 @@ function handleFile(e) {
                     <div class="sep"></div>
 
                     <div class="rgroup">
-                        <span class="rgroup-lbl">Transform</span>
-                        <button
-                            class="btn rbtn"
-                            :disabled="!canTransform && ui.tool !== 'wire'"
-                            title="Rotate 90° clockwise / flip wire corner (R)"
-                            @click="emit('rotate')"
-                        >
-                            Rotate <kbd>R</kbd>
-                        </button>
-                        <button
-                            class="btn rbtn"
-                            :disabled="!canTransform"
-                            title="Mirror horizontally in screen space (X)"
-                            @click="emit('flip', 'x')"
-                        >
-                            Flip X <kbd>X</kbd>
-                        </button>
-                        <button
-                            class="btn rbtn"
-                            :disabled="!canTransform"
-                            title="Mirror vertically in screen space (Y)"
-                            @click="emit('flip', 'y')"
-                        >
-                            Flip Y <kbd>Y</kbd>
-                        </button>
-                    </div>
-
-                    <div class="sep"></div>
-
-                    <div class="rgroup">
-                        <span class="rgroup-lbl">Edit</span>
-                        <button class="btn rbtn" :disabled="!canCopyOrDup" title="Copy selection (Ctrl+C)" @click="emit('copy')">
-                            Copy
-                        </button>
-                        <button
-                            class="btn rbtn"
-                            :disabled="!ui.hasClipboard || ui.isReadOnlyView"
-                            title="Paste at cursor (Ctrl+V)"
-                            @click="emit('paste')"
-                        >
-                            Paste
-                        </button>
-                        <button class="btn rbtn" :disabled="!canCopyOrDup" title="Duplicate by Step (Ctrl+D)" @click="emit('duplicate')">
-                            Duplicate
-                        </button>
-                        <button class="btn rbtn danger" :disabled="!canDelete" title="Delete selection (Del)" @click="emit('delete')">
-                            Delete
-                        </button>
-                    </div>
-
-                    <div class="sep"></div>
-
-                    <div class="rgroup">
+                        <span class="rgroup-lbl">Hygiene</span>
                         <button
                             class="btn rbtn"
                             :class="{ warn: ui.wireIssuesCount > 0 }"
@@ -362,7 +338,8 @@ function handleFile(e) {
                                 : 'Merge overlapping or fragmented straight wires'"
                             @click="emit('cleanWires')"
                         >
-                            Clean Wires<span v-if="ui.wireIssuesCount > 0" class="count-tag">{{ ui.wireIssuesCount }}</span>
+                            <span>Clean Wires</span>
+                            <span v-if="ui.wireIssuesCount > 0" class="count-tag">{{ ui.wireIssuesCount }}</span>
                         </button>
                     </div>
                 </template>
@@ -420,7 +397,7 @@ function handleFile(e) {
                     </div>
                 </template>
 
-                <!-- VIEW TAB -->
+                <!-- VIEW TAB (Zoom lives cleanly in bottom-right canvas pill) -->
                 <template v-else-if="activeTab === 'view'">
                     <div class="rgroup">
                         <span class="rgroup-lbl">Display</span>
@@ -473,24 +450,6 @@ function handleFile(e) {
                     <div class="sep"></div>
 
                     <div class="rgroup">
-                        <span class="rgroup-lbl">Camera</span>
-                        <div class="zoom-group">
-                            <button class="btn rbtn zoom-btn" title="Zoom Out" @click="emit('zoomOut')">−</button>
-                            <button
-                                class="btn rbtn zoom-val"
-                                title="Reset zoom to 100%"
-                                @click="emit('resetView')"
-                            >
-                                {{ zoomPercent }}%
-                            </button>
-                            <button class="btn rbtn zoom-btn" title="Zoom In" @click="emit('zoomIn')">+</button>
-                        </div>
-                        <button class="btn rbtn" title="Fit circuit in viewport" @click="emit('fitView')">Fit</button>
-                    </div>
-
-                    <div class="sep"></div>
-
-                    <div class="rgroup">
                         <span class="rgroup-lbl">Panels</span>
                         <button
                             class="btn rbtn"
@@ -508,27 +467,6 @@ function handleFile(e) {
                         >
                             Inspector
                         </button>
-                    </div>
-                </template>
-
-                <!-- FILE TAB -->
-                <template v-else-if="activeTab === 'file'">
-                    <div class="rgroup">
-                        <span class="rgroup-lbl">Project</span>
-                        <button class="btn rbtn" title="Start a blank circuit (Ctrl+Z to undo)" @click="emit('newCircuit')">
-                            New Circuit
-                        </button>
-                        <button class="btn rbtn danger" title="Restore starter NAND2 demo" @click="emit('resetDemo')">
-                            Load Demo
-                        </button>
-                    </div>
-
-                    <div class="sep"></div>
-
-                    <div class="rgroup">
-                        <span class="rgroup-lbl">JSON</span>
-                        <button class="btn rbtn" @click="emit('exportJson')">Export .lsim.json</button>
-                        <button class="btn rbtn" @click="triggerImport">Import .json</button>
                     </div>
                 </template>
             </div>
@@ -613,7 +551,7 @@ function handleFile(e) {
 }
 .rtab {
     height: 28px;
-    padding: 0 12px;
+    padding: 0 13px;
     background: transparent;
     border: 1px solid transparent;
     border-bottom: none;
@@ -641,11 +579,12 @@ function handleFile(e) {
     font-family: monospace;
     font-size: 9px;
     font-weight: 700;
-    padding: 0 4px;
+    padding: 1px 4px;
     border-radius: 999px;
     background: rgba(245, 158, 11, 0.25);
     border: 1px solid rgba(245, 158, 11, 0.65);
     color: #fde68a;
+    line-height: 1.1;
 }
 .spacer {
     flex: 1;
@@ -657,16 +596,14 @@ function handleFile(e) {
     gap: 5px;
     flex-shrink: 0;
 }
-.qa-btn {
-    padding: 3px 8px;
-    font-size: 11px;
-}
 .collapse-btn {
-    padding: 3px 6px;
+    height: 22px;
+    padding: 0 7px;
+    font-size: 11px;
     color: var(--muted);
 }
 .strip-wrap {
-    height: 38px;
+    height: 40px;
     background: var(--panel);
     overflow: hidden;
 }
@@ -685,6 +622,9 @@ function handleFile(e) {
     gap: 5px;
     flex-shrink: 0;
 }
+.primary-dock {
+    gap: 4px;
+}
 .rgroup-lbl {
     font-size: 10px;
     font-weight: 700;
@@ -695,22 +635,51 @@ function handleFile(e) {
     white-space: nowrap;
 }
 .rbtn {
-    padding: 4px 8px;
+    height: 26px;
+    padding: 0 9px;
     font-size: 12px;
 }
+.icon-only {
+    width: 26px;
+    padding: 0;
+}
+.run-btn {
+    min-width: 72px;
+    font-weight: 600;
+}
+.run-btn.is-running {
+    background: rgba(34, 197, 94, 0.16);
+    border-color: rgba(34, 197, 94, 0.55);
+    color: #bbf7d0;
+}
+.run-btn.is-running:hover {
+    background: rgba(34, 197, 94, 0.25);
+}
+.play-glyph {
+    font-size: 9px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+}
 kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 15px;
+    min-width: 15px;
+    padding: 0 4px;
     font-family: 'JetBrains Mono', monospace;
     font-size: 9px;
+    font-weight: 700;
+    line-height: 1;
     color: var(--muted);
-    background: rgba(15, 23, 42, 0.7);
-    border: 1px solid rgba(71, 85, 105, 0.7);
+    background: rgba(15, 23, 42, 0.78);
+    border: 1px solid rgba(71, 85, 105, 0.75);
     border-radius: 3px;
-    padding: 0 3px;
-    line-height: 1.3;
 }
 .btn.active kbd {
     color: #bae6fd;
-    border-color: rgba(56, 189, 248, 0.5);
+    border-color: rgba(56, 189, 248, 0.55);
 }
 .sep {
     width: 1px;
@@ -718,18 +687,33 @@ kbd {
     background: var(--border);
     flex-shrink: 0;
 }
+.mini-sep {
+    width: 1px;
+    height: 16px;
+    background: rgba(51, 65, 85, 0.7);
+    margin: 0 2px;
+    flex-shrink: 0;
+}
+.dock-sep {
+    width: 2px;
+    height: 22px;
+    background: rgba(56, 189, 248, 0.28);
+    border-radius: 1px;
+    flex-shrink: 0;
+}
 .inline-field {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 5px;
     color: var(--muted);
     font-size: 11px;
 }
 .tb-select {
+    height: 26px;
     background: #0f172a;
     border: 1px solid var(--border);
     border-radius: 4px;
-    padding: 3px 6px;
+    padding: 0 6px;
     cursor: pointer;
 }
 .tb-select:focus {
@@ -746,8 +730,9 @@ kbd {
     color: #fef3c7;
     font-family: monospace;
     font-size: 10px;
-    padding: 0 4px;
+    padding: 1px 4px;
     border-radius: 3px;
+    line-height: 1;
 }
 .pill {
     font-size: 10px;
@@ -771,20 +756,5 @@ kbd {
     background: rgba(239, 68, 68, 0.18);
     border: 1px solid rgba(239, 68, 68, 0.65);
     color: #fca5a5;
-}
-.zoom-group {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-}
-.zoom-btn {
-    padding: 4px 7px;
-    font-weight: 700;
-}
-.zoom-val {
-    font-family: monospace;
-    min-width: 50px;
-    justify-content: center;
-    padding: 4px 6px;
 }
 </style>

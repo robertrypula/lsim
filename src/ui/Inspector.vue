@@ -116,12 +116,12 @@ function formatHz(hz) {
 </script>
 
 <template>
-    <aside class="inspector-shell" :style="{ width: `${width}px` }">
-        <div
-            ref="scrollRef"
-            class="inspector"
-            :class="{ 'fade-y-top': fadeStart, 'fade-y-bottom': fadeEnd }"
-        >
+    <aside
+        class="inspector-shell scroll-wrap-y"
+        :class="{ 'fade-y-top': fadeStart, 'fade-y-bottom': fadeEnd }"
+        :style="{ width: `${width}px` }"
+    >
+        <div ref="scrollRef" class="inspector">
             <div class="inspector-head">
                 <span class="section-title">Inspector</span>
                 <span class="cursor-pill" title="Grid coordinates under cursor (1 unit = 8px)">

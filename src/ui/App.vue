@@ -29,7 +29,7 @@ const cursor = ref({ x: 0, y: 0, inside: false });
 const zoomPercent = ref(100);
 const memorySnapshot = ref(null);
 
-const activeRibbonTab = ref(['build', 'sim', 'view', 'file'].includes(savedLayout.activeRibbonTab) ? savedLayout.activeRibbonTab : 'build');
+const activeRibbonTab = ref(['file', 'build', 'sim', 'view'].includes(savedLayout.activeRibbonTab) ? savedLayout.activeRibbonTab : 'build');
 const ribbonCollapsed = ref(!!savedLayout.ribbonCollapsed);
 const showSidebar = ref(savedLayout.showSidebar !== false);
 const showInspector = ref(savedLayout.showInspector !== false);
@@ -174,7 +174,6 @@ function handleImport(text) {
     <div v-if="ui" class="app-shell">
         <Toolbar
             :ui="ui"
-            :zoom-percent="zoomPercent"
             :active-tab="activeRibbonTab"
             :ribbon-collapsed="ribbonCollapsed"
             :show-sidebar="showSidebar"
@@ -186,12 +185,6 @@ function handleImport(text) {
             @set-tool="(t) => controller.setTool(t)"
             @set-bus-lanes="(n) => controller.setBusLanes(n)"
             @set-arrow-step="(v) => controller.setArrowStep(v)"
-            @rotate="controller.rotateAction()"
-            @flip="(axis) => controller.flipAction(axis)"
-            @copy="controller.copySelection()"
-            @paste="controller.pasteClipboard()"
-            @duplicate="controller.duplicateSelection()"
-            @delete="controller.deleteSelection()"
             @clean-wires="controller.cleanActiveWires()"
             @toggle-run="controller.toggleRun()"
             @step-delta="controller.stepDelta()"
@@ -206,10 +199,6 @@ function handleImport(text) {
             @set-transistor-fx="(m) => controller.setTransistorFx(m)"
             @undo="controller.undo()"
             @redo="controller.redo()"
-            @zoom-in="controller.zoomIn()"
-            @zoom-out="controller.zoomOut()"
-            @reset-view="controller.resetView()"
-            @fit-view="controller.fitView()"
             @new-circuit="controller.newBlankProject()"
             @reset-demo="controller.resetDemoProject()"
             @export-json="handleExport"
@@ -250,29 +239,30 @@ function handleImport(text) {
                     </button>
 
                     <div
-                        ref="tabsRef"
-                        class="tabs-bar no-scrollbar"
+                        class="tabs-scroll-wrap scroll-wrap-x"
                         :class="{ 'fade-x-left': tabsFade.fadeStart.value, 'fade-x-right': tabsFade.fadeEnd.value }"
                     >
-                        <button
-                            v-for="m in ui.modules"
-                            :key="m.id"
-                            class="tab"
-                            :class="{ active: m.id === ui.activeModuleId }"
-                            @click="controller.openModule(m.id)"
-                        >
-                            {{ m.name }}
-                            <span v-if="m.isRoot" class="root-pill">ROOT</span>
-                        </button>
-                        <button
-                            v-if="ui.activeStandardModule"
-                            class="tab active std-tab"
-                            @click="controller.openModule(ui.activeStandardModule.id)"
-                        >
-                            {{ ui.activeStandardModule.name }}
-                            <span class="std-pill">STD</span>
-                        </button>
-                        <button class="tab add-tab" title="Create new submodule" @click="openCreateModal">+</button>
+                        <div ref="tabsRef" class="tabs-bar no-scrollbar">
+                            <button
+                                v-for="m in ui.modules"
+                                :key="m.id"
+                                class="tab"
+                                :class="{ active: m.id === ui.activeModuleId }"
+                                @click="controller.openModule(m.id)"
+                            >
+                                {{ m.name }}
+                                <span v-if="m.isRoot" class="root-pill">ROOT</span>
+                            </button>
+                            <button
+                                v-if="ui.activeStandardModule"
+                                class="tab active std-tab"
+                                @click="controller.openModule(ui.activeStandardModule.id)"
+                            >
+                                {{ ui.activeStandardModule.name }}
+                                <span class="std-pill">STD</span>
+                            </button>
+                            <button class="tab add-tab" title="Create new submodule" @click="openCreateModal">+</button>
+                        </div>
                     </div>
 
                     <button
@@ -306,6 +296,66 @@ function handleImport(text) {
 
                 <div class="canvas-wrap">
                     <canvas ref="canvasRef" class="sim-canvas"></canvas>
+
+                    <!-- Floating Selection Actions Pill (shown only when Inspector is collapsed) -->
+                    <div
+                        v-if="!showInspector && !ui.isReadOnlyView && ui.selectionSummary.total > 0"
+                        class="canvas-float-bar selection-float"
+                    >
+                        <button
+                            v-if="ui.selectionSummary.components > 0"
+                            class="btn float-btn"
+                            title="Rotate 90° clockwise (R)"
+                            @click="controller.rotateAction()"
+                        >
+                            <span>Rotate</span>
+                            <kbd>R</kbd>
+                        </button>
+                        <button
+                            v-if="ui.selectionSummary.components > 0"
+                            class="btn float-btn"
+                            title="Mirror horizontally (X)"
+                            @click="controller.flipAction('x')"
+                        >
+                            <span>Flip X</span>
+                            <kbd>X</kbd>
+                        </button>
+                        <button
+                            v-if="ui.selectionSummary.components > 0"
+                            class="btn float-btn"
+                            title="Mirror vertically (Y)"
+                            @click="controller.flipAction('y')"
+                        >
+                            <span>Flip Y</span>
+                            <kbd>Y</kbd>
+                        </button>
+                        <button
+                            v-if="ui.selectionSummary.components > 0 || ui.selectionSummary.wires > 0"
+                            class="btn float-btn"
+                            title="Duplicate (Ctrl+D)"
+                            @click="controller.duplicateSelection()"
+                        >
+                            Duplicate
+                        </button>
+                        <button
+                            class="btn float-btn danger"
+                            title="Delete selection (Del)"
+                            @click="controller.deleteSelection()"
+                        >
+                            Delete
+                        </button>
+                    </div>
+
+                    <!-- Floating Zoom & Fit Pill (always accessible on every Ribbon tab) -->
+                    <div class="canvas-float-bar zoom-float">
+                        <button class="btn float-btn zoom-step" title="Zoom Out" @click="controller.zoomOut()">−</button>
+                        <button class="btn float-btn zoom-readout" title="Reset zoom to 100%" @click="controller.resetView()">
+                            {{ zoomPercent }}%
+                        </button>
+                        <button class="btn float-btn zoom-step" title="Zoom In" @click="controller.zoomIn()">+</button>
+                        <span class="float-sep"></span>
+                        <button class="btn float-btn" title="Fit circuit in viewport" @click="controller.fitView()">Fit</button>
+                    </div>
                 </div>
 
                 <MemoryDrawer
@@ -417,9 +467,14 @@ function handleImport(text) {
 .panel-toggle-btn.active {
     color: var(--accent);
 }
-.tabs-bar {
+.tabs-scroll-wrap {
     flex: 1;
     min-width: 0;
+    height: 100%;
+    overflow: hidden;
+}
+.tabs-bar {
+    width: 100%;
     height: 100%;
     display: flex;
     align-items: stretch;
@@ -486,7 +541,7 @@ function handleImport(text) {
     gap: 6px;
 }
 .btn.tiny {
-    padding: 2px 8px;
+    padding: 3px 8px;
     font-size: 11px;
 }
 .canvas-wrap {
@@ -500,5 +555,66 @@ function handleImport(text) {
     width: 100%;
     height: 100%;
     cursor: crosshair;
+}
+.canvas-float-bar {
+    position: absolute;
+    z-index: 15;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    background: rgba(15, 23, 42, 0.86);
+    border: 1px solid rgba(71, 85, 105, 0.8);
+    border-radius: 7px;
+    box-shadow: 0 6px 20px rgba(2, 6, 23, 0.55);
+    backdrop-filter: blur(6px);
+}
+.zoom-float {
+    right: 12px;
+    bottom: 12px;
+}
+.selection-float {
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+}
+.float-btn {
+    height: 24px;
+    padding: 0 8px;
+    font-size: 11px;
+    background: rgba(30, 41, 59, 0.9);
+}
+.float-btn kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 14px;
+    min-width: 14px;
+    padding: 0 3px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--muted);
+    background: rgba(15, 23, 42, 0.8);
+    border: 1px solid rgba(71, 85, 105, 0.75);
+    border-radius: 3px;
+}
+.zoom-step {
+    width: 24px;
+    padding: 0;
+    font-weight: 700;
+    font-size: 13px;
+}
+.zoom-readout {
+    font-family: 'JetBrains Mono', monospace;
+    min-width: 48px;
+    padding: 0 6px;
+}
+.float-sep {
+    width: 1px;
+    height: 16px;
+    background: var(--border);
+    margin: 0 1px;
 }
 </style>

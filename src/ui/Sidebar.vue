@@ -26,12 +26,12 @@ function itemsInGroup(groupId) {
 </script>
 
 <template>
-    <aside class="sidebar-shell" :style="{ width: `${width}px` }">
-        <div
-            ref="scrollRef"
-            class="sidebar"
-            :class="{ 'fade-y-top': fadeStart, 'fade-y-bottom': fadeEnd }"
-        >
+    <aside
+        class="sidebar-shell scroll-wrap-y"
+        :class="{ 'fade-y-top': fadeStart, 'fade-y-bottom': fadeEnd }"
+        :style="{ width: `${width}px` }"
+    >
+        <div ref="scrollRef" class="sidebar">
             <div v-for="g in GROUPS" :key="g.id" class="section">
                 <div class="section-title">{{ g.title }}</div>
                 <div class="palette-list">

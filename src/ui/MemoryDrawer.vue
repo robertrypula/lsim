@@ -137,12 +137,11 @@ onBeforeUnmount(onResizeEnd);
             <span class="grip"></span>
         </div>
 
-        <div class="drawer-bar-shell">
-            <div
-                ref="barRef"
-                class="drawer-bar no-scrollbar"
-                :class="{ 'fade-x-left': barFade.fadeStart.value, 'fade-x-right': barFade.fadeEnd.value }"
-            >
+        <div
+            class="drawer-bar-shell scroll-wrap-x"
+            :class="{ 'fade-x-left': barFade.fadeStart.value, 'fade-x-right': barFade.fadeEnd.value }"
+        >
+            <div ref="barRef" class="drawer-bar no-scrollbar">
                 <div class="left">
                     <span class="kind-badge" :class="memory.kind.toLowerCase()">{{ memory.kind }}</span>
                     <strong>{{ memory.label }}</strong>
@@ -224,13 +223,13 @@ onBeforeUnmount(onResizeEnd);
 
         <div
             v-else
-            ref="gridScrollRef"
-            class="mem-grid"
+            class="mem-grid-wrap scroll-wrap-y"
             :class="{
                 'fade-y-top': gridFade.fadeStart.value,
                 'fade-y-bottom': gridFade.fadeEnd.value,
             }"
         >
+            <div ref="gridScrollRef" class="mem-grid">
             <div v-for="row in rows" :key="row.base" class="mem-row">
                 <span class="addr-col">{{ formatWord(row.base, memory.addrBits, addrRadix) }}:</span>
                 <div class="cells-row" :class="{ single: cols === 1 }">
@@ -261,6 +260,7 @@ onBeforeUnmount(onResizeEnd);
                             @keyup.escape="editingAddr = null"
                         />
                     </div>
+                </div>
                 </div>
             </div>
         </div>
@@ -376,6 +376,13 @@ onBeforeUnmount(onResizeEnd);
     color: var(--muted);
     cursor: pointer;
     white-space: nowrap;
+}
+.mem-grid-wrap {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
 }
 .mem-grid {
     flex: 1;

@@ -1,20 +1,26 @@
-import { ref, onMounted, onBeforeUnmount, nextTick } from 'vue';
+import { ref, watch, onBeforeUnmount, nextTick } from 'vue';
 
 /**
  * Tracks scroll overflow on an element along axis `'x'` or `'y'` and returns
- * reactive edge-fade CSS classes (`fade-x-left`, `fade-x-right`, `fade-y-top`, `fade-y-bottom`).
+ * reactive edge-fade flags (`fadeStart`, `fadeEnd`).
+ * Reactively rebinds whenever `elRef` mounts/unmounts (works cleanly with `v-if`).
  * For horizontal containers (`'x'`), also translates vertical mouse-wheel scrolling to horizontal.
  */
 export function useScrollFade(elRef, axis = 'y') {
     const fadeStart = ref(false);
     const fadeEnd = ref(false);
 
+    let boundEl = null;
     let ro = null;
     let mo = null;
 
     function update() {
         const el = elRef.value;
-        if (!el) return;
+        if (!el) {
+            fadeStart.value = false;
+            fadeEnd.value = false;
+            return;
+        }
         if (axis === 'x') {
             fadeStart.value = el.scrollLeft > 2;
             fadeEnd.value = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
@@ -34,31 +40,52 @@ export function useScrollFade(elRef, axis = 'y') {
         }
     }
 
-    onMounted(() => {
-        nextTick(() => {
-            const el = elRef.value;
-            if (!el) return;
-            el.addEventListener('scroll', update, { passive: true });
-            if (axis === 'x') {
-                el.addEventListener('wheel', onWheel, { passive: false });
-            }
-            ro = new ResizeObserver(update);
-            ro.observe(el);
-            mo = new MutationObserver(update);
-            mo.observe(el, { childList: true, subtree: true });
-            update();
-        });
-    });
-
-    onBeforeUnmount(() => {
-        const el = elRef.value;
-        if (el) {
-            el.removeEventListener('scroll', update);
-            if (axis === 'x') el.removeEventListener('wheel', onWheel);
+    function unbind() {
+        if (boundEl) {
+            boundEl.removeEventListener('scroll', update);
+            if (axis === 'x') boundEl.removeEventListener('wheel', onWheel);
+            boundEl = null;
         }
-        if (ro) ro.disconnect();
-        if (mo) mo.disconnect();
-    });
+        if (ro) {
+            ro.disconnect();
+            ro = null;
+        }
+        if (mo) {
+            mo.disconnect();
+            mo = null;
+        }
+    }
+
+    function bind(el) {
+        unbind();
+        if (!el) {
+            fadeStart.value = false;
+            fadeEnd.value = false;
+            return;
+        }
+        boundEl = el;
+        el.addEventListener('scroll', update, { passive: true });
+        if (axis === 'x') {
+            el.addEventListener('wheel', onWheel, { passive: false });
+        }
+        ro = new ResizeObserver(update);
+        ro.observe(el);
+        mo = new MutationObserver(() => {
+            nextTick(update);
+        });
+        mo.observe(el, { childList: true, subtree: true });
+        nextTick(update);
+    }
+
+    watch(
+        elRef,
+        (el) => {
+            bind(el);
+        },
+        { immediate: true, flush: 'post' }
+    );
+
+    onBeforeUnmount(unbind);
 
     return { fadeStart, fadeEnd, update };
 }
