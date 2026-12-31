@@ -316,4 +316,12 @@ defineExpose({ close });
     color: var(--muted);
     line-height: 1.25;
 }
+
+@media (max-width: 768px) {
+    .step-main {
+        width: 58px;
+        padding: 0 5px;
+        gap: 4px;
+    }
+}
 </style>

@@ -201,4 +201,15 @@ watch(
     background: rgba(245, 158, 11, 0.22);
     color: #fef3c7;
 }
+
+@media (max-width: 640px) {
+    .canvas-notifs {
+        top: 8px;
+        right: 8px;
+        max-width: calc(100% - 16px);
+    }
+    .erc-title {
+        white-space: normal;
+    }
+}
 </style>

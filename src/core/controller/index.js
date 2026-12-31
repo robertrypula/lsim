@@ -34,7 +34,11 @@ export class SimulatorController {
             offsetY: 80,
         };
 
-        this.tool = 'select';
+        const isMobileTouch =
+            typeof window !== 'undefined' &&
+            window.innerWidth <= 768 &&
+            (window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window);
+        this.tool = isMobileTouch ? 'hand' : 'select';
         this.placeModuleId = null;
         this.placeRotation = 0;
         this.placeFlipX = false;
@@ -105,6 +109,9 @@ export class SimulatorController {
 
         this._pointer = {
             mode: null,
+            activePointerId: null,
+            pointerType: 'mouse',
+            panIsHand: false,
             startScreenX: 0,
             startScreenY: 0,
             lastScreenX: 0,
@@ -117,6 +124,9 @@ export class SimulatorController {
             marqueeAdditive: false,
             marqueeBaseSelection: null,
         };
+        this._activePointers = new Map();
+        this._pinch = { prevDist: 0, prevMidX: 0, prevMidY: 0 };
+        this._lastTap = { time: 0, x: 0, y: 0 };
         this.wireDraft = null;
         this.diodeDraft = null;
         this.marquee = null;

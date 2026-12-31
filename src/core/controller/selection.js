@@ -162,10 +162,38 @@ export const selectionMethods = {
         const mod = this.getActiveModule();
         if (!mod) return;
         const before = mod.wires.length;
+        const cleaned = mergeCollinearWires(mod.wires, mod.components, this.project, STANDARD_MODULES);
+
+        const canonicalKey = (w) => {
+            if (w.x1 < w.x2 || (w.x1 === w.x2 && w.y1 <= w.y2)) {
+                return `${w.x1},${w.y1},${w.x2},${w.y2}`;
+            }
+            return `${w.x2},${w.y2},${w.x1},${w.y1}`;
+        };
+        let changed = cleaned.length !== before;
+        if (!changed && before > 0) {
+            const oldKeys = mod.wires.map(canonicalKey).sort();
+            const newKeys = cleaned.map(canonicalKey).sort();
+            for (let i = 0; i < oldKeys.length; i++) {
+                if (oldKeys[i] !== newKeys[i]) {
+                    changed = true;
+                    break;
+                }
+            }
+        }
+
+        if (!changed) {
+            this.statusMessage = 'Wires are already clean.';
+            this._emitUi();
+            return;
+        }
+
         this._pushUndo(this._snapshot());
-        mod.wires = mergeCollinearWires(mod.wires, mod.components, this.project, STANDARD_MODULES);
+        mod.wires = cleaned;
         this.clearSelection();
-        this.statusMessage = `Cleaned wires (${before} → ${mod.wires.length} segments).`;
+        this.statusMessage = cleaned.length !== before
+            ? `Cleaned wires (${before} -> ${cleaned.length} segments).`
+            : 'Cleaned overlapping wires.';
         this.recompile();
     },
 

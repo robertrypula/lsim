@@ -57,7 +57,7 @@ function stepPitch(delta) {
 
 const ADDR_BITS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const DATA_BITS = [1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 40, 48, 64];
-const RESERVED_KEYS = new Set(['v', 'w', 'r', 'x', 'y', 'p', 't', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0']);
+const RESERVED_KEYS = new Set(['v', 'h', 'w', 'r', 'x', 'y', 'p', 't', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0']);
 
 const hotkeyOverridesTool = computed(() => {
     const k = props.ui.selectedComponent?.props?.hotkey?.toLowerCase();

@@ -327,15 +327,16 @@ function handleFile(e) {
 
             <div v-if="!ribbonCollapsed" class="deck-bottom">
                 <button
-                    class="btn rbtn"
+                    class="btn rbtn tool-btn"
                     :class="{ active: ui.tool === 'select' }"
                     title="Select / Box-Select / Drag / Toggle Switch (V)"
+                    aria-label="Select tool"
                     @click="emit('setTool', 'select')"
                 >
                     <svg class="tool-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
                         <rect x="2" y="2.5" width="12" height="11" rx="1.4" stroke-dasharray="2.6 1.8" />
                     </svg>
-                    <span>Select</span>
+                    <span class="tool-label">Select</span>
                     <kbd
                         :class="{ overridden: !!getHotkeyOverride(ui, 'v') }"
                         :title="formatHotkeyOverrideTitle(ui, 'v', 'Shortcut V')"
@@ -343,9 +344,30 @@ function handleFile(e) {
                     >V</kbd>
                 </button>
                 <button
-                    class="btn rbtn"
+                    class="btn rbtn tool-btn"
+                    :class="{ active: ui.tool === 'hand' }"
+                    title="Pan Canvas & Tap Switches / Buttons (H)"
+                    aria-label="Hand pan tool"
+                    @click="emit('setTool', 'hand')"
+                >
+                    <svg class="tool-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M5.5 8.5V3.6a.9.9 0 0 1 1.8 0V7" />
+                        <path d="M7.3 7V2.6a.9.9 0 0 1 1.8 0V7" />
+                        <path d="M9.1 7V3.4a.9.9 0 0 1 1.8 0V7.5" />
+                        <path d="M10.9 7.5V5a.9.9 0 0 1 1.8 0v4.4a4.2 4.2 0 0 1-4.2 4.2H7.4a3.6 3.6 0 0 1-3.1-1.8L2.9 9.2a.95.95 0 0 1 1.5-1.1l1.1 1" />
+                    </svg>
+                    <span class="tool-label">Hand</span>
+                    <kbd
+                        :class="{ overridden: !!getHotkeyOverride(ui, 'h') }"
+                        :title="formatHotkeyOverrideTitle(ui, 'h', 'Shortcut H')"
+                        @click.stop.prevent="getHotkeyOverride(ui, 'h') && emit('focusHotkey', 'h')"
+                    >H</kbd>
+                </button>
+                <button
+                    class="btn rbtn tool-btn"
                     :class="{ active: ui.tool === 'wire' }"
                     title="Draw Wires or Parallel Buses (W, press R to flip corner)"
+                    aria-label="Wire tool"
                     @click="emit('setTool', 'wire')"
                 >
                     <svg class="tool-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
@@ -353,7 +375,7 @@ function handleFile(e) {
                         <circle cx="3.2" cy="12.8" r="1.9" fill="currentColor" stroke="none" />
                         <circle cx="12.8" cy="3.2" r="1.9" fill="currentColor" stroke="none" />
                     </svg>
-                    <span>Wire</span>
+                    <span class="tool-label">Wire</span>
                     <kbd
                         :class="{ overridden: !!getHotkeyOverride(ui, 'w') }"
                         :title="formatHotkeyOverrideTitle(ui, 'w', 'Shortcut W')"
@@ -367,10 +389,11 @@ function handleFile(e) {
                     class="btn rbtn run-btn"
                     :class="ui.running ? 'is-running' : 'primary'"
                     :title="ui.running ? 'Pause simulation' : 'Run simulation'"
+                    :aria-label="ui.running ? 'Pause simulation' : 'Run simulation'"
                     @click="emit('toggleRun')"
                 >
                     <span class="play-glyph">{{ ui.running ? '❚❚' : '▶' }}</span>
-                    <span>{{ ui.running ? 'Pause' : 'Run' }}</span>
+                    <span class="run-label">{{ ui.running ? 'Pause' : 'Run' }}</span>
                 </button>
 
                 <StepSplitButton
@@ -1271,5 +1294,61 @@ function handleFile(e) {
     border: 1px solid rgba(239, 68, 68, 0.65);
     color: #fca5a5;
 }
-</style>
 
+@media (max-width: 960px) {
+    .tool-label,
+    .version-pill {
+        display: none;
+    }
+    .tool-btn {
+        width: 28px;
+        padding: 0;
+    }
+    .deck-top,
+    .deck-bottom {
+        padding: 0 8px;
+    }
+}
+
+@media (max-width: 768px) {
+    .rgroup-lbl,
+    .run-label {
+        display: none;
+    }
+    .run-btn {
+        width: 30px;
+        padding: 0;
+    }
+    .tab-row,
+    .ribbon-strip {
+        padding: 0 8px;
+    }
+}
+
+@media (max-width: 640px) {
+    .ribbon-shell {
+        flex-direction: column;
+    }
+    .pinned-deck {
+        width: 100%;
+        border-right: none;
+        border-bottom: 1px solid rgba(56, 189, 248, 0.22);
+    }
+    .deck-top {
+        height: 32px;
+    }
+    .deck-bottom {
+        height: 36px;
+        justify-content: space-between;
+    }
+    .tab-row-wrap {
+        height: 32px;
+    }
+    .ribbon-strip-wrap {
+        height: 38px;
+    }
+    .rtab {
+        padding: 0 9px;
+    }
+}
+</style>

@@ -112,6 +112,7 @@ export const keyboardMethods = {
         }
 
         if (k === 'v') this.setTool('select');
+        else if (k === 'h') this.setTool('hand');
         else if (k === 'w') this.setTool('wire');
         else if (k === 'r') this.rotateAction();
         else if (k === 'x') this.flipAction('x');

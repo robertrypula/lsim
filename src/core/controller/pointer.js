@@ -118,10 +118,64 @@ export const pointerMethods = {
         return x !== null ? { x, y } : null;
     },
 
+    _computePinchMetrics() {
+        const pts = Array.from(this._activePointers.values());
+        const a = pts[0];
+        const b = pts[1];
+        return {
+            prevMidX: (a.x + b.x) / 2,
+            prevMidY: (a.y + b.y) / 2,
+            prevDist: Math.hypot(b.x - a.x, b.y - a.y),
+        };
+    },
+
+    _abortActivePointerAction() {
+        const mode = this._pointer.mode;
+        if (this._pointerPressedButtonId) {
+            const mod = this.getActiveModule();
+            const btn = mod?.components.find((c) => c.id === this._pointerPressedButtonId);
+            if (btn) this._setButtonPressed(btn, false);
+            this._pointerPressedButtonId = null;
+        }
+        if (mode === 'dragSelection' && this._pointer.moved && this._pointer.beforeSnapshot) {
+            this.project = JSON.parse(this._pointer.beforeSnapshot);
+            this.recompile();
+        }
+        this.wireDraft = null;
+        this.diodeDraft = null;
+        this.marquee = null;
+        this.snapPreview = null;
+        this._pointer.clickedComp = null;
+        this._pointer.beforeSnapshot = null;
+        this._pointer.panIsHand = false;
+        this._pointer.moved = false;
+    },
+
+    _findInteractiveComponentAt(mod, gfx, gfy) {
+        if (!mod) return null;
+        for (let i = mod.components.length - 1; i >= 0; i--) {
+            const comp = mod.components[i];
+            if (!hitTestComponent(comp, gfx, gfy, this.project, STANDARD_MODULES)) continue;
+            if (comp.moduleId === 'INPUT_SWITCH' || comp.moduleId === 'BUTTON') {
+                return comp;
+            }
+            if (
+                comp.moduleId === 'PORT' &&
+                this.activeModuleId !== this.project.rootModuleId &&
+                this.compilation?.standaloneInputPorts?.has(comp.id)
+            ) {
+                return comp;
+            }
+            return null;
+        }
+        return null;
+    },
+
     _bindEvents() {
         this._onPointerDown = (e) => this._handlePointerDown(e);
         this._onPointerMove = (e) => this._handlePointerMove(e);
         this._onPointerUp = (e) => this._handlePointerUp(e);
+        this._onPointerCancel = (e) => this._handlePointerCancel(e);
         this._onPointerLeave = () => {
             this.cursorGrid.inside = false;
             this.snapPreview = null;
@@ -134,6 +188,10 @@ export const pointerMethods = {
         this._onKeyUp = (e) => this._handleKeyUp(e);
         this._onBlur = () => {
             this._spaceDown = false;
+            this._activePointers.clear();
+            this._abortActivePointerAction();
+            this._pointer.mode = null;
+            this._pointer.activePointerId = null;
             this._releaseAllButtons();
         };
 
@@ -141,6 +199,7 @@ export const pointerMethods = {
         this.canvas.addEventListener('pointerleave', this._onPointerLeave);
         window.addEventListener('pointermove', this._onPointerMove);
         window.addEventListener('pointerup', this._onPointerUp);
+        window.addEventListener('pointercancel', this._onPointerCancel);
         this.canvas.addEventListener('dblclick', this._onDblClick);
         this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
         this.canvas.addEventListener('contextmenu', this._onContextMenu);
@@ -155,6 +214,7 @@ export const pointerMethods = {
         this.canvas.removeEventListener('pointerleave', this._onPointerLeave);
         window.removeEventListener('pointermove', this._onPointerMove);
         window.removeEventListener('pointerup', this._onPointerUp);
+        window.removeEventListener('pointercancel', this._onPointerCancel);
         this.canvas.removeEventListener('dblclick', this._onDblClick);
         this.canvas.removeEventListener('wheel', this._onWheel);
         this.canvas.removeEventListener('contextmenu', this._onContextMenu);
@@ -164,8 +224,33 @@ export const pointerMethods = {
     },
 
     _handlePointerDown(e) {
+        if (e.pointerType === 'touch') {
+            this._activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: 'touch' });
+            try {
+                this.canvas.setPointerCapture(e.pointerId);
+            } catch {
+                // Ignore capture failures on detached pointers
+            }
+            if (this._activePointers.size >= 2) {
+                this._abortActivePointerAction();
+                this._pointer.mode = 'pinch';
+                this._pointer.activePointerId = null;
+                this._pointer.pointerType = 'touch';
+                this._pinch = this._computePinchMetrics();
+                this._lastTap.time = 0;
+                return;
+            }
+            if (this._pointer.mode === 'pinchCooldown') {
+                return;
+            }
+        }
+
         if (e.button === 1 || e.button === 2 || (e.button === 0 && this._spaceDown)) {
             this._pointer.mode = 'pan';
+            this._pointer.activePointerId = e.pointerId;
+            this._pointer.pointerType = e.pointerType || 'mouse';
+            this._pointer.panIsHand = false;
+            this._pointer.clickedComp = null;
             this._pointer.startScreenX = e.clientX;
             this._pointer.startScreenY = e.clientY;
             this._pointer.lastScreenX = e.clientX;
@@ -174,11 +259,33 @@ export const pointerMethods = {
             return;
         }
 
-        if (e.button !== 0) return;
+        if (e.button !== 0 && e.pointerType !== 'touch') return;
 
         const mod = this.getActiveModule();
         const [gfx, gfy] = this._screenToGridFloat(e.clientX, e.clientY);
         const additive = e.shiftKey;
+        const isTouch = e.pointerType === 'touch';
+
+        this._pointer.activePointerId = e.pointerId;
+        this._pointer.pointerType = e.pointerType || 'mouse';
+        this._pointer.panIsHand = false;
+
+        if (this.tool === 'hand') {
+            const interactiveComp = this._findInteractiveComponentAt(mod, gfx, gfy);
+            if (interactiveComp && interactiveComp.moduleId === 'BUTTON') {
+                this._setButtonPressed(interactiveComp, true);
+                this._pointerPressedButtonId = interactiveComp.id;
+            }
+            this._pointer.mode = 'pan';
+            this._pointer.panIsHand = true;
+            this._pointer.clickedComp = interactiveComp;
+            this._pointer.startScreenX = e.clientX;
+            this._pointer.startScreenY = e.clientY;
+            this._pointer.lastScreenX = e.clientX;
+            this._pointer.lastScreenY = e.clientY;
+            this._pointer.moved = false;
+            return;
+        }
 
         if (this.tool === 'place' && this.placeModuleId && !this.isReadOnlyView()) {
             if (this.placeModuleId === 'DIODE') {
@@ -220,9 +327,10 @@ export const pointerMethods = {
             return;
         }
 
-        const endTolSelected = this._gridTol(8);
-        const endTol = this._gridTol(6.5);
-        const wireTol = this._gridTol(5.5);
+        const touchScale = isTouch ? 1.7 : 1;
+        const endTolSelected = this._gridTol(8 * touchScale);
+        const endTol = this._gridTol(6.5 * touchScale);
+        const wireTol = this._gridTol(5.5 * touchScale);
 
         // 1. Hit-test any already-selected wire or diode endpoint handle first
         const hitSelectedEnds = [];
@@ -378,13 +486,44 @@ export const pointerMethods = {
 
     _handlePointerMove(e) {
         if (!this.canvas) return;
+
+        if (this._activePointers.has(e.pointerId)) {
+            this._activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType || 'touch' });
+        }
+
+        const mode = this._pointer.mode;
+        if (mode === 'pinch') {
+            if (this._activePointers.size >= 2) {
+                const cur = this._computePinchMetrics();
+                const dx = cur.prevMidX - this._pinch.prevMidX;
+                const dy = cur.prevMidY - this._pinch.prevMidY;
+                this.camera.offsetX += dx;
+                this.camera.offsetY += dy;
+
+                if (this._pinch.prevDist > 4 && cur.prevDist > 4) {
+                    const rect = this.canvas.getBoundingClientRect();
+                    const factor = cur.prevDist / this._pinch.prevDist;
+                    this.setZoom(
+                        this.camera.zoom * factor,
+                        cur.prevMidX - rect.left,
+                        cur.prevMidY - rect.top
+                    );
+                }
+                this._pinch = cur;
+            }
+            return;
+        }
+        if (mode === 'pinchCooldown') return;
+        if (mode && this._pointer.activePointerId !== null && e.pointerId !== this._pointer.activePointerId) {
+            return;
+        }
+
         const rect = this.canvas.getBoundingClientRect();
         const insideCanvas =
             e.clientX >= rect.left && e.clientX <= rect.right &&
             e.clientY >= rect.top && e.clientY <= rect.bottom;
 
         const [gfx, gfy] = this._screenToGridFloat(e.clientX, e.clientY);
-        const mode = this._pointer.mode;
 
         let displayX = Math.round(gfx);
         let displayY = Math.round(gfy);
@@ -438,15 +577,28 @@ export const pointerMethods = {
 
         if (mode === 'pan') {
             this.snapPreview = null;
-            const dx = e.clientX - this._pointer.lastScreenX;
-            const dy = e.clientY - this._pointer.lastScreenY;
-            this.camera.offsetX += dx;
-            this.camera.offsetY += dy;
+            const moveThresh = this._pointer.pointerType === 'touch' ? 5 : 3;
+            const totalDist = Math.hypot(
+                e.clientX - this._pointer.startScreenX,
+                e.clientY - this._pointer.startScreenY
+            );
+            if (!this._pointer.moved && totalDist > moveThresh) {
+                this._pointer.moved = true;
+                if (this._pointerPressedButtonId) {
+                    const mod = this.getActiveModule();
+                    const btn = mod?.components.find((c) => c.id === this._pointerPressedButtonId);
+                    if (btn) this._setButtonPressed(btn, false);
+                    this._pointerPressedButtonId = null;
+                }
+            }
+            if (this._pointer.moved || !this._pointer.clickedComp) {
+                const dx = e.clientX - this._pointer.lastScreenX;
+                const dy = e.clientY - this._pointer.lastScreenY;
+                this.camera.offsetX += dx;
+                this.camera.offsetY += dy;
+            }
             this._pointer.lastScreenX = e.clientX;
             this._pointer.lastScreenY = e.clientY;
-            if (Math.hypot(e.clientX - this._pointer.startScreenX, e.clientY - this._pointer.startScreenY) > 3) {
-                this._pointer.moved = true;
-            }
             return;
         }
 
@@ -582,7 +734,61 @@ export const pointerMethods = {
         this.selection = next;
     },
 
+    _handlePointerCancel(e) {
+        this._activePointers.delete(e.pointerId);
+        if (this.canvas?.hasPointerCapture?.(e.pointerId)) {
+            try {
+                this.canvas.releasePointerCapture(e.pointerId);
+            } catch {
+                // Ignore release errors
+            }
+        }
+        if (this._activePointers.size >= 2) {
+            this._pinch = this._computePinchMetrics();
+            return;
+        }
+        if (this._activePointers.size === 1 && this._pointer.mode === 'pinch') {
+            this._pointer.mode = 'pinchCooldown';
+            return;
+        }
+        this._abortActivePointerAction();
+        this._pointer.mode = null;
+        this._pointer.activePointerId = null;
+    },
+
     _handlePointerUp(e) {
+        this._activePointers.delete(e.pointerId);
+        if (this.canvas?.hasPointerCapture?.(e.pointerId)) {
+            try {
+                this.canvas.releasePointerCapture(e.pointerId);
+            } catch {
+                // Ignore release errors
+            }
+        }
+
+        const mode = this._pointer.mode;
+        if (mode === 'pinch') {
+            if (this._activePointers.size >= 2) {
+                this._pinch = this._computePinchMetrics();
+            } else if (this._activePointers.size === 1) {
+                this._pointer.mode = 'pinchCooldown';
+            } else {
+                this._pointer.mode = null;
+                this._pointer.activePointerId = null;
+            }
+            return;
+        }
+        if (mode === 'pinchCooldown') {
+            if (this._activePointers.size === 0) {
+                this._pointer.mode = null;
+                this._pointer.activePointerId = null;
+            }
+            return;
+        }
+        if (mode && this._pointer.activePointerId !== null && e.pointerId !== this._pointer.activePointerId) {
+            return;
+        }
+
         const mod = this.getActiveModule();
 
         if (this._pointerPressedButtonId) {
@@ -591,11 +797,18 @@ export const pointerMethods = {
             this._pointerPressedButtonId = null;
         }
 
-        const mode = this._pointer.mode;
         if (!mode) return;
 
-        if (mode === 'pan' && e.button === 2 && !this._pointer.moved && this.tool !== 'select') {
-            this.setTool('select');
+        const wasMoved = this._pointer.moved;
+        const wasHandPan = this._pointer.panIsHand;
+        const handComp = this._pointer.clickedComp;
+
+        if (mode === 'pan' && !wasMoved) {
+            if (wasHandPan && handComp) {
+                this._handleComponentClick(handComp);
+            } else if (e.button === 2 && this.tool !== 'select') {
+                this.setTool('select');
+            }
         }
 
         if (mode === 'placeDiode' && this.diodeDraft) {
@@ -677,8 +890,27 @@ export const pointerMethods = {
         }
 
         this._pointer.mode = null;
+        this._pointer.activePointerId = null;
+        this._pointer.panIsHand = false;
         this.snapPreview = null;
         this._pointer.clickedComp = null;
+
+        // Touch double-tap opens ROM/RAM memory drawer or enters a submodule
+        if (
+            e.pointerType === 'touch' &&
+            !wasMoved &&
+            (mode === 'pan' || mode === 'dragSelection' || mode === 'marquee')
+        ) {
+            const now = performance.now();
+            const dt = now - this._lastTap.time;
+            const dist = Math.hypot(e.clientX - this._lastTap.x, e.clientY - this._lastTap.y);
+            if (dt > 0 && dt <= 340 && dist <= 32) {
+                this._lastTap.time = 0;
+                this._handleDblClick(e);
+            } else {
+                this._lastTap = { time: now, x: e.clientX, y: e.clientY };
+            }
+        }
     },
 
     _toggleSwitchComponent(comp) {

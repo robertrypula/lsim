@@ -2,6 +2,25 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.26] - 2026-12-31
+
+### Added
+- **Hand (`H`) Tool (`src/core/controller/pointer.js`, `src/core/controller/keyboard.js`, `src/ui/Toolbar.vue`, `src/ui/App.vue`, `src/ui/Inspector.vue`):**
+  - Added a dedicated **Hand** tool (`H`) in the pinned toolbar for safe 1-finger / left-drag canvas panning while still allowing live taps on `INPUT_SWITCH`, `BUTTON`, and standalone `PORT` inputs, plus double-tap/double-click to open `ROM`/`RAM` or submodules without risking accidental drags.
+  - Automatically defaults to **Hand** mode on narrow touch devices (`<= 768px`, coarse pointer) so mobile circuits can be panned and tested immediately.
+- **Full Mobile Touch & Photo-Gallery Multitouch (`src/core/controller/pointer.js`, `src/core/controller/index.js`, `src/style.css`, `src/ui/App.vue`):**
+  - Added `touch-action: none` on `.sim-canvas`, `overscroll-behavior: none`, `100dvh` full-viewport height, and `pointercancel` cleanup so mobile browsers no longer swallow canvas touch gestures.
+  - Implemented true 2-finger **pinch-to-zoom** (anchored cleanly to the midpoint between both fingers) combined with simultaneous **2-finger pan** across every tool, aborting any accidental 1-finger draft when a second finger touches down.
+  - Added touch **double-tap** detection (to open `ROM`/`RAM` drawers and enter submodules) and widened touch hit tolerance (`1.7x`) for comfortable fingertip interaction.
+- **Responsive Narrow & Mobile UI (`src/style.css`, `src/ui/Toolbar.vue`, `src/ui/StepSplitButton.vue`, `src/ui/App.vue`, `src/ui/CanvasNotifications.vue`):**
+  - Automatically hides `<kbd>` shortcut badges on narrow viewports (`<= 768px`) and touch-only devices, collapses pinned tool labels (`Select`, `Hand`, `Wire`, `Run`) to crisp icons, hides Ribbon group labels (`.rgroup-lbl`), and stacks the Ribbon header cleanly on phone widths (`<= 640px`).
+  - Converted Sidebar and Inspector into slide-over overlay drawers on `<= 768px` (starting closed on mobile, mutually exclusive, with tap-outside backdrop and auto-close after picking a component to place) and hid the desktop keyboard hints pill on narrow/touch screens.
+
+### Fixed
+- **Clean Wires No-Op Feedback (`src/core/controller/selection.js`):** Detects when `mergeCollinearWires()` makes no changes, skips pushing an empty undo snapshot, and displays **`Wires are already clean.`** instead of `Cleaned wires (N -> N segments).`.
+
+---
+
 ## [0.10.25] - 2026-12-31
 
 ### Added

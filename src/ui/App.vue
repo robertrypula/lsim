@@ -34,19 +34,60 @@ const cursor = ref({ x: 0, y: 0, inside: false });
 const zoomPercent = ref(100);
 const memorySnapshot = ref(null);
 
+const isMobile = ref(typeof window !== 'undefined' && window.innerWidth <= 768);
 const activeRibbonTab = ref(['file', 'build', 'sim', 'view'].includes(savedLayout.activeRibbonTab) ? savedLayout.activeRibbonTab : 'build');
 const ribbonCollapsed = ref(!!savedLayout.ribbonCollapsed);
-const showSidebar = ref(savedLayout.showSidebar !== false);
-const showInspector = ref(savedLayout.showInspector !== false);
+const showSidebar = ref(isMobile.value ? false : savedLayout.showSidebar !== false);
+const showInspector = ref(isMobile.value ? false : savedLayout.showInspector !== false);
 const netlifyDeploy = isNetlifyDeploy();
 const showHints = ref(savedLayout.showHints !== false);
 const isFullscreen = ref(false);
 const sidebarWidth = ref(Math.max(170, Math.min(360, Number(savedLayout.sidebarWidth) || 232)));
 const inspectorWidth = ref(Math.max(210, Math.min(420, Number(savedLayout.inspectorWidth) || 266)));
 
+function toggleSidebarPanel() {
+    const next = !showSidebar.value;
+    showSidebar.value = next;
+    if (isMobile.value && next) showInspector.value = false;
+}
+
+function toggleInspectorPanel() {
+    const next = !showInspector.value;
+    showInspector.value = next;
+    if (isMobile.value && next) showSidebar.value = false;
+}
+
+function closeMobileDrawers() {
+    if (!isMobile.value) return;
+    showSidebar.value = false;
+    showInspector.value = false;
+}
+
+function handleSidebarPlace(id) {
+    controller.setTool('place', id);
+    if (isMobile.value) showSidebar.value = false;
+}
+
+function handleSidebarOpenModule(id) {
+    controller.openModule(id);
+    if (isMobile.value) showSidebar.value = false;
+}
+
+function handleViewportResize() {
+    const nowMobile = window.innerWidth <= 768;
+    if (nowMobile !== isMobile.value) {
+        isMobile.value = nowMobile;
+        if (nowMobile) {
+            showSidebar.value = false;
+            showInspector.value = false;
+        }
+    }
+}
+
 watch(
     [activeRibbonTab, ribbonCollapsed, showSidebar, showInspector, showHints, sidebarWidth, inspectorWidth],
     () => {
+        if (isMobile.value) return;
         try {
             localStorage.setItem(
                 LAYOUT_STORAGE_KEY,
@@ -103,6 +144,18 @@ const activeHint = computed(() => {
                 { text: 'Click PORT diamonds to toggle test inputs' },
                 { text: 'Fork to customize' },
                 { text: 'Wheel zoom · Right-drag pan' },
+            ],
+        };
+    }
+
+    if (u.tool === 'hand') {
+        return {
+            badge: 'Hand',
+            items: [
+                { text: 'Drag to pan' },
+                { text: 'Click switch / button / PORT' },
+                { text: 'Double-click ROM/RAM or IC' },
+                { key: 'V', text: 'select' },
             ],
         };
     }
@@ -241,12 +294,14 @@ onMounted(() => {
     if (canvasRef.value) controller.mount(canvasRef.value);
     syncFullscreenState();
     window.addEventListener('keydown', handleGlobalShortcut);
+    window.addEventListener('resize', handleViewportResize);
     document.addEventListener('fullscreenchange', syncFullscreenState);
     document.addEventListener('webkitfullscreenchange', syncFullscreenState);
 });
 
 onBeforeUnmount(() => {
     window.removeEventListener('keydown', handleGlobalShortcut);
+    window.removeEventListener('resize', handleViewportResize);
     document.removeEventListener('fullscreenchange', syncFullscreenState);
     document.removeEventListener('webkitfullscreenchange', syncFullscreenState);
     stopSideResize();
@@ -352,8 +407,8 @@ function handleImport(text) {
             @update:active-tab="(t) => (activeRibbonTab = t)"
             @update:step-mode="(m) => controller.setStepMode(m)"
             @toggle-ribbon="ribbonCollapsed = !ribbonCollapsed"
-            @toggle-sidebar="showSidebar = !showSidebar"
-            @toggle-inspector="showInspector = !showInspector"
+            @toggle-sidebar="toggleSidebarPanel"
+            @toggle-inspector="toggleInspectorPanel"
             @set-tool="(t) => controller.setTool(t)"
             @set-bus-lanes="(n) => controller.setBusLanes(n)"
             @set-bus-pitch="(p) => controller.setBusPitch(p)"
@@ -391,19 +446,28 @@ function handleImport(text) {
         />
 
         <div class="workspace">
+            <div
+                v-if="isMobile && (showSidebar || showInspector)"
+                class="drawer-backdrop"
+                @click="closeMobileDrawers"
+            ></div>
+
             <template v-if="showSidebar">
-                <Sidebar
-                    ref="sidebarRef"
-                    :ui="ui"
-                    :width="sidebarWidth"
-                    @place="(id) => controller.setTool('place', id)"
-                    @open-module="(id) => controller.openModule(id)"
-                    @new-module="openCreateModal"
-                    @edit-module="openEditModal"
-                    @fork-standard="(id) => controller.forkStandardModule(id)"
-                    @focus-hotkey="(k) => controller.focusHotkeyOverride(k)"
-                />
+                <div class="side-drawer left" :class="{ overlay: isMobile }">
+                    <Sidebar
+                        ref="sidebarRef"
+                        :ui="ui"
+                        :width="isMobile ? Math.min(280, sidebarWidth) : sidebarWidth"
+                        @place="handleSidebarPlace"
+                        @open-module="handleSidebarOpenModule"
+                        @new-module="openCreateModal"
+                        @edit-module="openEditModal"
+                        @fork-standard="(id) => controller.forkStandardModule(id)"
+                        @focus-hotkey="(k) => controller.focusHotkeyOverride(k)"
+                    />
+                </div>
                 <div
+                    v-if="!isMobile"
                     class="v-resizer"
                     title="Drag to resize Sidebar"
                     @pointerdown.prevent="startSideResize('left', $event)"
@@ -417,7 +481,7 @@ function handleImport(text) {
                         :class="{ active: showSidebar }"
                         :title="showSidebar ? 'Collapse left Sidebar' : 'Show left Sidebar'"
                         aria-label="Toggle Sidebar"
-                        @click="showSidebar = !showSidebar"
+                        @click="toggleSidebarPanel"
                     >
                         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4">
                             <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
@@ -475,7 +539,7 @@ function handleImport(text) {
                         :class="{ active: showInspector }"
                         :title="showInspector ? 'Collapse right Inspector' : 'Show right Inspector'"
                         aria-label="Toggle Inspector"
-                        @click="showInspector = !showInspector"
+                        @click="toggleInspectorPanel"
                     >
                         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4">
                             <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
@@ -500,7 +564,7 @@ function handleImport(text) {
                 </div>
 
                 <div class="canvas-wrap">
-                    <canvas ref="canvasRef" class="sim-canvas"></canvas>
+                    <canvas ref="canvasRef" class="sim-canvas" :class="{ 'tool-hand': ui.tool === 'hand' }"></canvas>
 
                     <!-- Floating Top-Right ERC Errors & Status Notifications -->
                     <CanvasNotifications
@@ -657,25 +721,28 @@ function handleImport(text) {
 
             <template v-if="showInspector">
                 <div
+                    v-if="!isMobile"
                     class="v-resizer"
                     title="Drag to resize Inspector"
                     @pointerdown.prevent="startSideResize('right', $event)"
                 ></div>
-                <Inspector
-                    :ui="ui"
-                    :cursor="cursor"
-                    :width="inspectorWidth"
-                    @update-comp="(patch) => controller.updateSelectedComponent(patch)"
-                    @rotate="controller.rotateAction()"
-                    @flip="(axis) => controller.flipAction(axis)"
-                    @reverse-diode="controller.reverseSelectedDiode()"
-                    @duplicate="controller.duplicateSelection()"
-                    @delete="controller.deleteSelection()"
-                    @open-module="(id) => controller.openModule(id)"
-                    @open-memory="(id) => controller.openMemoryDrawer(id)"
-                    @fork-standard="(id) => controller.forkStandardModule(id)"
-                    @focus-hotkey="(k) => controller.focusHotkeyOverride(k)"
-                />
+                <div class="side-drawer right" :class="{ overlay: isMobile }">
+                    <Inspector
+                        :ui="ui"
+                        :cursor="cursor"
+                        :width="isMobile ? Math.min(300, inspectorWidth) : inspectorWidth"
+                        @update-comp="(patch) => controller.updateSelectedComponent(patch)"
+                        @rotate="controller.rotateAction()"
+                        @flip="(axis) => controller.flipAction(axis)"
+                        @reverse-diode="controller.reverseSelectedDiode()"
+                        @duplicate="controller.duplicateSelection()"
+                        @delete="controller.deleteSelection()"
+                        @open-module="(id) => controller.openModule(id)"
+                        @open-memory="(id) => controller.openMemoryDrawer(id)"
+                        @fork-standard="(id) => controller.forkStandardModule(id)"
+                        @focus-hotkey="(k) => controller.focusHotkeyOverride(k)"
+                    />
+                </div>
             </template>
         </div>
 
@@ -702,6 +769,33 @@ function handleImport(text) {
     flex: 1;
     min-height: 0;
     display: flex;
+    position: relative;
+}
+.side-drawer {
+    display: flex;
+    flex-shrink: 0;
+    min-height: 0;
+}
+.side-drawer.overlay {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 26;
+    max-width: 86vw;
+    box-shadow: 0 14px 36px rgba(2, 6, 23, 0.78);
+}
+.side-drawer.overlay.left {
+    left: 0;
+}
+.side-drawer.overlay.right {
+    right: 0;
+}
+.drawer-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 24;
+    background: rgba(2, 6, 23, 0.56);
+    backdrop-filter: blur(2px);
 }
 .v-resizer {
     width: 4px;
@@ -851,6 +945,13 @@ function handleImport(text) {
     width: 100%;
     height: 100%;
     cursor: crosshair;
+    touch-action: none;
+}
+.sim-canvas.tool-hand {
+    cursor: grab;
+}
+.sim-canvas.tool-hand:active {
+    cursor: grabbing;
 }
 .canvas-float-bar {
     position: absolute;
@@ -960,5 +1061,35 @@ function handleImport(text) {
     height: 16px;
     background: var(--border);
     margin: 0 1px;
+}
+
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+    .hints-float {
+        display: none;
+    }
+}
+
+@media (max-width: 640px) {
+    .zoom-float {
+        right: 8px;
+        bottom: 8px;
+    }
+    .zoom-float.netlify-lift {
+        bottom: 54px;
+    }
+    .selection-float {
+        top: 8px;
+        max-width: calc(100% - 16px);
+        flex-wrap: wrap;
+        justify-content: center;
+    }
+    .float-btn {
+        height: 28px;
+        padding: 0 9px;
+    }
+    .fs-btn {
+        width: 28px;
+        padding: 0;
+    }
 }
 </style>
