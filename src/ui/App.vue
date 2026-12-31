@@ -1,5 +1,6 @@
 <script setup>
-import { ref, watch, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
+import { PRIMITIVES } from '../core/model.js';
 import { SimulatorController } from '../core/controller.js';
 import { useScrollFade } from './use-scroll-fade.js';
 import Toolbar from './Toolbar.vue';
@@ -24,6 +25,7 @@ const savedLayout = loadUiLayout();
 
 const canvasRef = ref(null);
 const tabsRef = ref(null);
+const sidebarRef = ref(null);
 const ui = ref(null);
 const cursor = ref({ x: 0, y: 0, inside: false });
 const zoomPercent = ref(100);
@@ -33,11 +35,12 @@ const activeRibbonTab = ref(['file', 'build', 'sim', 'view'].includes(savedLayou
 const ribbonCollapsed = ref(!!savedLayout.ribbonCollapsed);
 const showSidebar = ref(savedLayout.showSidebar !== false);
 const showInspector = ref(savedLayout.showInspector !== false);
+const showHints = ref(savedLayout.showHints !== false);
 const sidebarWidth = ref(Math.max(170, Math.min(360, Number(savedLayout.sidebarWidth) || 232)));
 const inspectorWidth = ref(Math.max(210, Math.min(420, Number(savedLayout.inspectorWidth) || 266)));
 
 watch(
-    [activeRibbonTab, ribbonCollapsed, showSidebar, showInspector, sidebarWidth, inspectorWidth],
+    [activeRibbonTab, ribbonCollapsed, showSidebar, showInspector, showHints, sidebarWidth, inspectorWidth],
     () => {
         try {
             localStorage.setItem(
@@ -47,6 +50,7 @@ watch(
                     ribbonCollapsed: ribbonCollapsed.value,
                     showSidebar: showSidebar.value,
                     showInspector: showInspector.value,
+                    showHints: showHints.value,
                     sidebarWidth: sidebarWidth.value,
                     inspectorWidth: inspectorWidth.value,
                 })
@@ -79,11 +83,135 @@ const controller = new SimulatorController(
 );
 ui.value = controller.getUiSnapshot();
 
+const activeHint = computed(() => {
+    const u = ui.value;
+    if (!u) return { badge: 'Select', items: [] };
+
+    if (u.isReadOnlyView && u.activeStandardModule) {
+        return {
+            badge: 'Inspect',
+            items: [
+                { text: 'Click PORT diamonds to toggle test inputs' },
+                { text: 'Fork to customize' },
+                { text: 'Wheel zoom · Right-drag pan' },
+            ],
+        };
+    }
+
+    if (u.tool === 'wire') {
+        const laneLabel = u.busLanes > 1 ? `Wire ${u.busLanes}-bit` : 'Wire';
+        return {
+            badge: laneLabel,
+            items: [
+                { text: 'Drag to route' },
+                { key: 'R', text: 'flip corner' },
+                { key: 'Esc', text: 'done' },
+            ],
+        };
+    }
+
+    if (u.tool === 'place' && u.placeModuleId) {
+        if (u.placeModuleId === 'DIODE') {
+            return {
+                badge: 'Diode',
+                items: [
+                    { text: 'Click to place' },
+                    { text: 'Click-drag for diagonal' },
+                    { key: 'R', text: 'polarity / rotate' },
+                    { key: 'Esc', text: 'done' },
+                ],
+            };
+        }
+        const prim = PRIMITIVES[u.placeModuleId];
+        const mod =
+            u.modules.find((m) => m.id === u.placeModuleId) ||
+            u.standardModules.find((m) => m.id === u.placeModuleId);
+        const label = prim?.short || mod?.name || 'Place';
+        return {
+            badge: label,
+            items: [
+                { text: 'Click to place' },
+                { key: 'R', text: 'rotate' },
+                { key: 'X/Y', text: 'flip' },
+                { key: 'Esc', text: 'done' },
+            ],
+        };
+    }
+
+    if (u.selectionSummary.total > 0) {
+        if (u.selectedComponent?.moduleId === 'DIODE') {
+            return {
+                badge: 'Diode',
+                items: [
+                    { text: 'Drag blue pins to angle' },
+                    { key: 'R', text: 'rotate' },
+                    { key: 'X/Y', text: 'flip' },
+                    { key: 'Arrows', text: `move (${u.arrowStep}u)` },
+                    { key: 'Del', text: 'delete' },
+                ],
+            };
+        }
+        if (u.selectedComponent && (u.selectedComponent.moduleId === 'ROM' || u.selectedComponent.moduleId === 'RAM')) {
+            return {
+                badge: u.selectedComponent.moduleId,
+                items: [
+                    { text: 'Double-click for live memory editor' },
+                    { key: 'Arrows', text: `move (${u.arrowStep}u)` },
+                    { key: 'Ctrl+D', text: 'dup' },
+                ],
+            };
+        }
+        return {
+            badge: 'Selected',
+            items: [
+                { key: 'Arrows', text: `move (${u.arrowStep}u)` },
+                { key: 'R', text: 'rotate' },
+                { key: 'X/Y', text: 'flip' },
+                { key: 'Ctrl+D', text: 'dup' },
+                { key: 'Del', text: 'delete' },
+            ],
+        };
+    }
+
+    if (u.isSubmoduleView) {
+        return {
+            badge: 'Submodule',
+            items: [
+                { text: 'Click PORT diamonds to test' },
+                { text: 'Box-drag to select' },
+                { key: '/', text: 'filter sidebar' },
+            ],
+        };
+    }
+
+    return {
+        badge: 'Select',
+        items: [
+            { text: 'Click switch to toggle' },
+            { text: 'Dbl-click ROM/RAM or IC' },
+            { text: 'Box-drag to select' },
+            { key: '/', text: 'filter' },
+        ],
+    };
+});
+
+function handleGlobalShortcut(e) {
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        if (!showSidebar.value) showSidebar.value = true;
+        nextTick(() => sidebarRef.value?.focusSearch());
+    }
+}
+
 onMounted(() => {
     if (canvasRef.value) controller.mount(canvasRef.value);
+    window.addEventListener('keydown', handleGlobalShortcut);
 });
 
 onBeforeUnmount(() => {
+    window.removeEventListener('keydown', handleGlobalShortcut);
     stopSideResize();
     controller.unmount();
 });
@@ -208,6 +336,7 @@ function handleImport(text) {
         <div class="workspace">
             <template v-if="showSidebar">
                 <Sidebar
+                    ref="sidebarRef"
                     :ui="ui"
                     :width="sidebarWidth"
                     @place="(id) => controller.setTool('place', id)"
@@ -344,6 +473,34 @@ function handleImport(text) {
                         >
                             Delete
                         </button>
+                    </div>
+
+                    <!-- Floating Collapsible Context-Aware Hints Pill (bottom-left) -->
+                    <div
+                        class="canvas-float-bar hints-float"
+                        :class="{ collapsed: !showHints }"
+                    >
+                        <button
+                            class="btn float-btn hints-toggle"
+                            :title="showHints ? 'Collapse quick hints' : 'Show quick hints for active tool'"
+                            :aria-label="showHints ? 'Collapse quick hints' : 'Show quick hints'"
+                            @click="showHints = !showHints"
+                        >
+                            ?
+                        </button>
+                        <template v-if="showHints">
+                            <span class="hint-badge">{{ activeHint.badge }}</span>
+                            <div class="hint-items">
+                                <span
+                                    v-for="(item, idx) in activeHint.items"
+                                    :key="idx"
+                                    class="hint-item"
+                                >
+                                    <kbd v-if="item.key">{{ item.key }}</kbd>
+                                    <span>{{ item.text }}</span>
+                                </span>
+                            </div>
+                        </template>
                     </div>
 
                     <!-- Floating Zoom & Fit Pill (always accessible on every Ribbon tab) -->
@@ -572,6 +729,49 @@ function handleImport(text) {
 .zoom-float {
     right: 12px;
     bottom: 12px;
+}
+.hints-float {
+    left: 12px;
+    bottom: 12px;
+    max-width: calc(100% - 216px);
+    overflow: hidden;
+}
+.hints-toggle {
+    width: 24px;
+    padding: 0;
+    font-weight: 700;
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--accent);
+    flex-shrink: 0;
+}
+.hint-badge {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: #bae6fd;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 4px;
+    padding: 2px 6px;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.hint-items {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 4px 0 2px;
+    overflow: hidden;
+    white-space: nowrap;
+}
+.hint-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
 }
 .selection-float {
     top: 10px;
