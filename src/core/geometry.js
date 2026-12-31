@@ -156,9 +156,10 @@ export function wouldCreateCycle(project, targetModuleId, candidateModuleId, sta
     return false;
 }
 
-export function buildBusWireSegments(x1, y1, x2, y2, lanes = 1, flipCorner = false) {
+export function buildBusWireSegments(x1, y1, x2, y2, lanes = 1, flipCorner = false, pitch = 1) {
     if (x1 === x2 && y1 === y2) return [];
     const n = Math.max(1, lanes | 0);
+    const p = Math.max(1, pitch | 0);
     const dx = x2 - x1;
     const dy = y2 - y1;
     const sx = Math.sign(dx);
@@ -167,14 +168,14 @@ export function buildBusWireSegments(x1, y1, x2, y2, lanes = 1, flipCorner = fal
 
     if (dy === 0) {
         for (let i = 0; i < n; i++) {
-            segs.push({ x1, y1: y1 + i, x2, y2: y2 + i });
+            segs.push({ x1, y1: y1 + i * p, x2, y2: y2 + i * p });
         }
         return segs;
     }
 
     if (dx === 0) {
         for (let i = 0; i < n; i++) {
-            segs.push({ x1: x1 + i, y1, x2: x2 + i, y2 });
+            segs.push({ x1: x1 + i * p, y1, x2: x2 + i * p, y2 });
         }
         return segs;
     }
@@ -182,20 +183,25 @@ export function buildBusWireSegments(x1, y1, x2, y2, lanes = 1, flipCorner = fal
     let hFirst = Math.abs(dx) >= Math.abs(dy);
     if (flipCorner) hFirst = !hFirst;
 
+    const span = (n - 1) * p;
     if (hFirst) {
-        const endY = sy > 0 ? Math.max(y2, y1 + n) : Math.min(y2, y1 - 1);
+        const endY = n === 1
+            ? y2
+            : (sy > 0 ? Math.max(y2, y1 + span + 1) : Math.min(y2, y1 - 1));
         for (let i = 0; i < n; i++) {
-            const startY = y1 + i;
-            const offset = sy > 0 ? (n - 1 - i) : i;
+            const startY = y1 + i * p;
+            const offset = (sy > 0 ? (n - 1 - i) : i) * p;
             const cx = x2 + sx * offset;
             segs.push({ x1, y1: startY, x2: cx, y2: startY });
             segs.push({ x1: cx, y1: startY, x2: cx, y2: endY });
         }
     } else {
-        const endX = sx > 0 ? Math.max(x2, x1 + n) : Math.min(x2, x1 - 1);
+        const endX = n === 1
+            ? x2
+            : (sx > 0 ? Math.max(x2, x1 + span + 1) : Math.min(x2, x1 - 1));
         for (let i = 0; i < n; i++) {
-            const startX = x1 + i;
-            const offset = sx > 0 ? (n - 1 - i) : i;
+            const startX = x1 + i * p;
+            const offset = (sx > 0 ? (n - 1 - i) : i) * p;
             const cy = y2 + sy * offset;
             segs.push({ x1: startX, y1, x2: startX, y2: cy });
             segs.push({ x1: startX, y1: cy, x2: endX, y2: cy });

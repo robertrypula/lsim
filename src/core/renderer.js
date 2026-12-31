@@ -32,6 +32,8 @@ export function renderCanvas(ctx, width, height, state) {
         nowMs = 0,
         pressedButtons,
         standalonePortStates,
+        gridSnap = 2,
+        snapPreview = null,
     } = state;
 
     const moduleDef = resolveModuleDef(project, activeModuleId, STANDARD_MODULES);
@@ -44,7 +46,7 @@ export function renderCanvas(ctx, width, height, state) {
     const gridPx = camera.gridSize * camera.zoom;
     ctx.translate(camera.offsetX, camera.offsetY);
 
-    drawGrid(ctx, width, height, camera);
+    drawGrid(ctx, width, height, camera, gridSnap);
     ctx.scale(camera.zoom, camera.zoom);
 
     const rootView = compilation.instanceViews.get('root');
@@ -81,6 +83,22 @@ export function renderCanvas(ctx, width, height, state) {
 
     if (diodeDraft) {
         drawDiodeDraft(ctx, diodeDraft, camera.gridSize);
+    }
+
+    if (snapPreview) {
+        const gs = camera.gridSize;
+        const sx = snapPreview.x * gs;
+        const sy = snapPreview.y * gs;
+        const r = Math.max(3.6, 5.2 / camera.zoom);
+        ctx.save();
+        ctx.strokeStyle = COLOR_ACCENT;
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+        ctx.lineWidth = 1.6 / camera.zoom;
+        ctx.beginPath();
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
     }
 
     if (marquee) {
@@ -130,7 +148,7 @@ export function renderCanvas(ctx, width, height, state) {
     ctx.restore();
 }
 
-function drawGrid(ctx, width, height, camera) {
+function drawGrid(ctx, width, height, camera, gridSnap = 2) {
     const step = camera.gridSize * camera.zoom;
     if (step < 2) return;
 
@@ -170,6 +188,23 @@ function drawGrid(ctx, width, height, camera) {
         ctx.moveTo(-camera.offsetX, y);
         ctx.lineTo(width - camera.offsetX, y);
         ctx.stroke();
+    }
+
+    // Subtle dots highlighting the active Grid Snap interval
+    const snap = Math.max(1, gridSnap | 0);
+    const snapPx = snap * step;
+    if (snapPx >= 12) {
+        const sGx = Math.floor(startGx / snap) * snap;
+        const sGy = Math.floor(startGy / snap) * snap;
+        ctx.fillStyle = snapPx >= 22 ? 'rgba(148, 163, 184, 0.28)' : 'rgba(148, 163, 184, 0.18)';
+        const dotSize = snapPx >= 24 ? 2 : 1.5;
+        const half = dotSize / 2;
+        for (let gx = sGx; gx <= endGx; gx += snap) {
+            const x = gx * step - half;
+            for (let gy = sGy; gy <= endGy; gy += snap) {
+                ctx.fillRect(x, gy * step - half, dotSize, dotSize);
+            }
+        }
     }
 }
 
@@ -1916,7 +1951,8 @@ function drawWireDraft(ctx, draft, gs) {
         draft.x2,
         draft.y2,
         draft.lanes || 1,
-        !!draft.flipCorner
+        !!draft.flipCorner,
+        draft.pitch || 1
     );
     if (segs.length === 0) return;
 

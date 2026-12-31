@@ -62,7 +62,7 @@ export const PRIMITIVES = {
 
     INPUT_SWITCH: {
         id: 'INPUT_SWITCH',
-        group: 'io',
+        group: 'inputs',
         name: 'Input Switch',
         short: 'SW',
         shortcut: '3',
@@ -73,7 +73,7 @@ export const PRIMITIVES = {
 
     BUTTON: {
         id: 'BUTTON',
-        group: 'io',
+        group: 'inputs',
         name: 'Push Button',
         short: 'BTN',
         shortcut: '4',
@@ -85,7 +85,7 @@ export const PRIMITIVES = {
 
     CLOCK: {
         id: 'CLOCK',
-        group: 'io',
+        group: 'inputs',
         name: 'Clock Source',
         short: 'CLK',
         shortcut: '5',
@@ -97,7 +97,7 @@ export const PRIMITIVES = {
 
     LED_PROBE: {
         id: 'LED_PROBE',
-        group: 'io',
+        group: 'outputs',
         name: 'LED Probe',
         short: 'LED',
         shortcut: '6',
@@ -107,7 +107,7 @@ export const PRIMITIVES = {
 
     SEVEN_SEG: {
         id: 'SEVEN_SEG',
-        group: 'io',
+        group: 'outputs',
         name: '7-Segment Display',
         short: '7SEG',
         shortcut: '7',
@@ -124,7 +124,7 @@ export const PRIMITIVES = {
 
     BUS_DISPLAY: {
         id: 'BUS_DISPLAY',
-        group: 'io',
+        group: 'outputs',
         name: 'Bus Display',
         short: 'HEX',
         shortcut: '8',
@@ -186,7 +186,7 @@ export const PRIMITIVES = {
 
     PORT: {
         id: 'PORT',
-        group: 'struct',
+        group: 'schematic',
         name: 'Module Port',
         short: 'PORT',
         shortcut: 'p',
@@ -201,7 +201,7 @@ export const PRIMITIVES = {
 
     TEXT: {
         id: 'TEXT',
-        group: 'struct',
+        group: 'schematic',
         name: 'Text Note',
         short: 'TXT',
         shortcut: 't',

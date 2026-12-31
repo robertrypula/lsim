@@ -15,9 +15,10 @@ const emit = defineEmits(['place', 'openModule', 'newModule', 'editModule', 'for
 
 const GROUPS = [
     { id: 'logic', title: 'DTL Logic' },
-    { id: 'io', title: 'Controls & Displays' },
+    { id: 'inputs', title: 'Inputs' },
+    { id: 'outputs', title: 'Outputs' },
     { id: 'mem', title: 'Memory' },
-    { id: 'struct', title: 'Module & Notes' },
+    { id: 'schematic', title: 'Schematic' },
 ];
 
 const STD_CATEGORIES = [
@@ -47,9 +48,10 @@ const stdCategory = ref(
 );
 const collapsed = ref({
     logic: !!saved.collapsed?.logic,
-    io: !!saved.collapsed?.io,
+    inputs: !!saved.collapsed?.inputs,
+    outputs: !!saved.collapsed?.outputs,
     mem: !!saved.collapsed?.mem,
-    struct: !!saved.collapsed?.struct,
+    schematic: !!saved.collapsed?.schematic,
     myModules: !!saved.collapsed?.myModules,
     standardIcs: !!saved.collapsed?.standardIcs,
 });
@@ -644,13 +646,16 @@ defineExpose({ focusSearch });
     flex-shrink: 0;
     color: var(--high);
 }
-.prim-icon.io {
-    color: #7dd3fc;
+.prim-icon.inputs {
+    color: #38bdf8;
+}
+.prim-icon.outputs {
+    color: #34d399;
 }
 .prim-icon.mem {
     color: #c4b5fd;
 }
-.prim-icon.struct {
+.prim-icon.schematic {
     color: #fde68a;
 }
 .prim-icon.std {

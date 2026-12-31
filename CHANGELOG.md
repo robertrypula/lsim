@@ -2,6 +2,26 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.11] - 2026-12-31
+
+### Added
+- **Unified Grid Snap (`src/core/controller.js`, `src/core/renderer.js`, `src/ui/Toolbar.vue`):**
+  - Replaced `Arrow Step` with unified **`Grid → Snap`** (`1`, `2`, `4`, `8`, units-only with no `px` labels) governing component placement, mouse dragging, wire routing, `Ctrl+D` duplication, and Arrow-key nudging.
+  - Non-destructive delta snapping preserves off-grid existing components; holding **`Alt`** temporarily overrides snap to `1` unit for fine routing.
+  - Added **magnetic pin & wire-endpoint snapping** with a live cyan target ring when wiring, placing free-endpoint diodes, or dragging a wire/diode corner.
+  - Added subtle canvas snap-grid intersection dots reflecting the active `Grid Snap` interval.
+- **Restored Parallel Bus Pitch (`src/core/geometry.js`, `src/core/controller.js`, `src/core/renderer.js`, `src/ui/Toolbar.vue`):**
+  - Added **`Pitch`** (`1`, `2`, `4`) alongside **`Width`** in `Build → Wire` so parallel buses route cleanly with non-crossing L-turns at any spacing.
+- **`Ctrl+A` Select All & Cross-Tab Copy/Paste (`src/core/controller.js`):**
+  - Added `Ctrl+A` to select all components and wires in the active schematic.
+  - Persisted clipboard payloads (including referenced custom module definitions) to `localStorage` (`lsim_clipboard_v1`) for seamless copy/paste across both **module tabs** and **separate browser tabs**, automatically centering pastes in the viewport when the cursor is outside the canvas.
+
+### Changed
+- **Square-Wave Clock Icon (`src/ui/Toolbar.vue`, `src/ui/Inspector.vue`):** Replaced `CLK` abbreviations in the Step split-button, Step dropdown, and Row 1 clock status pill with a square-wave SVG icon matching the Clock Source palette icon, and renamed `Actual CLK` to `Actual Clock` in Engine Stats.
+- **Cleaner Sidebar Categories (`src/core/model.js`, `src/ui/Sidebar.vue`):** Split `Controls & Displays` into **`Inputs`** and **`Outputs`**, and renamed `Module & Notes` to **`Schematic`**.
+
+---
+
 ## [0.10.10] - 2026-12-31
 
 ### Fixed

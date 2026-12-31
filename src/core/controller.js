@@ -33,6 +33,7 @@ import { STANDARD_MODULES, STANDARD_MODULE_LIST, isStandardModule } from '../lib
 import { EMULATORS } from '../emulators/index.js';
 
 const STORAGE_KEY = 'lsim_project_v9';
+const CLIPBOARD_STORAGE_KEY = 'lsim_clipboard_v1';
 const FRAME_SIM_BUDGET_MS = 10; // Caps simulation CPU time per frame so 60 FPS UI never freezes
 
 function createEmptySelection() {
@@ -70,8 +71,10 @@ export class SimulatorController {
         this.placeFlipX = false;
         this.placeFlipY = false;
         this.selection = createEmptySelection();
-        this.arrowStep = 2; // 16px default coarse step; pick 1 (8px) for ultra-dense buses
+        this.gridSnap = 2;
         this.busLanes = 1;
+        this.busPitch = 1;
+        this.snapPreview = null;
         this.wireFlipCorner = false;
         this.showInternals = false;
         this.showModuleLabels = true;
@@ -207,6 +210,16 @@ export class SimulatorController {
 
     clearSelection() {
         this.selection = createEmptySelection();
+    }
+
+    selectAll() {
+        const mod = this.getActiveModule();
+        if (!mod) return;
+        const next = createEmptySelection();
+        for (const c of mod.components) next.components.add(c.id);
+        for (const w of mod.wires) next.wires.add(w.id);
+        this.selection = next;
+        this._emitUi();
     }
 
     _selectionCount() {
@@ -537,7 +550,44 @@ export class SimulatorController {
 
     // --- Copy / Paste / Duplicate ---
 
-    copySelection() {
+    _snapVal(val, snap = this.gridSnap) {
+        const s = Math.max(1, snap | 0);
+        return Math.round(val / s) * s;
+    }
+
+    _collectReferencedCustomModules(comps, collected = {}) {
+        for (const c of comps) {
+            const mid = c.moduleId;
+            if (isPrimitive(mid) || isStandardModule(mid)) continue;
+            if (collected[mid]) continue;
+            const def = this.project.modules[mid];
+            if (!def || mid === this.project.rootModuleId) continue;
+            collected[mid] = JSON.parse(JSON.stringify(def));
+            this._collectReferencedCustomModules(def.components || [], collected);
+        }
+        return collected;
+    }
+
+    _readSharedClipboard() {
+        try {
+            const raw = localStorage.getItem(CLIPBOARD_STORAGE_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && Array.isArray(parsed.components) && Array.isArray(parsed.wires)) {
+                    if (!this.clipboard || parsed.copiedAt !== this.clipboard.copiedAt) {
+                        this.clipboard = parsed;
+                        this._pasteBump = 0;
+                    }
+                    return parsed;
+                }
+            }
+        } catch {
+            // Ignore storage access errors
+        }
+        return this.clipboard;
+    }
+
+    copySelection({ persistShared = true } = {}) {
         const mod = this.getActiveModule();
         if (!mod) return false;
         const comps = mod.components.filter((c) => this.selection.components.has(c.id));
@@ -546,57 +596,105 @@ export class SimulatorController {
 
         let minX = Infinity;
         let minY = Infinity;
+        let maxX = -Infinity;
+        let maxY = -Infinity;
         for (const c of comps) {
-            if (c.x < minX) minX = c.x;
-            if (c.y < minY) minY = c.y;
+            const b = getComponentWorldBounds(c, this.project, STANDARD_MODULES);
+            minX = Math.min(minX, b.minX, c.x);
+            minY = Math.min(minY, b.minY, c.y);
+            maxX = Math.max(maxX, b.maxX, c.x);
+            maxY = Math.max(maxY, b.maxY, c.y);
             if (isFreeEndpointComp(c)) {
-                if (c.x2 < minX) minX = c.x2;
-                if (c.y2 < minY) minY = c.y2;
+                minX = Math.min(minX, c.x2);
+                minY = Math.min(minY, c.y2);
+                maxX = Math.max(maxX, c.x2);
+                maxY = Math.max(maxY, c.y2);
             }
         }
         for (const w of wires) {
             minX = Math.min(minX, w.x1, w.x2);
             minY = Math.min(minY, w.y1, w.y2);
+            maxX = Math.max(maxX, w.x1, w.x2);
+            maxY = Math.max(maxY, w.y1, w.y2);
         }
 
-        this.clipboard = {
-            originX: minX,
-            originY: minY,
+        const payload = {
+            version: 1,
+            copiedAt: Date.now() + Math.random(),
+            sourceModuleId: this.activeModuleId,
+            originX: Math.round(minX),
+            originY: Math.round(minY),
+            centerX: Math.round((minX + maxX) / 2),
+            centerY: Math.round((minY + maxY) / 2),
             components: JSON.parse(JSON.stringify(comps)),
             wires: JSON.parse(JSON.stringify(wires)),
+            moduleDefs: this._collectReferencedCustomModules(comps),
         };
+
+        this.clipboard = payload;
         this._pasteBump = 0;
-        this.statusMessage = `Copied ${comps.length} component(s) and ${wires.length} wire(s).`;
-        this._emitUi();
+        if (persistShared) {
+            try {
+                localStorage.setItem(CLIPBOARD_STORAGE_KEY, JSON.stringify(payload));
+            } catch {
+                // Ignore storage quota errors
+            }
+            this.statusMessage = `Copied ${comps.length} component(s) and ${wires.length} wire(s).`;
+            this._emitUi();
+        }
         return true;
     }
 
-    pasteClipboard({ dxOverride = null, dyOverride = null } = {}) {
-        if (this.isReadOnlyView()) return;
-        if (!this.clipboard) return false;
+    pasteClipboard({ dxOverride = null, dyOverride = null, useInternalClipboard = false } = {}) {
+        if (this.isReadOnlyView()) return false;
+        const clip = useInternalClipboard ? this.clipboard : this._readSharedClipboard();
+        if (!clip) return false;
         const mod = this.getActiveModule();
         if (!mod) return false;
 
-        const allowedComps = this.clipboard.components.filter((c) => {
+        // Import any referenced custom module definitions missing in this project (cross-browser-tab paste)
+        if (clip.moduleDefs && typeof clip.moduleDefs === 'object') {
+            for (const [mid, def] of Object.entries(clip.moduleDefs)) {
+                if (!this.project.modules[mid] && !isStandardModule(mid) && mid !== this.project.rootModuleId) {
+                    this.project.modules[mid] = JSON.parse(JSON.stringify(def));
+                }
+            }
+        }
+
+        const allowedComps = clip.components.filter((c) => {
             if (isPrimitive(c.moduleId)) return true;
+            if (!resolveModuleDef(this.project, c.moduleId, STANDARD_MODULES)) return false;
             return !wouldCreateCycle(this.project, this.activeModuleId, c.moduleId, STANDARD_MODULES);
         });
-        const wires = this.clipboard.wires;
+        const wires = clip.wires || [];
         if (allowedComps.length === 0 && wires.length === 0) return false;
 
+        const bumpStep = Math.max(2, this.gridSnap);
         let dx;
         let dy;
         if (dxOverride !== null && dyOverride !== null) {
             dx = dxOverride;
             dy = dyOverride;
         } else if (this.cursorGrid.inside) {
-            dx = this.cursorGrid.x - this.clipboard.originX + this._pasteBump * 4;
-            dy = this.cursorGrid.y - this.clipboard.originY + this._pasteBump * 4;
+            const targetX = this._snapVal(this.cursorGrid.x, this.gridSnap);
+            const targetY = this._snapVal(this.cursorGrid.y, this.gridSnap);
+            dx = targetX - clip.originX + this._pasteBump * bumpStep;
+            dy = targetY - clip.originY + this._pasteBump * bumpStep;
+            this._pasteBump++;
+        } else if (this.canvas) {
+            const rect = this.canvas.getBoundingClientRect();
+            const scale = this.camera.gridSize * this.camera.zoom;
+            const viewCenterX = (rect.width / 2 - this.camera.offsetX) / scale;
+            const viewCenterY = (rect.height / 2 - this.camera.offsetY) / scale;
+            const srcCenterX = clip.centerX ?? clip.originX;
+            const srcCenterY = clip.centerY ?? clip.originY;
+            dx = this._snapVal(viewCenterX - srcCenterX, this.gridSnap) + this._pasteBump * bumpStep;
+            dy = this._snapVal(viewCenterY - srcCenterY, this.gridSnap) + this._pasteBump * bumpStep;
             this._pasteBump++;
         } else {
             this._pasteBump++;
-            dx = this._pasteBump * 4;
-            dy = this._pasteBump * 4;
+            dx = this._pasteBump * bumpStep;
+            dy = this._pasteBump * bumpStep;
         }
 
         this._pushUndo(this._snapshot());
@@ -638,18 +736,21 @@ export class SimulatorController {
     }
 
     duplicateSelection() {
-        if (this.isReadOnlyView()) return;
+        if (this.isReadOnlyView()) return false;
         const mod = this.getActiveModule();
         if (!mod) return false;
         const comps = mod.components.filter((c) => this.selection.components.has(c.id));
         const wires = mod.wires.filter((w) => this.selection.wires.has(w.id));
         if (comps.length === 0 && wires.length === 0) return false;
 
-        this.copySelection();
+        const prevClipboard = this.clipboard;
+        this.copySelection({ persistShared: false });
         const verticalOnly = comps.length === 0 && wires.length > 0 && wires.every((w) => w.x1 === w.x2);
-        const dx = verticalOnly ? this.arrowStep : 0;
-        const dy = verticalOnly ? 0 : this.arrowStep;
-        return this.pasteClipboard({ dxOverride: dx, dyOverride: dy });
+        const dx = verticalOnly ? this.gridSnap : 0;
+        const dy = verticalOnly ? 0 : this.gridSnap;
+        const ok = this.pasteClipboard({ dxOverride: dx, dyOverride: dy, useInternalClipboard: true });
+        this.clipboard = prevClipboard;
+        return ok;
     }
 
     // --- Compilation (with warm-restart latch preservation) ---
@@ -753,6 +854,12 @@ export class SimulatorController {
         this._emitUi();
     }
 
+    setBusPitch(val) {
+        const n = Math.round(Number(val) || 1);
+        this.busPitch = [1, 2, 4].includes(n) ? n : 1;
+        this._emitUi();
+    }
+
     openModule(moduleId) {
         if (!resolveModuleDef(this.project, moduleId, STANDARD_MODULES)) return;
         this.activeModuleId = moduleId;
@@ -762,6 +869,8 @@ export class SimulatorController {
         this.diodeDraft = null;
         this.marquee = null;
         this.ghost = null;
+        this.snapPreview = null;
+        this._pasteBump = 0;
         this.statusMessage = '';
         this.standalonePortStates.clear();
         this.transistorTracker.clear();
@@ -1158,11 +1267,15 @@ export class SimulatorController {
         this._emitUi();
     }
 
-    setArrowStep(val) {
+    setGridSnap(val) {
         const n = Math.round(Number(val));
         if (!Number.isFinite(n) || n < 1) return;
-        this.arrowStep = Math.max(1, Math.min(32, n));
+        this.gridSnap = Math.max(1, Math.min(16, n));
         this._emitUi();
+    }
+
+    setArrowStep(val) {
+        this.setGridSnap(val);
     }
 
     setClockHz(val) {
@@ -1384,12 +1497,106 @@ export class SimulatorController {
         ];
     }
 
+    _findMagneticSnapPoint(gfx, gfy, excludeSelection = false) {
+        const mod = this.getActiveModule();
+        if (!mod) return null;
+        const tol = Math.max(0.65, this._gridTol(10));
+        let best = null;
+        let bestDist = tol;
+
+        for (const comp of mod.components) {
+            if (excludeSelection && this.selection.components.has(comp.id)) continue;
+            const pins = getComponentWorldPins(comp, this.project, STANDARD_MODULES);
+            for (let pi = 0; pi < pins.length; pi++) {
+                if (excludeSelection && this.selection.compEnds.has(`${comp.id}:${pi}`)) continue;
+                const p = pins[pi];
+                const d = Math.hypot(gfx - p.wx, gfy - p.wy);
+                if (d < bestDist) {
+                    bestDist = d;
+                    best = { x: p.wx, y: p.wy, kind: 'pin' };
+                }
+            }
+        }
+
+        for (const w of mod.wires) {
+            if (excludeSelection && this.selection.wires.has(w.id)) continue;
+            if (!excludeSelection || !this.selection.wireEnds.has(`${w.id}:1`)) {
+                const d1 = Math.hypot(gfx - w.x1, gfy - w.y1);
+                if (d1 < bestDist) {
+                    bestDist = d1;
+                    best = { x: w.x1, y: w.y1, kind: 'wire' };
+                }
+            }
+            if (!excludeSelection || !this.selection.wireEnds.has(`${w.id}:2`)) {
+                const d2 = Math.hypot(gfx - w.x2, gfy - w.y2);
+                if (d2 < bestDist) {
+                    bestDist = d2;
+                    best = { x: w.x2, y: w.y2, kind: 'wire' };
+                }
+            }
+        }
+
+        return best;
+    }
+
+    _resolvePointerGrid(gfx, gfy, { allowMagnetic = false, altFine = false, excludeSelection = false } = {}) {
+        if (allowMagnetic && !altFine) {
+            const mag = this._findMagneticSnapPoint(gfx, gfy, excludeSelection);
+            if (mag) return { x: mag.x, y: mag.y, magnetic: mag };
+        }
+        const snap = altFine ? 1 : this.gridSnap;
+        return {
+            x: this._snapVal(gfx, snap),
+            y: this._snapVal(gfy, snap),
+            magnetic: null,
+        };
+    }
+
+    _getSingleEndpointOrigin() {
+        const mod = this.getActiveModule();
+        if (!mod) return null;
+        if (this.selection.components.size > 0 || this.selection.wires.size > 0) return null;
+        if (this.selection.wireEnds.size === 0 && this.selection.compEnds.size === 0) return null;
+
+        let x = null;
+        let y = null;
+        for (const key of this.selection.wireEnds) {
+            const [wid, which] = key.split(':');
+            const w = mod.wires.find((item) => item.id === wid);
+            if (!w) continue;
+            const px = which === '1' ? w.x1 : w.x2;
+            const py = which === '1' ? w.y1 : w.y2;
+            if (x === null) {
+                x = px;
+                y = py;
+            } else if (x !== px || y !== py) {
+                return null;
+            }
+        }
+        for (const key of this.selection.compEnds) {
+            const [cid, idxStr] = key.split(':');
+            const c = mod.components.find((item) => item.id === cid);
+            if (!c) continue;
+            const pins = getComponentWorldPins(c, this.project, STANDARD_MODULES);
+            const p = pins[Number(idxStr)];
+            if (!p) continue;
+            if (x === null) {
+                x = p.wx;
+                y = p.wy;
+            } else if (x !== p.wx || y !== p.wy) {
+                return null;
+            }
+        }
+        return x !== null ? { x, y } : null;
+    }
+
     _bindEvents() {
         this._onPointerDown = (e) => this._handlePointerDown(e);
         this._onPointerMove = (e) => this._handlePointerMove(e);
         this._onPointerUp = (e) => this._handlePointerUp(e);
         this._onPointerLeave = () => {
             this.cursorGrid.inside = false;
+            this.snapPreview = null;
             if (this.onCursorChange) this.onCursorChange({ ...this.cursorGrid });
         };
         this._onDblClick = (e) => this._handleDblClick(e);
@@ -1443,17 +1650,19 @@ export class SimulatorController {
 
         const mod = this.getActiveModule();
         const [gfx, gfy] = this._screenToGridFloat(e.clientX, e.clientY);
-        const [gx, gy] = [Math.round(gfx), Math.round(gfy)];
         const additive = e.shiftKey;
 
         if (this.tool === 'place' && this.placeModuleId && !this.isReadOnlyView()) {
             if (this.placeModuleId === 'DIODE') {
+                const pt = this._resolvePointerGrid(gfx, gfy, { allowMagnetic: true, altFine: e.altKey });
                 this._pointer.mode = 'placeDiode';
-                this.diodeDraft = { x1: gx, y1: gy, x2: gx, y2: gy, reversed: false };
+                this.diodeDraft = { x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y, reversed: false };
+                this.snapPreview = pt.magnetic;
                 return;
             }
+            const pt = this._resolvePointerGrid(gfx, gfy, { allowMagnetic: false, altFine: e.altKey });
             this._pushUndo(this._snapshot());
-            const comp = this._createInstance(this.placeModuleId, gx, gy, this.placeRotation);
+            const comp = this._createInstance(this.placeModuleId, pt.x, pt.y, this.placeRotation);
             mod.components.push(comp);
 
             const pins = getComponentWorldPins(comp, this.project, STANDARD_MODULES);
@@ -1468,15 +1677,18 @@ export class SimulatorController {
         }
 
         if (this.tool === 'wire') {
+            const pt = this._resolvePointerGrid(gfx, gfy, { allowMagnetic: true, altFine: e.altKey });
             this._pointer.mode = 'wire';
             this.wireDraft = {
-                x1: gx,
-                y1: gy,
-                x2: gx,
-                y2: gy,
+                x1: pt.x,
+                y1: pt.y,
+                x2: pt.x,
+                y2: pt.y,
                 lanes: this.busLanes,
+                pitch: this.busPitch,
                 flipCorner: this.wireFlipCorner,
             };
+            this.snapPreview = pt.magnetic;
             return;
         }
 
@@ -1529,7 +1741,7 @@ export class SimulatorController {
                 for (const key of hitSelectedEnds) this.selection.wireEnds.add(key);
                 for (const key of hitSelectedCompEnds) this.selection.compEnds.add(key);
             }
-            this._beginDragSelection(gx, gy, null);
+            this._beginDragSelection(gfx, gfy, null);
             this._emitUi();
             return;
         }
@@ -1555,7 +1767,7 @@ export class SimulatorController {
                     this._setButtonPressed(comp, true);
                     this._pointerPressedButtonId = comp.id;
                 }
-                this._beginDragSelection(gx, gy, comp);
+                this._beginDragSelection(gfx, gfy, comp);
                 this._emitUi();
                 return;
             }
@@ -1581,7 +1793,7 @@ export class SimulatorController {
                 this.clearSelection();
                 for (const k of hitEnds) this.selection.wireEnds.add(k);
             }
-            this._beginDragSelection(gx, gy, null);
+            this._beginDragSelection(gfx, gfy, null);
             this._emitUi();
             return;
         }
@@ -1607,7 +1819,7 @@ export class SimulatorController {
                 this.clearSelection();
                 this.selection.wires.add(bestWire.id);
             }
-            this._beginDragSelection(gx, gy, null);
+            this._beginDragSelection(gfx, gfy, null);
             this._emitUi();
             return;
         }
@@ -1623,10 +1835,14 @@ export class SimulatorController {
         this._emitUi();
     }
 
-    _beginDragSelection(gx, gy, clickedComp) {
+    _beginDragSelection(gfx, gfy, clickedComp) {
+        const singleEnd = this._getSingleEndpointOrigin();
         this._pointer.mode = 'dragSelection';
-        this._pointer.lastSnapGx = gx;
-        this._pointer.lastSnapGy = gy;
+        this._pointer.dragStartGfx = gfx;
+        this._pointer.dragStartGfy = gfy;
+        this._pointer.lastAppliedDx = 0;
+        this._pointer.lastAppliedDy = 0;
+        this._pointer.singleEndOrigin = singleEnd;
         this._pointer.clickedComp = clickedComp;
         this._pointer.beforeSnapshot = this._snapshot();
         this._pointer.moved = false;
@@ -1640,30 +1856,60 @@ export class SimulatorController {
             e.clientY >= rect.top && e.clientY <= rect.bottom;
 
         const [gfx, gfy] = this._screenToGridFloat(e.clientX, e.clientY);
-        const [gx, gy] = [Math.round(gfx), Math.round(gfy)];
+        const mode = this._pointer.mode;
 
-        if (insideCanvas !== this.cursorGrid.inside || gx !== this.cursorGrid.x || gy !== this.cursorGrid.y) {
-            this.cursorGrid = { x: gx, y: gy, inside: insideCanvas };
-            this._pasteBump = 0;
-            if (this.onCursorChange) this.onCursorChange({ ...this.cursorGrid });
-        }
+        let displayX = Math.round(gfx);
+        let displayY = Math.round(gfy);
+        let nextSnapPreview = null;
 
-        if (this.tool === 'place' && this.placeModuleId) {
+        if (!mode && insideCanvas) {
+            if (this.tool === 'wire') {
+                const pt = this._resolvePointerGrid(gfx, gfy, { allowMagnetic: true, altFine: e.altKey });
+                displayX = pt.x;
+                displayY = pt.y;
+                nextSnapPreview = pt.magnetic;
+            } else if (this.tool === 'place' && this.placeModuleId) {
+                const allowMag = this.placeModuleId === 'DIODE';
+                const pt = this._resolvePointerGrid(gfx, gfy, { allowMagnetic: allowMag, altFine: e.altKey });
+                displayX = pt.x;
+                displayY = pt.y;
+                nextSnapPreview = pt.magnetic;
+                if (!this.ghost || this.ghost.moduleId !== this.placeModuleId) {
+                    this.ghost = this._createInstance(this.placeModuleId, pt.x, pt.y, this.placeRotation);
+                } else {
+                    this.ghost.x = pt.x;
+                    this.ghost.y = pt.y;
+                    this.ghost.rotation = this.placeRotation;
+                    this.ghost.flipX = this.placeFlipX;
+                    this.ghost.flipY = this.placeFlipY;
+                }
+            }
+        } else if (this.tool === 'place' && this.placeModuleId && mode !== 'placeDiode') {
+            const pt = this._resolvePointerGrid(gfx, gfy, { allowMagnetic: false, altFine: e.altKey });
             if (!this.ghost || this.ghost.moduleId !== this.placeModuleId) {
-                this.ghost = this._createInstance(this.placeModuleId, gx, gy, this.placeRotation);
+                this.ghost = this._createInstance(this.placeModuleId, pt.x, pt.y, this.placeRotation);
             } else {
-                this.ghost.x = gx;
-                this.ghost.y = gy;
+                this.ghost.x = pt.x;
+                this.ghost.y = pt.y;
                 this.ghost.rotation = this.placeRotation;
                 this.ghost.flipX = this.placeFlipX;
                 this.ghost.flipY = this.placeFlipY;
             }
         }
 
-        const mode = this._pointer.mode;
-        if (!mode) return;
+        if (insideCanvas !== this.cursorGrid.inside || displayX !== this.cursorGrid.x || displayY !== this.cursorGrid.y) {
+            this.cursorGrid = { x: displayX, y: displayY, inside: insideCanvas };
+            this._pasteBump = 0;
+            if (this.onCursorChange) this.onCursorChange({ ...this.cursorGrid });
+        }
+
+        if (!mode) {
+            this.snapPreview = nextSnapPreview;
+            return;
+        }
 
         if (mode === 'pan') {
+            this.snapPreview = null;
             const dx = e.clientX - this._pointer.lastScreenX;
             const dy = e.clientY - this._pointer.lastScreenY;
             this.camera.offsetX += dx;
@@ -1677,32 +1923,55 @@ export class SimulatorController {
         }
 
         if (mode === 'wire' && this.wireDraft) {
-            this.wireDraft.x2 = gx;
-            this.wireDraft.y2 = gy;
+            const pt = this._resolvePointerGrid(gfx, gfy, { allowMagnetic: true, altFine: e.altKey });
+            this.wireDraft.x2 = pt.x;
+            this.wireDraft.y2 = pt.y;
             this.wireDraft.lanes = this.busLanes;
+            this.wireDraft.pitch = this.busPitch;
             this.wireDraft.flipCorner = this.wireFlipCorner;
+            this.snapPreview = pt.magnetic;
             return;
         }
 
         if (mode === 'placeDiode' && this.diodeDraft) {
-            this.diodeDraft.x2 = gx;
-            this.diodeDraft.y2 = gy;
+            const pt = this._resolvePointerGrid(gfx, gfy, { allowMagnetic: true, altFine: e.altKey });
+            this.diodeDraft.x2 = pt.x;
+            this.diodeDraft.y2 = pt.y;
+            this.snapPreview = pt.magnetic;
             return;
         }
 
         if (mode === 'dragSelection' && !this.isReadOnlyView()) {
-            const dx = gx - this._pointer.lastSnapGx;
-            const dy = gy - this._pointer.lastSnapGy;
-            if (dx !== 0 || dy !== 0) {
+            const snap = e.altKey ? 1 : this.gridSnap;
+            let targetDx;
+            let targetDy;
+            let mag = null;
+
+            if (this._pointer.singleEndOrigin && !e.altKey) {
+                mag = this._findMagneticSnapPoint(gfx, gfy, true);
+            }
+
+            if (mag && this._pointer.singleEndOrigin) {
+                targetDx = mag.x - this._pointer.singleEndOrigin.x;
+                targetDy = mag.y - this._pointer.singleEndOrigin.y;
+            } else {
+                targetDx = this._snapVal(gfx - this._pointer.dragStartGfx, snap);
+                targetDy = this._snapVal(gfy - this._pointer.dragStartGfy, snap);
+            }
+
+            this.snapPreview = mag;
+            const stepDx = targetDx - this._pointer.lastAppliedDx;
+            const stepDy = targetDy - this._pointer.lastAppliedDy;
+            if (stepDx !== 0 || stepDy !== 0) {
                 if (this._pointerPressedButtonId) {
                     const mod = this.getActiveModule();
                     const btn = mod?.components.find((c) => c.id === this._pointerPressedButtonId);
                     if (btn) this._setButtonPressed(btn, false);
                     this._pointerPressedButtonId = null;
                 }
-                this._moveSelectionBy(dx, dy);
-                this._pointer.lastSnapGx = gx;
-                this._pointer.lastSnapGy = gy;
+                this._moveSelectionBy(stepDx, stepDy);
+                this._pointer.lastAppliedDx = targetDx;
+                this._pointer.lastAppliedDy = targetDy;
                 this._pointer.moved = true;
             }
             return;
@@ -1844,7 +2113,8 @@ export class SimulatorController {
                 d.x2,
                 d.y2,
                 d.lanes || 1,
-                !!d.flipCorner
+                !!d.flipCorner,
+                d.pitch || 1
             );
             if (rawSegments.length > 0) {
                 this._pushUndo(this._snapshot());
@@ -1879,6 +2149,7 @@ export class SimulatorController {
         }
 
         this._pointer.mode = null;
+        this.snapPreview = null;
         this._pointer.clickedComp = null;
     }
 
@@ -1967,6 +2238,11 @@ export class SimulatorController {
                 this.redo();
                 return;
             }
+            if (k === 'a') {
+                e.preventDefault();
+                this.selectAll();
+                return;
+            }
             if (k === 'c') {
                 e.preventDefault();
                 this.copySelection();
@@ -1988,7 +2264,7 @@ export class SimulatorController {
         if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
             if (this._selectionCount() > 0) {
                 e.preventDefault();
-                const step = this.arrowStep;
+                const step = e.altKey ? 1 : this.gridSnap;
                 if (e.key === 'ArrowUp') this.nudgeSelection(0, -step);
                 else if (e.key === 'ArrowDown') this.nudgeSelection(0, step);
                 else if (e.key === 'ArrowLeft') this.nudgeSelection(-step, 0);
@@ -2213,6 +2489,8 @@ export class SimulatorController {
                 nowMs: ts,
                 pressedButtons: this.pressedButtons,
                 standalonePortStates: this.standalonePortStates,
+                gridSnap: this.gridSnap,
+                snapPreview: this.snapPreview,
             });
             this.ctx.restore();
         }
@@ -2389,9 +2667,11 @@ export class SimulatorController {
             tool: this.tool,
             placeModuleId: this.placeModuleId,
             busLanes: this.busLanes,
+            busPitch: this.busPitch,
             running: this.running,
             simRate: this.simRate,
-            arrowStep: this.arrowStep,
+            gridSnap: this.gridSnap,
+            arrowStep: this.gridSnap,
             clockHz: this.clockHz,
             clockCount: this.compilation?.clocks?.length || 0,
             hotkeyOverrides,

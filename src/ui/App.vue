@@ -103,12 +103,13 @@ const activeHint = computed(() => {
     }
 
     if (u.tool === 'wire') {
-        const laneLabel = u.busLanes > 1 ? `Wire ${u.busLanes}-bit` : 'Wire';
+        const laneLabel = u.busLanes > 1 ? `Wire ${u.busLanes}-bit · pitch ${u.busPitch}` : 'Wire';
         return {
             badge: laneLabel,
             items: [
                 { text: 'Drag to route' },
                 { key: 'R', text: 'flip corner' },
+                { key: 'Alt', text: 'fine snap' },
                 { key: 'Esc', text: 'done' },
             ],
         };
@@ -150,7 +151,7 @@ const activeHint = computed(() => {
                     { text: 'Drag blue pins to angle' },
                     { key: 'R', text: 'rotate' },
                     { keys: ['X', 'Y'], text: 'flip' },
-                    { key: 'Arrows', text: `move (${u.arrowStep}u)` },
+                    { key: 'Arrows', text: `move (${u.gridSnap})` },
                     { key: 'Del', text: 'delete' },
                 ],
             };
@@ -160,7 +161,7 @@ const activeHint = computed(() => {
                 badge: u.selectedComponent.moduleId,
                 items: [
                     { text: 'Double-click for live memory editor' },
-                    { key: 'Arrows', text: `move (${u.arrowStep}u)` },
+                    { key: 'Arrows', text: `move (${u.gridSnap})` },
                     { key: 'Ctrl+D', text: 'duplicate' },
                 ],
             };
@@ -168,7 +169,7 @@ const activeHint = computed(() => {
         return {
             badge: 'Selected',
             items: [
-                { key: 'Arrows', text: `move (${u.arrowStep}u)` },
+                { key: 'Arrows', text: `move (${u.gridSnap})` },
                 { key: 'R', text: 'rotate' },
                 { keys: ['X', 'Y'], text: 'flip' },
                 { key: 'Ctrl+D', text: 'duplicate' },
@@ -193,7 +194,7 @@ const activeHint = computed(() => {
         items: [
             { text: 'Click switch to toggle' },
             { text: 'Double-click ROM/RAM or IC' },
-            { text: 'Box-drag to select' },
+            { key: 'Ctrl+A', text: 'select all' },
             { key: '/', text: 'filter sidebar' },
         ],
     };
@@ -345,7 +346,8 @@ function handleImport(text) {
             @toggle-inspector="showInspector = !showInspector"
             @set-tool="(t) => controller.setTool(t)"
             @set-bus-lanes="(n) => controller.setBusLanes(n)"
-            @set-arrow-step="(v) => controller.setArrowStep(v)"
+            @set-bus-pitch="(p) => controller.setBusPitch(p)"
+            @set-grid-snap="(v) => controller.setGridSnap(v)"
             @clean-wires="controller.cleanActiveWires()"
             @toggle-run="controller.toggleRun()"
             @step-delta="controller.stepDelta()"

@@ -125,8 +125,8 @@ function formatHz(hz) {
         <div ref="scrollRef" class="inspector">
             <div class="inspector-head">
                 <span class="section-title">Inspector</span>
-                <span class="cursor-pill" title="Grid coordinates under cursor (1 unit = 8px)">
-                    {{ cursor.inside ? `X:${cursor.x} Y:${cursor.y}` : 'Grid 8px' }}
+                <span class="cursor-pill" :title="`Grid coordinates under cursor (snap: ${ui.gridSnap}, hold Alt for 1)`">
+                    {{ cursor.inside ? `X:${cursor.x} Y:${cursor.y}` : `Snap ${ui.gridSnap}` }}
                 </span>
             </div>
 
@@ -591,7 +591,7 @@ function formatHz(hz) {
                     <div><span>End</span><code>({{ ui.selectedWire.x2 }}, {{ ui.selectedWire.y2 }})</code></div>
                 </div>
                 <div class="hint">
-                    Drag blue endpoints or nudge with <strong>Arrows</strong> (step {{ ui.arrowStep }}).
+                    Drag blue endpoints or nudge with <strong>Arrows</strong> (snap {{ ui.gridSnap }}, hold <strong>Alt</strong> for 1).
                 </div>
                 <div class="actions">
                     <button class="btn" title="Duplicate (Ctrl+D)" @click="emit('duplicate')">Duplicate</button>
@@ -616,7 +616,7 @@ function formatHz(hz) {
                     <span v-if="ui.selectionSummary.wires">{{ ui.selectionSummary.wires }} wire(s)<br /></span>
                     <span v-if="ui.selectionSummary.compEnds">{{ ui.selectionSummary.compEnds }} diode endpoint(s)<br /></span>
                     <span v-if="ui.selectionSummary.wireEnds">{{ ui.selectionSummary.wireEnds }} wire endpoint(s)<br /></span>
-                    Drag or use <strong>Arrow keys</strong> (step {{ ui.arrowStep }}) to move / stretch.
+                    Drag or use <strong>Arrow keys</strong> (snap {{ ui.gridSnap }}, hold <strong>Alt</strong> for 1) to move / stretch.
                 </div>
                 <div class="actions">
                     <button v-if="ui.selectionSummary.components > 0" class="btn" @click="emit('rotate')">
@@ -682,7 +682,7 @@ function formatHz(hz) {
                         {{ ui.stats.isOscillating ? 'OSCILLATING' : ui.stats.isPropagating ? 'PROPAGATING' : 'STABLE' }}
                     </strong>
                 </div>
-                <div class="stat-row"><span>Actual CLK</span><strong>{{ formatHz(ui.stats.clockActualHz) }}</strong></div>
+                <div class="stat-row"><span>Actual Clock</span><strong>{{ formatHz(ui.stats.clockActualHz) }}</strong></div>
                 <div class="stat-row"><span>Last Settle</span><strong>{{ ui.stats.lastSettleDeltas }} Δ</strong></div>
                 <div class="stat-row"><span>Δ/s</span><strong>{{ ui.stats.deltasPerSec.toLocaleString() }}</strong></div>
             </div>

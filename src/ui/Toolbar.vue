@@ -21,7 +21,8 @@ const emit = defineEmits([
     'toggleInspector',
     'setTool',
     'setBusLanes',
-    'setArrowStep',
+    'setBusPitch',
+    'setGridSnap',
     'cleanWires',
     'toggleRun',
     'stepDelta',
@@ -55,22 +56,25 @@ const STEP_MODES = [
     {
         id: 'delta',
         short: '1 Δ',
+        isClock: false,
         label: 'Delta Cycle',
         desc: 'Advance 1 gate / diode delta',
         needsClock: false,
     },
     {
         id: 'half-clock',
-        short: '0.5 CLK',
+        short: '0.5',
+        isClock: true,
         label: 'Half Clock',
-        desc: 'Toggle CLOCK once (1 edge)',
+        desc: 'Toggle clock once (1 edge)',
         needsClock: true,
     },
     {
         id: 'full-clock',
-        short: '1 CLK',
+        short: '1',
+        isClock: true,
         label: 'Full Clock',
-        desc: 'Toggle CLOCK twice (full cycle)',
+        desc: 'Toggle clock twice (full cycle)',
         needsClock: true,
     },
 ];
@@ -91,11 +95,17 @@ const LANE_PRESETS = [
     { value: 32, label: '32-bit bus' },
 ];
 
-const ARROW_PRESETS = [
-    { value: 1, label: '1u (8px)' },
-    { value: 2, label: '2u (16px)' },
-    { value: 4, label: '4u (32px)' },
-    { value: 8, label: '8u (64px)' },
+const PITCH_PRESETS = [
+    { value: 1, label: '1' },
+    { value: 2, label: '2' },
+    { value: 4, label: '4' },
+];
+
+const GRID_SNAP_PRESETS = [
+    { value: 1, label: '1' },
+    { value: 2, label: '2' },
+    { value: 4, label: '4' },
+    { value: 8, label: '8' },
 ];
 
 const SPEED_PRESETS = [
@@ -148,10 +158,10 @@ const effectiveStepMode = computed(() => {
 
 const clockPillLabel = computed(() => {
     const hz = props.ui.clockHz;
-    if (hz === 0) return 'CLK: Manual';
-    if (hz === -1) return 'CLK: MAX';
-    if (hz >= 1000) return `CLK: ${hz / 1000} kHz`;
-    return `CLK: ${hz} Hz`;
+    if (hz === 0) return 'Manual';
+    if (hz === -1) return 'MAX';
+    if (hz >= 1000) return `${hz / 1000} kHz`;
+    return `${hz} Hz`;
 });
 
 const clockPillLive = computed(() => props.ui.running && props.ui.clockHz !== 0);
@@ -350,7 +360,7 @@ function handleFile(e) {
                     <span>{{ ui.running ? 'Pause' : 'Run' }}</span>
                 </button>
 
-                <!-- Unified Step Split-Button (1 Δ / 0.5 CLK / 1 CLK) -->
+                <!-- Unified Step Split-Button (Delta / Half Clock / Full Clock) -->
                 <div ref="stepSplitRef" class="step-split">
                     <button
                         class="btn rbtn step-main"
@@ -361,12 +371,29 @@ function handleFile(e) {
                             <rect x="1.5" y="2.5" width="2" height="9" rx="0.6" />
                             <polygon points="5.2,2.5 12.5,7 5.2,11.5" />
                         </svg>
-                        <span>{{ effectiveStepMode.short }}</span>
+                        <span class="step-val">
+                            <span>{{ effectiveStepMode.short }}</span>
+                            <svg
+                                v-if="effectiveStepMode.isClock"
+                                class="clk-wave-icon"
+                                viewBox="0 0 16 12"
+                                width="14"
+                                height="10"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.55"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                aria-hidden="true"
+                            >
+                                <polyline points="1,9 4,9 4,3 8.5,3 8.5,9 12.5,9 12.5,3 15,3" />
+                            </svg>
+                        </span>
                     </button>
                     <button
                         class="btn rbtn step-caret"
                         :class="{ active: stepMenuOpen }"
-                        title="Choose step granularity (1 Δ, 0.5 CLK, 1 CLK)"
+                        title="Choose step granularity (Delta, Half Clock, Full Clock)"
                         aria-label="Choose step granularity"
                         @click.stop="stepMenuOpen = !stepMenuOpen"
                     >
@@ -388,10 +415,27 @@ function handleFile(e) {
                             <span class="step-item-main">
                                 <span class="step-item-title">
                                     <span>{{ m.label }}</span>
-                                    <span class="step-item-code">{{ m.short }}</span>
+                                    <span class="step-item-code">
+                                        <span>{{ m.short }}</span>
+                                        <svg
+                                            v-if="m.isClock"
+                                            class="clk-wave-icon"
+                                            viewBox="0 0 16 12"
+                                            width="12"
+                                            height="9"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            stroke-width="1.55"
+                                            stroke-linecap="round"
+                                            stroke-linejoin="round"
+                                            aria-hidden="true"
+                                        >
+                                            <polyline points="1,9 4,9 4,3 8.5,3 8.5,9 12.5,9 12.5,3 15,3" />
+                                        </svg>
+                                    </span>
                                 </span>
                                 <span class="step-item-desc">
-                                    {{ m.needsClock && !hasClock ? 'Requires a CLOCK component' : m.desc }}
+                                    {{ m.needsClock && !hasClock ? 'Requires a Clock Source component' : m.desc }}
                                 </span>
                             </span>
                         </button>
@@ -442,10 +486,24 @@ function handleFile(e) {
                             v-if="hasClock"
                             class="pill clk-pill"
                             :class="clockPillLive ? 'clk-live' : 'clk-idle'"
-                            title="Current clock frequency — click to adjust in Sim tab"
+                            title="Clock frequency — click to adjust in Sim tab"
                             @click="jumpToClockFreq"
                         >
-                            {{ clockPillLabel }}
+                            <svg
+                                class="clk-wave-icon"
+                                viewBox="0 0 16 12"
+                                width="13"
+                                height="10"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.6"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                aria-hidden="true"
+                            >
+                                <polyline points="1,9 4,9 4,3 8.5,3 8.5,9 12.5,9 12.5,3 15,3" />
+                            </svg>
+                            <span>{{ clockPillLabel }}</span>
                         </button>
                         <span v-if="ui.stats.isOscillating" class="pill warn" title="Circuit has not stabilized">
                             OSCILLATING
@@ -520,7 +578,7 @@ function handleFile(e) {
                     <template v-else-if="activeTab === 'build'">
                         <div class="rgroup">
                             <span class="rgroup-lbl">Wire</span>
-                            <label class="inline-field" title="Parallel bus lanes drawn per drag (8px spacing)">
+                            <label class="inline-field" title="Parallel bus lanes drawn per drag">
                                 <span>Width</span>
                                 <select
                                     class="tb-select"
@@ -532,21 +590,38 @@ function handleFile(e) {
                                     </option>
                                 </select>
                             </label>
+                            <label
+                                class="inline-field"
+                                :class="{ dimmed: ui.busLanes <= 1 }"
+                                title="Spacing between parallel bus lanes (grid units)"
+                            >
+                                <span>Pitch</span>
+                                <select
+                                    class="tb-select"
+                                    :disabled="ui.busLanes <= 1"
+                                    :value="ui.busPitch"
+                                    @change="emit('setBusPitch', Number($event.target.value))"
+                                >
+                                    <option v-for="p in PITCH_PRESETS" :key="p.value" :value="p.value">
+                                        {{ p.label }}
+                                    </option>
+                                </select>
+                            </label>
                         </div>
 
                         <div class="sep"></div>
 
                         <div class="rgroup">
-                            <span class="rgroup-lbl">Move</span>
-                            <label class="inline-field" title="Distance moved by Arrow keys and Ctrl+D duplicate">
-                                <span>Arrow Step</span>
+                            <span class="rgroup-lbl">Grid</span>
+                            <label class="inline-field" title="Grid snap for placement, drag, wires, arrows, and duplicate (hold Alt for 1)">
+                                <span>Snap</span>
                                 <select
                                     class="tb-select"
-                                    :value="ui.arrowStep"
-                                    @change="emit('setArrowStep', Number($event.target.value))"
+                                    :value="ui.gridSnap"
+                                    @change="emit('setGridSnap', Number($event.target.value))"
                                 >
-                                    <option v-for="a in ARROW_PRESETS" :key="a.value" :value="a.value">
-                                        {{ a.label }}
+                                    <option v-for="g in GRID_SNAP_PRESETS" :key="g.value" :value="g.value">
+                                        {{ g.label }}
                                     </option>
                                 </select>
                             </label>
@@ -823,11 +898,21 @@ function handleFile(e) {
 .step-main {
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
-    width: 82px;
+    width: 72px;
     padding: 0 6px;
     gap: 5px;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
+}
+.step-val {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    line-height: 1;
+}
+.clk-wave-icon {
+    flex-shrink: 0;
+    display: block;
 }
 .step-main:hover {
     position: relative;
@@ -915,14 +1000,17 @@ function handleFile(e) {
     font-weight: 600;
 }
 .step-item-code {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     font-family: 'JetBrains Mono', monospace;
     font-size: 10px;
     color: #94a3b8;
     background: rgba(30, 41, 59, 0.9);
     border: 1px solid var(--border);
     border-radius: 3px;
-    padding: 1px 4px;
-    line-height: 1.1;
+    padding: 2px 5px;
+    line-height: 1;
 }
 .step-item-desc {
     font-size: 10.5px;
@@ -1091,6 +1179,12 @@ function handleFile(e) {
     color: var(--muted);
     font-size: 11px;
 }
+.inline-field.dimmed {
+    opacity: 0.45;
+}
+.tb-select:disabled {
+    cursor: not-allowed;
+}
 .tb-select {
     height: 26px;
     background: #0f172a;
@@ -1143,6 +1237,10 @@ function handleFile(e) {
     letter-spacing: 0.4px;
 }
 .clk-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    line-height: 1;
     cursor: pointer;
     transition: background 0.12s, border-color 0.12s, color 0.12s;
 }
