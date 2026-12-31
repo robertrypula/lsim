@@ -19,9 +19,10 @@ const props = defineProps({
     ui: { type: Object, required: true },
     cursor: { type: Object, required: true },
     width: { type: Number, default: 266 },
+    mobile: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(['updateComp', 'rotate', 'flip', 'reverseDiode', 'duplicate', 'delete', 'openModule', 'openMemory', 'forkStandard', 'focusHotkey']);
+const emit = defineEmits(['updateComp', 'rotate', 'flip', 'reverseDiode', 'duplicate', 'delete', 'openModule', 'openMemory', 'forkStandard', 'focusHotkey', 'close']);
 
 const netlifyDeploy = isNetlifyDeploy();
 const scrollRef = ref(null);
@@ -259,9 +260,20 @@ function resetDims() {
             <div ref="scrollRef" class="inspector">
             <div class="inspector-head">
                 <span class="section-title">Inspector</span>
-                <span class="cursor-pill" :title="`Grid coordinates under cursor (snap: ${ui.gridSnap}, hold Alt for 1)`">
-                    {{ cursor.inside ? `X:${cursor.x} Y:${cursor.y}` : `Snap ${ui.gridSnap}` }}
-                </span>
+                <div class="inspector-head-right">
+                    <span class="cursor-pill" :title="`Grid coordinates under cursor (snap: ${ui.gridSnap}, hold Alt for 1)`">
+                        {{ cursor.inside ? `X:${cursor.x} Y:${cursor.y}` : `Snap ${ui.gridSnap}` }}
+                    </span>
+                    <button
+                        v-if="mobile"
+                        class="drawer-close-btn"
+                        title="Close inspector"
+                        aria-label="Close inspector"
+                        @click="emit('close')"
+                    >
+                        ×
+                    </button>
+                </div>
             </div>
 
             <div v-if="ui.selectedComponent" class="card">
@@ -929,6 +941,7 @@ function resetDims() {
     border-left: 1px solid var(--border);
     flex-shrink: 0;
     min-height: 0;
+    max-width: 100%;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -953,6 +966,32 @@ function resetDims() {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 6px;
+}
+.inspector-head-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.drawer-close-btn {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    color: var(--muted);
+    font-size: 16px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+.drawer-close-btn:hover {
+    color: var(--text);
+    border-color: #475569;
+    background: #253349;
 }
 .cursor-pill {
     font-family: monospace;

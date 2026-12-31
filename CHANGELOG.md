@@ -2,6 +2,17 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.27] - 2026-12-31
+
+### Fixed
+- **Medium-Width Tool Button Overlap (`src/ui/Toolbar.vue`):** Hid `.tool-btn kbd` alongside `.tool-label` at `<= 960px` so `V`, `H`, and `W` shortcut badges no longer overflow inside compact `28px` icon-only tool buttons.
+- **Mobile Toolbar Icon Spacing (`src/ui/Toolbar.vue`):** Grouped `deck-bottom` into two tight `.deck-group` clusters (`Select / Hand / Wire` on the left and `Run / Step` on the right) and hid `.mini-sep` at `<= 640px` so buttons stay tightly grouped instead of spreading across the screen with wide gaps.
+- **Mobile Drawer Collapse & Visible Module Tabs (`src/ui/App.vue`, `src/ui/Sidebar.vue`, `src/ui/Inspector.vue`):**
+  - Anchored mobile slide-over Sidebar/Inspector drawers and their backdrop below the `32px` module tab bar (`top: 32px`, `.tabs-shell` at `z-index: 28`) so module tabs and both panel toggle buttons remain visible and clickable at all times.
+  - Added a direct `×` close button in the mobile Sidebar and Inspector headers and `max-width: 100%` drawer safety clamping.
+
+---
+
 ## [0.10.26] - 2026-12-31
 
 ### Added

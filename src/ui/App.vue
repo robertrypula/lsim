@@ -458,12 +458,14 @@ function handleImport(text) {
                         ref="sidebarRef"
                         :ui="ui"
                         :width="isMobile ? Math.min(280, sidebarWidth) : sidebarWidth"
+                        :mobile="isMobile"
                         @place="handleSidebarPlace"
                         @open-module="handleSidebarOpenModule"
                         @new-module="openCreateModal"
                         @edit-module="openEditModal"
                         @fork-standard="(id) => controller.forkStandardModule(id)"
                         @focus-hotkey="(k) => controller.focusHotkeyOverride(k)"
+                        @close="closeMobileDrawers"
                     />
                 </div>
                 <div
@@ -731,6 +733,7 @@ function handleImport(text) {
                         :ui="ui"
                         :cursor="cursor"
                         :width="isMobile ? Math.min(300, inspectorWidth) : inspectorWidth"
+                        :mobile="isMobile"
                         @update-comp="(patch) => controller.updateSelectedComponent(patch)"
                         @rotate="controller.rotateAction()"
                         @flip="(axis) => controller.flipAction(axis)"
@@ -741,6 +744,7 @@ function handleImport(text) {
                         @open-memory="(id) => controller.openMemoryDrawer(id)"
                         @fork-standard="(id) => controller.forkStandardModule(id)"
                         @focus-hotkey="(k) => controller.focusHotkeyOverride(k)"
+                        @close="closeMobileDrawers"
                     />
                 </div>
             </template>
@@ -778,7 +782,7 @@ function handleImport(text) {
 }
 .side-drawer.overlay {
     position: absolute;
-    top: 0;
+    top: 32px;
     bottom: 0;
     z-index: 26;
     max-width: 86vw;
@@ -792,7 +796,10 @@ function handleImport(text) {
 }
 .drawer-backdrop {
     position: absolute;
-    inset: 0;
+    top: 32px;
+    left: 0;
+    right: 0;
+    bottom: 0;
     z-index: 24;
     background: rgba(2, 6, 23, 0.56);
     backdrop-filter: blur(2px);
@@ -823,6 +830,8 @@ function handleImport(text) {
     display: flex;
     align-items: stretch;
     overflow: hidden;
+    position: relative;
+    z-index: 28;
 }
 .panel-toggle-btn {
     width: 30px;

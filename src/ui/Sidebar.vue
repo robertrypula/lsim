@@ -10,9 +10,10 @@ const SIDEBAR_STATE_KEY = 'lsim_sidebar_state_v1';
 const props = defineProps({
     ui: { type: Object, required: true },
     width: { type: Number, default: 232 },
+    mobile: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(['place', 'openModule', 'newModule', 'editModule', 'forkStandard', 'focusHotkey']);
+const emit = defineEmits(['place', 'openModule', 'newModule', 'editModule', 'forkStandard', 'focusHotkey', 'close']);
 
 const GROUPS = [
     { id: 'logic', title: 'DTL Logic' },
@@ -207,6 +208,15 @@ defineExpose({ focusSearch });
                     @click.stop="getHotkeyOverride(ui, '/') && emit('focusHotkey', '/')"
                 >/</kbd>
             </div>
+            <button
+                v-if="mobile"
+                class="drawer-close-btn"
+                title="Close sidebar"
+                aria-label="Close sidebar"
+                @click="emit('close')"
+            >
+                ×
+            </button>
         </div>
 
         <div
@@ -487,6 +497,7 @@ defineExpose({ focusSearch });
     border-right: 1px solid var(--border);
     flex-shrink: 0;
     min-height: 0;
+    max-width: 100%;
     display: flex;
     flex-direction: column;
 }
@@ -495,8 +506,34 @@ defineExpose({ focusSearch });
     border-bottom: 1px solid rgba(51, 65, 85, 0.75);
     background: #131d30;
     flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.drawer-close-btn {
+    width: 27px;
+    height: 27px;
+    padding: 0;
+    flex-shrink: 0;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    color: var(--muted);
+    font-size: 16px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+.drawer-close-btn:hover {
+    color: var(--text);
+    border-color: #475569;
+    background: #253349;
 }
 .search-input-wrap {
+    flex: 1;
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: 5px;
