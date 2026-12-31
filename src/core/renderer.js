@@ -24,7 +24,13 @@ export function renderCanvas(ctx, width, height, state) {
         marquee,
         ghost,
         showInternals,
-        showModuleLabels,
+        showModuleLabels = true,
+        moduleLabelPos = 'auto',
+        moduleLabelPlacement = 'inside',
+        moduleLabelSize = 1.5,
+        showCompLabels = true,
+        compLabelSide = 'top',
+        compLabelSize = 1.5,
         showModuleBg = true,
         showSwitchInternals = false,
         showInputBg = true,
@@ -63,6 +69,12 @@ export function renderCanvas(ctx, width, height, state) {
         selection,
         showInternals,
         showModuleLabels,
+        moduleLabelPos,
+        moduleLabelPlacement,
+        moduleLabelSize,
+        showCompLabels,
+        compLabelSide,
+        compLabelSize,
         showModuleBg,
         showSwitchInternals,
         showInputBg,
@@ -135,6 +147,12 @@ export function renderCanvas(ctx, width, height, state) {
             isSelected: false,
             showInternals: false,
             showModuleLabels,
+            moduleLabelPos,
+            moduleLabelPlacement,
+            moduleLabelSize,
+            showCompLabels,
+            compLabelSide,
+            compLabelSize,
             showModuleBg,
             showSwitchInternals,
             showInputBg,
@@ -417,6 +435,12 @@ function drawSchematicContent(ctx, opts) {
         selection,
         showInternals,
         showModuleLabels,
+        moduleLabelPos,
+        moduleLabelPlacement,
+        moduleLabelSize,
+        showCompLabels,
+        compLabelSide,
+        compLabelSize,
         showModuleBg,
         showSwitchInternals,
         showInputBg,
@@ -480,6 +504,12 @@ function drawSchematicContent(ctx, opts) {
             isSelected: isSel,
             showInternals,
             showModuleLabels,
+            moduleLabelPos,
+            moduleLabelPlacement,
+            moduleLabelSize,
+            showCompLabels,
+            compLabelSide,
+            compLabelSize,
             showModuleBg,
             showSwitchInternals,
             showInputBg,
@@ -550,6 +580,12 @@ function drawComponent(ctx, comp, opts) {
         isSelected,
         showInternals,
         showModuleLabels,
+        moduleLabelPos,
+        moduleLabelPlacement,
+        moduleLabelSize,
+        showCompLabels,
+        compLabelSide,
+        compLabelSize,
         showModuleBg,
         showSwitchInternals,
         showInputBg,
@@ -572,11 +608,12 @@ function drawComponent(ctx, comp, opts) {
             effectiveGridPx,
             isSelected,
             instancePath,
-            showLabels: showModuleLabels,
+            showCompLabels,
+            compLabelSide,
+            compLabelSize,
             showModuleBg,
             showSwitchInternals,
             showInputBg,
-            showScaleTags,
             transistorFx,
             transistorTracker,
             nowMs,
@@ -595,6 +632,12 @@ function drawComponent(ctx, comp, opts) {
             isSelected,
             showInternals,
             showModuleLabels,
+            moduleLabelPos,
+            moduleLabelPlacement,
+            moduleLabelSize,
+            showCompLabels,
+            compLabelSide,
+            compLabelSize,
             showModuleBg,
             showSwitchInternals,
             showInputBg,
@@ -704,10 +747,38 @@ function resolveTriMode(overrideMode, globalFlag) {
     return !!globalFlag;
 }
 
+function drawVisualText(ctx, text, x, y, sx = 1, sy = 1, visAlign = 'center', visBaseline = 'middle') {
+    if (sx === 1 && sy === 1) {
+        ctx.textAlign = visAlign;
+        ctx.textBaseline = visBaseline;
+        ctx.fillText(text, x, y);
+        return;
+    }
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(sx, sy);
+    ctx.textAlign = visAlign;
+    ctx.textBaseline = visBaseline;
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
+}
+
+function resolveCompLabelSide(comp, globalSide) {
+    if (comp.labelSide && comp.labelSide !== 'inherit') return comp.labelSide;
+    return globalSide || 'top';
+}
+
+function resolveLabelSizeUnits(comp, globalUnits) {
+    const ov = Number(comp.labelSize);
+    if (Number.isFinite(ov) && ov > 0) return Math.max(0.5, Math.min(16, ov));
+    const gl = Number(globalUnits);
+    return Number.isFinite(gl) && gl > 0 ? Math.max(0.5, Math.min(16, gl)) : 1.5;
+}
+
 function drawExternalLabel(ctx, text, bounds, side, gs, sx = 1, sy = 1, opts = {}) {
     if (!text) return;
     const {
-        fontPx = Math.max(9, Math.round(gs * 1.45)),
+        fontPx = Math.max(7, Math.round(gs * 1.5)),
         color = '#cbd5e1',
         pad = Math.max(3, gs * 0.45),
         fontWeight = '',
@@ -715,20 +786,112 @@ function drawExternalLabel(ctx, text, bounds, side, gs, sx = 1, sy = 1, opts = {
     } = opts;
     const cx = (bounds.left + bounds.right) / 2;
     const cy = (bounds.top + bounds.bottom) / 2;
+    const vLeft = sx === -1 ? bounds.right : bounds.left;
+    const vRight = sx === -1 ? bounds.left : bounds.right;
+    const vTop = sy === -1 ? bounds.bottom : bounds.top;
+    const vBottom = sy === -1 ? bounds.top : bounds.bottom;
     const s = ['top', 'bottom', 'left', 'right'].includes(side) ? side : 'top';
 
     ctx.fillStyle = color;
     ctx.font = `${fontWeight ? fontWeight + ' ' : ''}${fontPx}px ${fontFamily}`;
 
     if (s === 'bottom') {
-        drawUprightText(ctx, text, cx, bounds.bottom + pad, sx, sy, 'center', 'top');
+        drawVisualText(ctx, text, cx, vBottom + pad * sy, sx, sy, 'center', 'top');
     } else if (s === 'left') {
-        drawUprightText(ctx, text, bounds.left - pad, cy, sx, sy, 'right', 'middle');
+        drawVisualText(ctx, text, vLeft - pad * sx, cy, sx, sy, 'right', 'middle');
     } else if (s === 'right') {
-        drawUprightText(ctx, text, bounds.right + pad, cy, sx, sy, 'left', 'middle');
+        drawVisualText(ctx, text, vRight + pad * sx, cy, sx, sy, 'left', 'middle');
     } else {
-        drawUprightText(ctx, text, cx, bounds.top - pad, sx, sy, 'center', 'bottom');
+        drawVisualText(ctx, text, cx, vTop - pad * sy, sx, sy, 'center', 'bottom');
     }
+}
+
+function drawModuleLabel(ctx, text, bw, bh, pos, placement, fontPx, gs, sx, sy, canXRay, isEmulated) {
+    const effPos = pos === 'auto' ? (canXRay ? 'top' : 'center') : pos;
+    const isOutside = effPos !== 'center' && placement === 'outside';
+
+    const vLeft = sx === -1 ? bw : 0;
+    const vRight = sx === -1 ? 0 : bw;
+    const vTop = sy === -1 ? bh : 0;
+    const vBottom = sy === -1 ? 0 : bh;
+    const cx = bw / 2;
+    const cy = bh / 2;
+    const padX = Math.max(4, gs * 0.55);
+    const padY = Math.max(3, gs * 0.45);
+
+    ctx.fillStyle = isOutside
+        ? '#cbd5e1'
+        : canXRay
+            ? 'rgba(226, 232, 240, 0.84)'
+            : '#f8fafc';
+    ctx.font = `bold ${fontPx}px sans-serif`;
+
+    let x = cx;
+    let y = cy;
+    let align = 'center';
+    let base = 'middle';
+
+    switch (effPos) {
+        case 'center':
+            x = cx;
+            y = cy - (isEmulated && !canXRay ? 7 * sy : 0);
+            align = 'center';
+            base = 'middle';
+            break;
+        case 'top':
+            x = cx;
+            y = isOutside ? vTop - padY * sy : vTop + padY * sy;
+            align = 'center';
+            base = isOutside ? 'bottom' : 'top';
+            break;
+        case 'bottom':
+            x = cx;
+            y = isOutside ? vBottom + padY * sy : vBottom - padY * sy;
+            align = 'center';
+            base = isOutside ? 'top' : 'bottom';
+            break;
+        case 'left':
+            x = isOutside ? vLeft - padX * sx : vLeft + padX * sx;
+            y = cy;
+            align = isOutside ? 'right' : 'left';
+            base = 'middle';
+            break;
+        case 'right':
+            x = isOutside ? vRight + padX * sx : vRight - padX * sx;
+            y = cy;
+            align = isOutside ? 'left' : 'right';
+            base = 'middle';
+            break;
+        case 'top-left':
+            x = isOutside ? vLeft : vLeft + padX * sx;
+            y = isOutside ? vTop - padY * sy : vTop + padY * sy;
+            align = 'left';
+            base = isOutside ? 'bottom' : 'top';
+            break;
+        case 'top-right':
+            x = isOutside ? vRight : vRight - padX * sx;
+            y = isOutside ? vTop - padY * sy : vTop + padY * sy;
+            align = 'right';
+            base = isOutside ? 'bottom' : 'top';
+            break;
+        case 'bottom-left':
+            x = isOutside ? vLeft : vLeft + padX * sx;
+            y = isOutside ? vBottom + padY * sy : vBottom - padY * sy;
+            align = 'left';
+            base = isOutside ? 'top' : 'bottom';
+            break;
+        case 'bottom-right':
+            x = isOutside ? vRight : vRight - padX * sx;
+            y = isOutside ? vBottom + padY * sy : vBottom - padY * sy;
+            align = 'right';
+            base = isOutside ? 'top' : 'bottom';
+            break;
+        default:
+            break;
+    }
+
+    drawVisualText(ctx, text, x, y, sx, sy, align, base);
+    return { effPos, isOutside };
 }
 
 function drawClockWaveSymbol(ctx, cx, cy, w, h, color) {
@@ -792,7 +955,9 @@ function drawPrimitive(ctx, comp, opts) {
         effectiveGridPx,
         isSelected,
         instancePath,
-        showLabels,
+        showCompLabels = true,
+        compLabelSide = 'top',
+        compLabelSize = 1.5,
         showModuleBg = true,
         showSwitchInternals,
         showInputBg = true,
@@ -1428,10 +1593,12 @@ function drawPrimitive(ctx, comp, opts) {
             if (effectiveGridPx >= 2) {
                 const hasHotkey = !isClock && !!comp.props?.hotkey;
                 const kw = Math.min(boxH, gs * 2.2);
-                const effShowLabel = resolveTriMode(comp.labelMode, showLabels);
+                const effShowLabel = resolveTriMode(comp.labelMode, showCompLabels);
                 if (effShowLabel && comp.props?.label) {
-                    const side = comp.props?.labelSide || 'top';
-                    const leftBound = hasHotkey && side === 'left' ? boxX - kw - gs * 0.45 : boxX;
+                    const side = resolveCompLabelSide(comp, compLabelSide);
+                    const fontPx = Math.max(7, Math.round(resolveLabelSizeUnits(comp, compLabelSize) * gs));
+                    const labelOnHotkeySide = hasHotkey && ((sx === 1 && side === 'left') || (sx === -1 && side === 'right'));
+                    const leftBound = labelOnHotkeySide ? boxX - kw - gs * 0.45 : boxX;
                     const rightBound = Math.max(boxX + boxW, 0);
                     drawExternalLabel(
                         ctx,
@@ -1441,7 +1608,7 @@ function drawPrimitive(ctx, comp, opts) {
                         gs,
                         sx,
                         sy,
-                        { fontPx: Math.round(gs * 1.5), color: '#cbd5e1', pad: gs * 0.55 }
+                        { fontPx, color: '#cbd5e1', pad: gs * 0.55 }
                     );
                 }
 
@@ -1623,10 +1790,12 @@ function drawPrimitive(ctx, comp, opts) {
             if (effectiveGridPx >= 2) {
                 const hasHotkey = !!comp.props?.hotkey;
                 const kw = Math.min(boxH, gs * 2.2);
-                const effShowLabel = resolveTriMode(comp.labelMode, showLabels);
+                const effShowLabel = resolveTriMode(comp.labelMode, showCompLabels);
                 if (effShowLabel && comp.props?.label) {
-                    const side = comp.props?.labelSide || 'top';
-                    const leftBound = hasHotkey && side === 'left' ? boxX - kw - gs * 0.45 : boxX;
+                    const side = resolveCompLabelSide(comp, compLabelSide);
+                    const fontPx = Math.max(7, Math.round(resolveLabelSizeUnits(comp, compLabelSize) * gs));
+                    const labelOnHotkeySide = hasHotkey && ((sx === 1 && side === 'left') || (sx === -1 && side === 'right'));
+                    const leftBound = labelOnHotkeySide ? boxX - kw - gs * 0.45 : boxX;
                     const rightBound = Math.max(boxX + boxW, 0);
                     drawExternalLabel(
                         ctx,
@@ -1636,7 +1805,7 @@ function drawPrimitive(ctx, comp, opts) {
                         gs,
                         sx,
                         sy,
-                        { fontPx: Math.round(gs * 1.5), color: '#cbd5e1', pad: gs * 0.55 }
+                        { fontPx, color: '#cbd5e1', pad: gs * 0.55 }
                     );
                 }
                 if (comp.props?.hotkey) {
@@ -1690,9 +1859,10 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.fill();
             ctx.stroke();
 
-            const effLedLabel = resolveTriMode(comp.labelMode, showLabels);
+            const effLedLabel = resolveTriMode(comp.labelMode, showCompLabels);
             if (effectiveGridPx >= 3 && effLedLabel && comp.props?.label) {
-                const side = comp.props?.labelSide || 'top';
+                const side = resolveCompLabelSide(comp, compLabelSide);
+                const fontPx = Math.max(7, Math.round(resolveLabelSizeUnits(comp, compLabelSize) * gs));
                 drawExternalLabel(
                     ctx,
                     comp.props.label,
@@ -1701,7 +1871,7 @@ function drawPrimitive(ctx, comp, opts) {
                     gs,
                     sx,
                     sy,
-                    { fontPx: Math.round(gs * 1.5), color: '#cbd5e1', pad: 4 }
+                    { fontPx, color: '#cbd5e1', pad: 4 }
                 );
             }
             break;
@@ -1748,10 +1918,10 @@ function drawPrimitive(ctx, comp, opts) {
                 }
             }
 
-            const eff7SegLabel = resolveTriMode(comp.labelMode, showLabels);
+            const eff7SegLabel = resolveTriMode(comp.labelMode, showCompLabels);
             if (effectiveGridPx >= 3 && eff7SegLabel && comp.props?.label) {
-                const defaultSide = layout.side === 'top' ? 'bottom' : 'top';
-                const side = comp.props?.labelSide || defaultSide;
+                const side = resolveCompLabelSide(comp, compLabelSide);
+                const fontPx = Math.max(7, Math.round(resolveLabelSizeUnits(comp, compLabelSize) * gs));
                 drawExternalLabel(
                     ctx,
                     comp.props.label,
@@ -1760,7 +1930,7 @@ function drawPrimitive(ctx, comp, opts) {
                     gs,
                     sx,
                     sy,
-                    { fontPx: Math.max(8, Math.round(gs * 1.2)), color: '#94a3b8', pad: 4 }
+                    { fontPx, color: '#94a3b8', pad: 4 }
                 );
             }
             break;
@@ -1799,10 +1969,10 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.font = `bold ${fontPx}px monospace`;
             drawUprightText(ctx, text, bw / 2, bh / 2 + 0.5, sx, sy, 'center', 'middle');
 
-            const effBusLabel = resolveTriMode(comp.labelMode, showLabels);
+            const effBusLabel = resolveTriMode(comp.labelMode, showCompLabels);
             if (effectiveGridPx >= 3 && effBusLabel && comp.props?.label) {
-                const defaultSide = layout.side === 'top' ? 'bottom' : 'top';
-                const side = comp.props?.labelSide || defaultSide;
+                const side = resolveCompLabelSide(comp, compLabelSide);
+                const fontPx = Math.max(7, Math.round(resolveLabelSizeUnits(comp, compLabelSize) * gs));
                 drawExternalLabel(
                     ctx,
                     comp.props.label,
@@ -1811,7 +1981,7 @@ function drawPrimitive(ctx, comp, opts) {
                     gs,
                     sx,
                     sy,
-                    { fontPx: Math.max(8, Math.round(gs * 1.15)), color: '#94a3b8', pad: 4 }
+                    { fontPx, color: '#94a3b8', pad: 4 }
                 );
             }
             break;
@@ -1836,11 +2006,12 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.stroke();
 
             if (effectiveGridPx >= 3) {
-                const effMemLabel = resolveTriMode(comp.labelMode, showLabels);
+                const effMemLabel = resolveTriMode(comp.labelMode, showCompLabels);
                 if (effMemLabel) {
                     const title = comp.props?.label || comp.moduleId;
+                    const fontPx = Math.max(7, Math.round(resolveLabelSizeUnits(comp, compLabelSize) * gs));
                     ctx.fillStyle = '#f8fafc';
-                    ctx.font = `bold ${Math.max(9, Math.round(gs * 1.45))}px sans-serif`;
+                    ctx.font = `bold ${fontPx}px sans-serif`;
                     drawUprightText(ctx, title, bw / 2, bh / 2 - gs * 1.6, sx, sy, 'center', 'middle');
                 }
 
@@ -1894,9 +2065,10 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.fill();
             ctx.stroke();
 
-            const effPortLabel = resolveTriMode(comp.labelMode, showLabels);
+            const effPortLabel = resolveTriMode(comp.labelMode, showCompLabels);
             if (effectiveGridPx >= 4 && effPortLabel) {
-                const side = comp.props?.labelSide || 'top';
+                const side = resolveCompLabelSide(comp, compLabelSide);
+                const fontPx = Math.max(7, Math.round(resolveLabelSizeUnits(comp, compLabelSize) * gs));
                 drawExternalLabel(
                     ctx,
                     comp.props?.label || 'P',
@@ -1905,7 +2077,7 @@ function drawPrimitive(ctx, comp, opts) {
                     gs,
                     sx,
                     sy,
-                    { fontPx: Math.round(gs * 1.15), color: '#e2e8f0', pad: 3, fontWeight: 'bold', fontFamily: 'monospace' }
+                    { fontPx, color: '#e2e8f0', pad: 3, fontWeight: 'bold', fontFamily: 'monospace' }
                 );
             }
             break;
@@ -1913,9 +2085,10 @@ function drawPrimitive(ctx, comp, opts) {
 
         case 'TEXT': {
             const text = String(comp.props?.text || 'LABEL');
-            const fontSize = Math.max(8, Math.min(512, Number(comp.props?.fontSize) || 16));
+            const textSize = Math.max(0.5, Math.min(64, Number(comp.props?.textSize) || 2));
+            const fontPx = Math.max(6, Math.round(textSize * gs));
             ctx.fillStyle = '#cbd5e1';
-            ctx.font = `700 ${fontSize}px sans-serif`;
+            ctx.font = `700 ${fontPx}px sans-serif`;
             drawUprightText(ctx, text, 0, 2, sx, sy, 'left', 'top');
             break;
         }
@@ -1947,6 +2120,12 @@ function drawModuleInstance(ctx, comp, opts) {
         isSelected,
         showInternals,
         showModuleLabels,
+        moduleLabelPos,
+        moduleLabelPlacement,
+        moduleLabelSize,
+        showCompLabels,
+        compLabelSide,
+        compLabelSize,
         showModuleBg,
         showSwitchInternals,
         showInputBg,
@@ -2019,6 +2198,12 @@ function drawModuleInstance(ctx, comp, opts) {
             selection: null,
             showInternals: effectiveXRay,
             showModuleLabels,
+            moduleLabelPos,
+            moduleLabelPlacement,
+            moduleLabelSize,
+            showCompLabels,
+            compLabelSide,
+            compLabelSize,
             showModuleBg,
             showSwitchInternals,
             showInputBg,
@@ -2036,14 +2221,14 @@ function drawModuleInstance(ctx, comp, opts) {
     }
 
     if (effectiveGridPx >= 3) {
+        let labelDrawnInfo = null;
         if (effectiveShowLabel) {
-            const title = comp.props?.label ? `${mod.name} (${comp.props.label})` : mod.name;
-            const titleBoost = metrics.scale > 1 ? Math.min(2.0, Math.sqrt(metrics.scale)) : 1;
-            ctx.fillStyle = canXRay ? 'rgba(226, 232, 240, 0.78)' : '#f8fafc';
-            ctx.font = `bold ${Math.max(9, Math.min(22, Math.round(gs * 1.45 * titleBoost)))}px sans-serif`;
-            const titleY = canXRay ? (sy === -1 ? bh - 4 : 4) : bh / 2 - (isEmulated ? 7 * sy : 0);
-            const titleBase = canXRay ? (sy === -1 ? 'bottom' : 'top') : 'middle';
-            drawUprightText(ctx, title, bw / 2, titleY, sx, sy, 'center', titleBase);
+            const customLabel = (comp.props?.label || '').trim();
+            const title = customLabel || mod.name;
+            const effPos = (comp.labelPos && comp.labelPos !== 'inherit') ? comp.labelPos : moduleLabelPos;
+            const effPlace = (comp.labelPlacement && comp.labelPlacement !== 'inherit') ? comp.labelPlacement : moduleLabelPlacement;
+            const fontPx = Math.max(7, Math.round(resolveLabelSizeUnits(comp, moduleLabelSize) * gs));
+            labelDrawnInfo = drawModuleLabel(ctx, title, bw, bh, effPos, effPlace, fontPx, gs, sx, sy, canXRay, isEmulated);
         }
 
         if (effectiveShowScaleTag && metrics.shift !== 0 && bw >= 22 && bh >= 16) {
@@ -2051,11 +2236,17 @@ function drawModuleInstance(ctx, comp, opts) {
             const tagFont = Math.max(7, Math.min(11, Math.round(gs * 0.95)));
             ctx.fillStyle = 'rgba(148, 163, 184, 0.8)';
             ctx.font = `600 ${tagFont}px monospace`;
-            const tagX = sx === -1 ? 4 : bw - 4;
-            const tagY = sy === -1 ? 3 : bh - 3;
-            const tagAlign = sx === -1 ? 'left' : 'right';
-            const tagBase = sy === -1 ? 'top' : 'bottom';
-            drawUprightText(ctx, scaleText, tagX, tagY, sx, sy, tagAlign, tagBase);
+            const labelBlocksBottomRight =
+                labelDrawnInfo &&
+                labelDrawnInfo.effPos === 'bottom-right' &&
+                !labelDrawnInfo.isOutside;
+            const vLeft = sx === -1 ? bw : 0;
+            const vRight = sx === -1 ? 0 : bw;
+            const vBottom = sy === -1 ? 0 : bh;
+            const tagX = labelBlocksBottomRight ? vLeft + 4 * sx : vRight - 4 * sx;
+            const tagY = vBottom - 3 * sy;
+            const tagAlign = labelBlocksBottomRight ? 'left' : 'right';
+            drawVisualText(ctx, scaleText, tagX, tagY, sx, sy, tagAlign, 'bottom');
         }
 
         if (isEmulated) {

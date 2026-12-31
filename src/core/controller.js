@@ -33,7 +33,7 @@ import { clampDataBits, formatWord, loHiToBigInt, bigIntToLoHi, parseHexDump } f
 import { STANDARD_MODULES, STANDARD_MODULE_LIST, isStandardModule } from '../library/index.js';
 import { EMULATORS } from '../emulators/index.js';
 
-const STORAGE_KEY = 'lsim_project_v9';
+const STORAGE_KEY = 'lsim_project_v10';
 const CLIPBOARD_STORAGE_KEY = 'lsim_clipboard_v1';
 const FRAME_SIM_BUDGET_MS = 10; // Caps simulation CPU time per frame so 60 FPS UI never freezes
 
@@ -80,6 +80,12 @@ export class SimulatorController {
         this.wireFlipCorner = false;
         this.showInternals = false;
         this.showModuleLabels = true;
+        this.moduleLabelPos = 'auto';
+        this.moduleLabelPlacement = 'inside';
+        this.moduleLabelSize = 1.5;
+        this.showCompLabels = true;
+        this.compLabelSide = 'top';
+        this.compLabelSize = 1.5;
         this.showModuleBg = true;
         this.showSwitchInternals = false;
         this.showInputBg = true;
@@ -216,6 +222,12 @@ export class SimulatorController {
             showSwitchInternals: !!this.showSwitchInternals,
             showInputBg: !!this.showInputBg,
             showModuleLabels: !!this.showModuleLabels,
+            moduleLabelPos: this.moduleLabelPos,
+            moduleLabelPlacement: this.moduleLabelPlacement,
+            moduleLabelSize: this.moduleLabelSize,
+            showCompLabels: !!this.showCompLabels,
+            compLabelSide: this.compLabelSide,
+            compLabelSize: this.compLabelSize,
             showScaleTags: !!this.showScaleTags,
             transistorFx: this.transistorFx,
             activeModuleId: this.activeModuleId,
@@ -253,6 +265,17 @@ export class SimulatorController {
         if (typeof s.showSwitchInternals === 'boolean') this.showSwitchInternals = s.showSwitchInternals;
         if (typeof s.showInputBg === 'boolean') this.showInputBg = s.showInputBg;
         if (typeof s.showModuleLabels === 'boolean') this.showModuleLabels = s.showModuleLabels;
+        const validModPos = ['auto', 'center', 'top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'];
+        if (validModPos.includes(s.moduleLabelPos)) this.moduleLabelPos = s.moduleLabelPos;
+        if (['inside', 'outside'].includes(s.moduleLabelPlacement)) this.moduleLabelPlacement = s.moduleLabelPlacement;
+        if (Number.isFinite(Number(s.moduleLabelSize)) && Number(s.moduleLabelSize) > 0) {
+            this.moduleLabelSize = Math.max(0.5, Math.min(16, Number(s.moduleLabelSize)));
+        }
+        if (typeof s.showCompLabels === 'boolean') this.showCompLabels = s.showCompLabels;
+        if (['top', 'bottom', 'left', 'right'].includes(s.compLabelSide)) this.compLabelSide = s.compLabelSide;
+        if (Number.isFinite(Number(s.compLabelSize)) && Number(s.compLabelSize) > 0) {
+            this.compLabelSize = Math.max(0.5, Math.min(16, Number(s.compLabelSize)));
+        }
         if (typeof s.showScaleTags === 'boolean') this.showScaleTags = s.showScaleTags;
         if (['off', 'conduction', 'pulse'].includes(s.transistorFx)) this.transistorFx = s.transistorFx;
         if (s.activeModuleId && resolveModuleDef(this.project, s.activeModuleId, STANDARD_MODULES)) {
@@ -1131,6 +1154,17 @@ export class SimulatorController {
         if (patch.xrayMode !== undefined) comp.xrayMode = patch.xrayMode;
         if (patch.bgMode !== undefined) comp.bgMode = patch.bgMode;
         if (patch.labelMode !== undefined) comp.labelMode = patch.labelMode;
+        if (patch.labelPos !== undefined) comp.labelPos = patch.labelPos;
+        if (patch.labelPlacement !== undefined) comp.labelPlacement = patch.labelPlacement;
+        if (patch.labelSide !== undefined) comp.labelSide = patch.labelSide;
+        if (patch.labelSize !== undefined) {
+            if (patch.labelSize === null || patch.labelSize === 'inherit') {
+                comp.labelSize = null;
+            } else {
+                const n = Number(patch.labelSize);
+                if (Number.isFinite(n) && n > 0) comp.labelSize = Math.max(0.5, Math.min(16, n));
+            }
+        }
         if (patch.scaleTagMode !== undefined) comp.scaleTagMode = patch.scaleTagMode;
         if (patch.fxMode !== undefined) comp.fxMode = patch.fxMode;
         if (patch.props) {
@@ -1421,9 +1455,6 @@ export class SimulatorController {
         this._emitUi();
     }
 
-    setArrowStep(val) {
-        this.setGridSnap(val);
-    }
 
     setClockHz(val) {
         const n = Number(val);
@@ -1442,6 +1473,50 @@ export class SimulatorController {
 
     toggleShowModuleLabels() {
         this.showModuleLabels = !this.showModuleLabels;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    setModuleLabelPos(pos) {
+        const valid = ['auto', 'center', 'top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'];
+        if (!valid.includes(pos)) return;
+        this.moduleLabelPos = pos;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    setModuleLabelPlacement(placement) {
+        if (!['inside', 'outside'].includes(placement)) return;
+        this.moduleLabelPlacement = placement;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    setModuleLabelSize(val) {
+        const n = Number(val);
+        if (!Number.isFinite(n) || n <= 0) return;
+        this.moduleLabelSize = Math.max(0.5, Math.min(16, Math.round(n * 4) / 4));
+        this._saveProject();
+        this._emitUi();
+    }
+
+    toggleShowCompLabels() {
+        this.showCompLabels = !this.showCompLabels;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    setCompLabelSide(side) {
+        if (!['top', 'bottom', 'left', 'right'].includes(side)) return;
+        this.compLabelSide = side;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    setCompLabelSize(val) {
+        const n = Number(val);
+        if (!Number.isFinite(n) || n <= 0) return;
+        this.compLabelSize = Math.max(0.5, Math.min(16, Math.round(n * 4) / 4));
         this._saveProject();
         this._emitUi();
     }
@@ -2657,6 +2732,12 @@ export class SimulatorController {
                 ghost: this.ghost,
                 showInternals: this.showInternals,
                 showModuleLabels: this.showModuleLabels,
+                moduleLabelPos: this.moduleLabelPos,
+                moduleLabelPlacement: this.moduleLabelPlacement,
+                moduleLabelSize: this.moduleLabelSize,
+                showCompLabels: this.showCompLabels,
+                compLabelSide: this.compLabelSide,
+                compLabelSize: this.compLabelSize,
                 showModuleBg: this.showModuleBg,
                 showSwitchInternals: this.showSwitchInternals,
                 showInputBg: this.showInputBg,
@@ -2850,12 +2931,17 @@ export class SimulatorController {
             stepMode: this.stepMode,
             simRate: this.simRate,
             gridSnap: this.gridSnap,
-            arrowStep: this.gridSnap,
             clockHz: this.clockHz,
             clockCount: this.compilation?.clocks?.length || 0,
             hotkeyOverrides,
             showInternals: this.showInternals,
             showModuleLabels: this.showModuleLabels,
+            moduleLabelPos: this.moduleLabelPos,
+            moduleLabelPlacement: this.moduleLabelPlacement,
+            moduleLabelSize: this.moduleLabelSize,
+            showCompLabels: this.showCompLabels,
+            compLabelSide: this.compLabelSide,
+            compLabelSize: this.compLabelSize,
             showModuleBg: this.showModuleBg,
             showSwitchInternals: this.showSwitchInternals,
             showInputBg: this.showInputBg,

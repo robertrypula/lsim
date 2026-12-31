@@ -206,7 +206,7 @@ export const PRIMITIVES = {
         short: 'TXT',
         shortcut: 't',
         dynamicLayout: true,
-        defaultProps: () => ({ text: 'LABEL', fontSize: 16 }),
+        defaultProps: () => ({ text: 'LABEL', textSize: 2 }),
     },
 };
 
@@ -370,13 +370,10 @@ export function getPrimitiveLayout(comp) {
 
     if (comp.moduleId === 'LED_PROBE') {
         const lead = Math.max(0, Math.min(64, props.lead ?? 1));
-        let radiusUnits;
-        if (props.radius !== undefined && Number.isFinite(Number(props.radius))) {
-            radiusUnits = Math.max(0.5, Math.min(64, Number(props.radius)));
-        } else {
-            const sizeKey = props.size || 'md';
-            radiusUnits = sizeKey === 'sm' ? 1.0 : sizeKey === 'lg' ? 2.0 : 1.5;
-        }
+        const rawRadius = Number(props.radius);
+        const radiusUnits = Number.isFinite(rawRadius)
+            ? Math.max(0.5, Math.min(64, rawRadius))
+            : 1.5;
         const centerX = lead === 0 ? 0 : lead + radiusUnits;
         const minX = lead === 0 ? -radiusUnits : 0;
         const maxX = centerX + radiusUnits;
@@ -597,9 +594,9 @@ export function getPrimitiveLayout(comp) {
 
     if (comp.moduleId === 'TEXT') {
         const text = String(props.text || 'NOTE');
-        const fontSize = Math.max(8, Math.min(512, Number(props.fontSize) || 16));
-        const width = Math.max(4, Math.ceil((text.length * fontSize * 0.65) / 8));
-        const height = Math.max(2, Math.ceil((fontSize * 1.4) / 8));
+        const textSize = Math.max(0.5, Math.min(64, Number(props.textSize) || 2));
+        const width = Math.max(2, Math.ceil(text.length * textSize * 0.65));
+        const height = Math.max(1, Math.ceil(textSize * 1.4));
         return {
             pins: [],
             width,

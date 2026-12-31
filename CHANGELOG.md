@@ -2,6 +2,23 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.15] - 2026-12-31
+
+### Breaking (Storage Schema v10)
+- Bumped `localStorage` project key to `lsim_project_v10` (clear old browser session / re-export JSON if migrating from earlier builds).
+- Stored `TEXT` note size natively as `textSize` (grid units, default `2`) instead of `fontSize` in pixels, and removed legacy `LED_PROBE` `size` and `arrowStep` fallbacks.
+
+### Added
+- **Separate Module Labels & Component Labels (`src/core/controller.js`, `src/core/renderer.js`, `src/ui/Toolbar.vue`, `src/ui/Inspector.vue`):**
+  - Split global label controls into **`Labels → [Modules | ▾]`** and **`Labels → [Components | ▾]`** split buttons with teleported popovers (never clipped by the Ribbon scroll strip).
+  - **Module Labels:** Custom `Label` now **replaces** the module name on canvas (no brackets). Added global + per-module **Position** (`Auto` + 9-point anchor grid: center, 4 edges, 4 corners), **Placement** (`Inside` | `Outside`), and **Font Size** (`0.5`–`16` grid units). Corner Scale badge automatically shifts to bottom-left when a label sits inside bottom-right.
+  - **Component Labels:** Added global + per-component **Visibility**, **Side** (`Top | Bottom | Left | Right`), and **Font Size** (`0.5`–`16` grid units) across `INPUT_SWITCH`, `BUTTON`, `CLOCK`, `LED_PROBE`, `SEVEN_SEG`, `BUS_DISPLAY`, `PORT`, `ROM`, and `RAM`.
+- **X-Ray Split-Pairs & Clearer Ribbon Section Hierarchy (`src/ui/Toolbar.vue`):**
+  - Grouped `View → X-Ray` into two seamless split-button pairs (**`[Modules | BG]`** and **`[Inputs | BG]`**) separated by a clean gap instead of an inline divider.
+  - Strengthened top-level Ribbon section dividers (`.sep`) so primary sections (`X-Ray`, `Labels`, `Display`, `Activity`, `Panels`) stand out clearly from sub-controls.
+
+---
+
 ## [0.10.14] - 2026-12-31
 
 ### Added

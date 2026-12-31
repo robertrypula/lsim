@@ -33,6 +33,12 @@ const emit = defineEmits([
     'resetStates',
     'toggleShowInternals',
     'toggleShowModuleLabels',
+    'setModuleLabelPos',
+    'setModuleLabelPlacement',
+    'setModuleLabelSize',
+    'toggleShowCompLabels',
+    'setCompLabelSide',
+    'setCompLabelSize',
     'toggleShowModuleBg',
     'toggleShowSwitchInternals',
     'toggleShowInputBg',
@@ -144,7 +150,31 @@ const tabFade = useScrollFade(tabRowRef, 'x');
 const stripFade = useScrollFade(stripRef, 'x');
 const fileInput = ref(null);
 
+const MODULE_LABEL_ANCHORS = [
+    { id: 'top-left', glyph: '↖', title: 'Top-Left' },
+    { id: 'top', glyph: '↑', title: 'Top' },
+    { id: 'top-right', glyph: '↗', title: 'Top-Right' },
+    { id: 'left', glyph: '←', title: 'Left' },
+    { id: 'center', glyph: '•', title: 'Center' },
+    { id: 'right', glyph: '→', title: 'Right' },
+    { id: 'bottom-left', glyph: '↙', title: 'Bottom-Left' },
+    { id: 'bottom', glyph: '↓', title: 'Bottom' },
+    { id: 'bottom-right', glyph: '↘', title: 'Bottom-Right' },
+];
+
+const COMP_LABEL_SIDES = [
+    { id: 'top', label: 'Top' },
+    { id: 'bottom', label: 'Bottom' },
+    { id: 'left', label: 'Left' },
+    { id: 'right', label: 'Right' },
+];
+
 const stepMenuOpen = ref(false);
+const openPopover = ref(null); // 'modLabels' | 'compLabels' | null
+const popoverPos = ref({ top: 0, left: 0 });
+const modLabelSplitRef = ref(null);
+const compLabelSplitRef = ref(null);
+const popoverElRef = ref(null);
 const pulseSimTarget = ref('');
 let pulseTimer = null;
 
@@ -180,6 +210,7 @@ const deltaPillSlow = computed(() => props.ui.simRate <= 60);
 watch(
     () => props.activeTab,
     () => {
+        openPopover.value = null;
         nextTick(() => {
             if (stripRef.value) stripRef.value.scrollLeft = 0;
             stripFade.update();
@@ -225,27 +256,66 @@ function jumpToSimControl(target) {
     });
 }
 
+function toggleLabelPopover(kind) {
+    if (openPopover.value === kind) {
+        openPopover.value = null;
+        return;
+    }
+    stepMenuOpen.value = false;
+    const anchorEl = kind === 'modLabels' ? modLabelSplitRef.value : compLabelSplitRef.value;
+    if (!anchorEl) return;
+    const rect = anchorEl.getBoundingClientRect();
+    const popW = kind === 'modLabels' ? 234 : 226;
+    const left = Math.max(8, Math.min(window.innerWidth - popW - 8, rect.left));
+    popoverPos.value = { top: Math.round(rect.bottom + 5), left: Math.round(left) };
+    openPopover.value = kind;
+}
+
+function stepGlobalModLabelSize(delta) {
+    const next = Math.max(0.5, Math.min(16, Math.round((props.ui.moduleLabelSize + delta) * 4) / 4));
+    emit('setModuleLabelSize', next);
+}
+
+function stepGlobalCompLabelSize(delta) {
+    const next = Math.max(0.5, Math.min(16, Math.round((props.ui.compLabelSize + delta) * 4) / 4));
+    emit('setCompLabelSize', next);
+}
+
+function closePopovers() {
+    openPopover.value = null;
+}
+
 function handleDocPointerDown(e) {
-    if (!stepMenuOpen.value) return;
-    if (stepSplitRef.value && !stepSplitRef.value.contains(e.target)) {
+    if (stepMenuOpen.value && stepSplitRef.value && !stepSplitRef.value.contains(e.target)) {
         stepMenuOpen.value = false;
+    }
+    if (openPopover.value) {
+        const inMod = modLabelSplitRef.value?.contains(e.target);
+        const inComp = compLabelSplitRef.value?.contains(e.target);
+        const inPop = popoverElRef.value?.contains(e.target);
+        if (!inMod && !inComp && !inPop) {
+            openPopover.value = null;
+        }
     }
 }
 
 function handleDocKeyDown(e) {
-    if (stepMenuOpen.value && e.key === 'Escape') {
-        stepMenuOpen.value = false;
+    if (e.key === 'Escape') {
+        if (stepMenuOpen.value) stepMenuOpen.value = false;
+        if (openPopover.value) openPopover.value = null;
     }
 }
 
 onMounted(() => {
     window.addEventListener('pointerdown', handleDocPointerDown);
     window.addEventListener('keydown', handleDocKeyDown);
+    window.addEventListener('resize', closePopovers);
 });
 
 onBeforeUnmount(() => {
     window.removeEventListener('pointerdown', handleDocPointerDown);
     window.removeEventListener('keydown', handleDocKeyDown);
+    window.removeEventListener('resize', closePopovers);
     if (pulseTimer) clearTimeout(pulseTimer);
 });
 
@@ -567,7 +637,7 @@ function handleFile(e) {
                 >
                     ‹
                 </button>
-                <div ref="stripRef" class="ribbon-strip no-scrollbar">
+                <div ref="stripRef" class="ribbon-strip no-scrollbar" @scroll="closePopovers">
                     <!-- FILE TAB -->
                     <template v-if="activeTab === 'file'">
                         <div class="rgroup">
@@ -721,57 +791,96 @@ function handleFile(e) {
                     <template v-else-if="activeTab === 'view'">
                         <div class="rgroup">
                             <span class="rgroup-lbl">X-Ray</span>
-                            <button
-                                class="btn rbtn"
-                                :class="{ active: ui.showInternals }"
-                                title="Show internal DTL schematics inside submodules (overridable per module)"
-                                @click="emit('toggleShowInternals')"
-                            >
-                                Modules
-                            </button>
-                            <button
-                                class="btn rbtn"
-                                :class="{ active: ui.showInternals && ui.showModuleBg }"
-                                :disabled="!ui.showInternals"
-                                title="Toggle background fill inside X-Rayed submodules (active when Modules X-Ray is on)"
-                                @click="emit('toggleShowModuleBg')"
-                            >
-                                Modules BG
-                            </button>
+                            <div class="split-pair">
+                                <button
+                                    class="btn rbtn pair-left"
+                                    :class="{ active: ui.showInternals }"
+                                    title="Show internal DTL schematics inside submodules (overridable per module)"
+                                    @click="emit('toggleShowInternals')"
+                                >
+                                    Modules
+                                </button>
+                                <button
+                                    class="btn rbtn pair-right"
+                                    :class="{ active: ui.showInternals && ui.showModuleBg }"
+                                    :disabled="!ui.showInternals"
+                                    title="Background fill inside X-Rayed submodules (active when Modules X-Ray is on)"
+                                    @click="emit('toggleShowModuleBg')"
+                                >
+                                    BG
+                                </button>
+                            </div>
 
-                            <div class="mini-sep"></div>
+                            <div class="split-pair">
+                                <button
+                                    class="btn rbtn pair-left"
+                                    :class="{ active: ui.showSwitchInternals }"
+                                    title="Show internal pull-up & switch-to-GND schematic inside switches and push buttons (overridable per input)"
+                                    @click="emit('toggleShowSwitchInternals')"
+                                >
+                                    Inputs
+                                </button>
+                                <button
+                                    class="btn rbtn pair-right"
+                                    :class="{ active: ui.showSwitchInternals && ui.showInputBg }"
+                                    :disabled="!ui.showSwitchInternals"
+                                    title="Background fill inside X-Rayed switches and push buttons (active when Inputs X-Ray is on)"
+                                    @click="emit('toggleShowInputBg')"
+                                >
+                                    BG
+                                </button>
+                            </div>
+                        </div>
 
-                            <button
-                                class="btn rbtn"
-                                :class="{ active: ui.showSwitchInternals }"
-                                title="Show internal pull-up resistor & switch-to-GND schematic inside switches and push buttons (overridable per input)"
-                                @click="emit('toggleShowSwitchInternals')"
-                            >
-                                Inputs
-                            </button>
-                            <button
-                                class="btn rbtn"
-                                :class="{ active: ui.showSwitchInternals && ui.showInputBg }"
-                                :disabled="!ui.showSwitchInternals"
-                                title="Toggle background fill inside X-Rayed switches and push buttons (active when Inputs X-Ray is on)"
-                                @click="emit('toggleShowInputBg')"
-                            >
-                                Inputs BG
-                            </button>
+                        <div class="sep"></div>
+
+                        <div class="rgroup">
+                            <span class="rgroup-lbl">Labels</span>
+                            <div ref="modLabelSplitRef" class="split-pair">
+                                <button
+                                    class="btn rbtn pair-left"
+                                    :class="{ active: ui.showModuleLabels }"
+                                    title="Toggle module labels globally (overridable per module)"
+                                    @click="emit('toggleShowModuleLabels')"
+                                >
+                                    Modules
+                                </button>
+                                <button
+                                    class="btn rbtn pair-caret"
+                                    :class="{ active: openPopover === 'modLabels' }"
+                                    title="Module label position, placement, and font size"
+                                    aria-label="Module label settings"
+                                    @click.stop="toggleLabelPopover('modLabels')"
+                                >
+                                    ▾
+                                </button>
+                            </div>
+
+                            <div ref="compLabelSplitRef" class="split-pair">
+                                <button
+                                    class="btn rbtn pair-left"
+                                    :class="{ active: ui.showCompLabels }"
+                                    title="Toggle component labels globally (switches, LEDs, displays, ports, memory)"
+                                    @click="emit('toggleShowCompLabels')"
+                                >
+                                    Components
+                                </button>
+                                <button
+                                    class="btn rbtn pair-caret"
+                                    :class="{ active: openPopover === 'compLabels' }"
+                                    title="Component label side and font size"
+                                    aria-label="Component label settings"
+                                    @click.stop="toggleLabelPopover('compLabels')"
+                                >
+                                    ▾
+                                </button>
+                            </div>
                         </div>
 
                         <div class="sep"></div>
 
                         <div class="rgroup">
                             <span class="rgroup-lbl">Display</span>
-                            <button
-                                class="btn rbtn"
-                                :class="{ active: ui.showModuleLabels }"
-                                title="Toggle labels on components and modules (overridable per component)"
-                                @click="emit('toggleShowModuleLabels')"
-                            >
-                                Labels
-                            </button>
                             <button
                                 class="btn rbtn"
                                 :class="{ active: ui.showScaleTags }"
@@ -834,6 +943,130 @@ function handleFile(e) {
         </div>
 
         <input ref="fileInput" type="file" accept=".json" style="display: none" @change="handleFile" />
+
+        <Teleport to="body">
+            <div
+                v-if="openPopover === 'modLabels'"
+                ref="popoverElRef"
+                class="label-popover"
+                :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '234px' }"
+            >
+                <div class="pop-head">
+                    <span class="pop-title">Module Labels</span>
+                    <button
+                        v-if="ui.moduleLabelPos !== 'auto' || ui.moduleLabelPlacement !== 'inside' || ui.moduleLabelSize !== 1.5"
+                        class="pop-reset"
+                        @click="
+                            emit('setModuleLabelPos', 'auto');
+                            emit('setModuleLabelPlacement', 'inside');
+                            emit('setModuleLabelSize', 1.5);
+                        "
+                    >
+                        Reset
+                    </button>
+                </div>
+
+                <div class="pop-section">
+                    <span class="pop-lbl">Position</span>
+                    <button
+                        class="btn pop-auto-btn"
+                        :class="{ active: ui.moduleLabelPos === 'auto' }"
+                        title="Center when closed, Top when X-Rayed"
+                        @click="emit('setModuleLabelPos', 'auto')"
+                    >
+                        Auto (Center / Top in X-Ray)
+                    </button>
+                    <div class="anchor-grid">
+                        <button
+                            v-for="a in MODULE_LABEL_ANCHORS"
+                            :key="a.id"
+                            class="btn anchor-cell"
+                            :class="{ active: ui.moduleLabelPos === a.id }"
+                            :title="a.title"
+                            @click="emit('setModuleLabelPos', a.id)"
+                        >
+                            {{ a.glyph }}
+                        </button>
+                    </div>
+                </div>
+
+                <div class="pop-section">
+                    <span class="pop-lbl">Edge / Corner Placement</span>
+                    <div class="pop-duo">
+                        <button
+                            class="btn"
+                            :disabled="ui.moduleLabelPos === 'center'"
+                            :class="{ active: ui.moduleLabelPlacement === 'inside' }"
+                            @click="emit('setModuleLabelPlacement', 'inside')"
+                        >
+                            Inside
+                        </button>
+                        <button
+                            class="btn"
+                            :disabled="ui.moduleLabelPos === 'center'"
+                            :class="{ active: ui.moduleLabelPlacement === 'outside' }"
+                            @click="emit('setModuleLabelPlacement', 'outside')"
+                        >
+                            Outside
+                        </button>
+                    </div>
+                </div>
+
+                <div class="pop-section">
+                    <span class="pop-lbl">Font Size (grid units)</span>
+                    <div class="pop-stepper">
+                        <button class="pop-step-btn" :disabled="ui.moduleLabelSize <= 0.5" @click="stepGlobalModLabelSize(-0.25)">−</button>
+                        <span class="pop-step-val">{{ ui.moduleLabelSize }}</span>
+                        <button class="pop-step-btn" :disabled="ui.moduleLabelSize >= 16" @click="stepGlobalModLabelSize(0.25)">+</button>
+                    </div>
+                </div>
+            </div>
+
+            <div
+                v-if="openPopover === 'compLabels'"
+                ref="popoverElRef"
+                class="label-popover"
+                :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '226px' }"
+            >
+                <div class="pop-head">
+                    <span class="pop-title">Component Labels</span>
+                    <button
+                        v-if="ui.compLabelSide !== 'top' || ui.compLabelSize !== 1.5"
+                        class="pop-reset"
+                        @click="
+                            emit('setCompLabelSide', 'top');
+                            emit('setCompLabelSize', 1.5);
+                        "
+                    >
+                        Reset
+                    </button>
+                </div>
+
+                <div class="pop-section">
+                    <span class="pop-lbl">Default Side</span>
+                    <div class="pop-quad">
+                        <button
+                            v-for="s in COMP_LABEL_SIDES"
+                            :key="s.id"
+                            class="btn"
+                            :class="{ active: ui.compLabelSide === s.id }"
+                            @click="emit('setCompLabelSide', s.id)"
+                        >
+                            {{ s.label }}
+                        </button>
+                    </div>
+                </div>
+
+                <div class="pop-section">
+                    <span class="pop-lbl">Font Size (grid units)</span>
+                    <div class="pop-stepper">
+                        <button class="pop-step-btn" :disabled="ui.compLabelSize <= 0.5" @click="stepGlobalCompLabelSize(-0.25)">−</button>
+                        <span class="pop-step-val">{{ ui.compLabelSize }}</span>
+                        <button class="pop-step-btn" :disabled="ui.compLabelSize >= 16" @click="stepGlobalCompLabelSize(0.25)">+</button>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
     </header>
 </template>
 
@@ -1208,9 +1441,47 @@ function handleFile(e) {
 }
 .sep {
     width: 1px;
-    height: 20px;
-    background: var(--border);
+    height: 24px;
+    background: #475569;
+    margin: 0 5px;
     flex-shrink: 0;
+}
+.split-pair {
+    display: inline-flex;
+    align-items: stretch;
+    flex-shrink: 0;
+}
+.pair-left {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+.pair-left:hover,
+.pair-left.active {
+    position: relative;
+    z-index: 1;
+}
+.pair-right,
+.pair-caret {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+    margin-left: -1px;
+}
+.pair-right {
+    padding: 0 6px;
+    font-size: 11px;
+}
+.pair-caret {
+    width: 20px;
+    padding: 0;
+    font-size: 11px;
+    color: var(--muted);
+}
+.pair-right:hover:not(:disabled),
+.pair-right.active,
+.pair-caret:hover,
+.pair-caret.active {
+    position: relative;
+    z-index: 2;
 }
 .mini-sep {
     width: 1px;
@@ -1335,5 +1606,117 @@ function handleFile(e) {
     background: rgba(239, 68, 68, 0.18);
     border: 1px solid rgba(239, 68, 68, 0.65);
     color: #fca5a5;
+}
+</style>
+
+<style>
+.label-popover {
+    position: fixed;
+    z-index: 95;
+    padding: 10px;
+    background: #0f172a;
+    border: 1px solid #475569;
+    border-radius: 8px;
+    box-shadow: 0 14px 34px rgba(2, 6, 23, 0.78);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.pop-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.pop-title {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #e2e8f0;
+}
+.pop-reset {
+    background: transparent;
+    border: none;
+    color: var(--accent);
+    font-size: 11px;
+    cursor: pointer;
+    padding: 0;
+}
+.pop-reset:hover {
+    text-decoration: underline;
+}
+.pop-section {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+.pop-lbl {
+    font-size: 10.5px;
+    color: var(--muted);
+}
+.pop-auto-btn {
+    width: 100%;
+    height: 24px;
+    font-size: 11px;
+}
+.anchor-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3px;
+}
+.anchor-cell {
+    height: 24px;
+    padding: 0;
+    font-size: 12px;
+    font-weight: 700;
+}
+.pop-duo {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+}
+.pop-duo .btn,
+.pop-quad .btn {
+    height: 24px;
+    padding: 0 4px;
+    font-size: 11px;
+}
+.pop-quad {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 3px;
+}
+.pop-stepper {
+    display: flex;
+    align-items: center;
+    height: 26px;
+    background: #162032;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    overflow: hidden;
+}
+.pop-step-btn {
+    width: 28px;
+    height: 100%;
+    background: #1e293b;
+    border: none;
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.pop-step-btn:hover:not(:disabled) {
+    background: #334155;
+}
+.pop-step-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+.pop-step-val {
+    flex: 1;
+    text-align: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11.5px;
+    color: var(--text);
 }
 </style>

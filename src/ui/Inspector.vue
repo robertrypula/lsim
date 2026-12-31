@@ -42,6 +42,24 @@ const LABEL_SIDES = [
     { value: 'right', label: 'Right' },
 ];
 
+const MODULE_LABEL_ANCHORS = [
+    { id: 'top-left', glyph: '↖', title: 'Top-Left' },
+    { id: 'top', glyph: '↑', title: 'Top' },
+    { id: 'top-right', glyph: '↗', title: 'Top-Right' },
+    { id: 'left', glyph: '←', title: 'Left' },
+    { id: 'center', glyph: '•', title: 'Center' },
+    { id: 'right', glyph: '→', title: 'Right' },
+    { id: 'bottom-left', glyph: '↙', title: 'Bottom-Left' },
+    { id: 'bottom', glyph: '↓', title: 'Bottom' },
+    { id: 'bottom-right', glyph: '↘', title: 'Bottom-Right' },
+];
+
+const PLACEMENT_MODES = [
+    { value: 'inherit', label: 'Inherit' },
+    { value: 'inside', label: 'Inside' },
+    { value: 'outside', label: 'Outside' },
+];
+
 const FX_OVERRIDE_MODES = [
     { value: 'inherit', label: 'Inherit' },
     { value: 'off', label: 'Minimal' },
@@ -118,14 +136,41 @@ const effectiveSelectedXRay = computed(() => {
     return false;
 });
 
+const isLabelSideOverridden = computed(() => {
+    const s = props.ui.selectedComponent?.labelSide;
+    return !!s && s !== 'inherit';
+});
+
 const effectiveLabelSide = computed(() => {
     const c = props.ui.selectedComponent;
-    if (!c) return 'top';
-    if (c.props?.labelSide) return c.props.labelSide;
-    if ((c.moduleId === 'SEVEN_SEG' || c.moduleId === 'BUS_DISPLAY') && c.props?.pinSide === 'top') {
-        return 'bottom';
-    }
-    return 'top';
+    if (!c) return props.ui.compLabelSide || 'top';
+    if (c.labelSide && c.labelSide !== 'inherit') return c.labelSide;
+    return props.ui.compLabelSide || 'top';
+});
+
+const isModuleLabelPosOverridden = computed(() => {
+    const p = props.ui.selectedComponent?.labelPos;
+    return !!p && p !== 'inherit';
+});
+
+const effectiveModuleLabelPos = computed(() => {
+    const c = props.ui.selectedComponent;
+    if (!c) return props.ui.moduleLabelPos || 'auto';
+    if (c.labelPos && c.labelPos !== 'inherit') return c.labelPos;
+    return props.ui.moduleLabelPos || 'auto';
+});
+
+const isLabelSizeOverridden = computed(() => {
+    const v = Number(props.ui.selectedComponent?.labelSize);
+    return Number.isFinite(v) && v > 0;
+});
+
+const effectiveLabelSize = computed(() => {
+    const c = props.ui.selectedComponent;
+    if (!c) return 1.5;
+    const v = Number(c.labelSize);
+    if (Number.isFinite(v) && v > 0) return v;
+    return c.isPrimitive ? (props.ui.compLabelSize ?? 1.5) : (props.ui.moduleLabelSize ?? 1.5);
 });
 
 const selectedPrimScale = computed(() => {
@@ -145,9 +190,14 @@ const selectedModuleScaleLabel = computed(() =>
 );
 
 const selectedTextSizeUnits = computed(() => {
-    const px = Number(props.ui.selectedComponent?.props?.fontSize) || 16;
-    return Number((px / 8).toFixed(2));
+    const v = Number(props.ui.selectedComponent?.props?.textSize);
+    return Number.isFinite(v) && v > 0 ? v : 2;
 });
+
+function stepLabelSize(delta) {
+    const next = Math.max(0.5, Math.min(16, Math.round((effectiveLabelSize.value + delta) * 4) / 4));
+    emit('updateComp', { labelSize: next });
+}
 
 function stepPrimScale(dir) {
     const cur = selectedPrimScale.value;
@@ -162,9 +212,8 @@ function stepModuleScale(dir) {
 }
 
 function stepTextSize(deltaUnits) {
-    const curPx = Number(props.ui.selectedComponent?.props?.fontSize) || 16;
-    const nextUnits = Math.max(1, Math.min(64, Math.round((curPx / 8 + deltaUnits) * 2) / 2));
-    emit('updateComp', { props: { fontSize: Math.round(nextUnits * 8) } });
+    const next = Math.max(0.5, Math.min(64, Math.round((selectedTextSizeUnits.value + deltaUnits) * 2) / 2));
+    emit('updateComp', { props: { textSize: next } });
 }
 
 function stepLead(delta) {
@@ -271,43 +320,29 @@ function formatHz(hz) {
                             <button
                                 v-if="selectedTextSizeUnits !== 2"
                                 class="link-btn"
-                                @click="emit('updateComp', { props: { fontSize: 16 } })"
+                                @click="emit('updateComp', { props: { textSize: 2 } })"
                             >
                                 Reset
                             </button>
                         </div>
                         <div class="stepper">
-                            <button class="step-btn" :disabled="selectedTextSizeUnits <= 1" @click="stepTextSize(-0.5)">−</button>
+                            <button class="step-btn" :disabled="selectedTextSizeUnits <= 0.5" @click="stepTextSize(-0.5)">−</button>
                             <span class="step-val">{{ selectedTextSizeUnits }}</span>
                             <button class="step-btn" :disabled="selectedTextSizeUnits >= 64" @click="stepTextSize(0.5)">+</button>
                         </div>
                     </div>
                 </template>
 
-                <!-- Label field & placement -->
+                <!-- Label field, placement & font size -->
                 <template v-if="hasLabelField">
                     <div class="field">
-                        <label>Label</label>
+                        <label>{{ ui.selectedComponent.isPrimitive ? 'Label' : 'Custom Label' }}</label>
                         <input
                             class="input"
+                            :placeholder="ui.selectedComponent.isPrimitive ? '' : (ui.selectedModuleDef?.name || 'Module Name')"
                             :value="ui.selectedComponent.props?.label || ''"
                             @input="emit('updateComp', { props: { label: $event.target.value } })"
                         />
-                    </div>
-
-                    <div v-if="hasExternalLabelSide" class="field">
-                        <label>Label Side</label>
-                        <div class="scale-grid-4">
-                            <button
-                                v-for="s in LABEL_SIDES"
-                                :key="s.value"
-                                class="btn"
-                                :class="{ active: effectiveLabelSide === s.value }"
-                                @click="emit('updateComp', { props: { labelSide: s.value } })"
-                            >
-                                {{ s.label }}
-                            </button>
-                        </div>
                     </div>
 
                     <div class="field">
@@ -322,6 +357,113 @@ function formatHz(hz) {
                             >
                                 {{ m.label }}
                             </button>
+                        </div>
+                    </div>
+
+                    <!-- Primitive external Label Side (with Inherit) -->
+                    <div v-if="hasExternalLabelSide" class="field">
+                        <div class="dim-head">
+                            <label>Label Side</label>
+                            <button
+                                v-if="isLabelSideOverridden"
+                                class="link-btn"
+                                @click="emit('updateComp', { labelSide: 'inherit' })"
+                            >
+                                Inherit
+                            </button>
+                            <span v-else class="tiny-hint">global</span>
+                        </div>
+                        <div class="scale-grid-4">
+                            <button
+                                v-for="s in LABEL_SIDES"
+                                :key="s.value"
+                                class="btn"
+                                :class="{
+                                    active: effectiveLabelSide === s.value && isLabelSideOverridden,
+                                    inherited: effectiveLabelSide === s.value && !isLabelSideOverridden,
+                                }"
+                                @click="emit('updateComp', { labelSide: s.value })"
+                            >
+                                {{ s.label }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Module 9-point Label Position + Inside/Outside Placement -->
+                    <template v-if="!ui.selectedComponent.isPrimitive">
+                        <div class="field">
+                            <div class="dim-head">
+                                <label>Label Position</label>
+                                <button
+                                    v-if="isModuleLabelPosOverridden"
+                                    class="link-btn"
+                                    @click="emit('updateComp', { labelPos: 'inherit' })"
+                                >
+                                    Inherit
+                                </button>
+                                <span v-else class="tiny-hint">global</span>
+                            </div>
+                            <button
+                                class="btn full auto-pos-btn"
+                                :class="{
+                                    active: effectiveModuleLabelPos === 'auto' && isModuleLabelPosOverridden,
+                                    inherited: effectiveModuleLabelPos === 'auto' && !isModuleLabelPosOverridden,
+                                }"
+                                @click="emit('updateComp', { labelPos: 'auto' })"
+                            >
+                                Auto (Center / Top in X-Ray)
+                            </button>
+                            <div class="anchor-grid-insp">
+                                <button
+                                    v-for="a in MODULE_LABEL_ANCHORS"
+                                    :key="a.id"
+                                    class="btn anchor-btn-insp"
+                                    :class="{
+                                        active: effectiveModuleLabelPos === a.id && isModuleLabelPosOverridden,
+                                        inherited: effectiveModuleLabelPos === a.id && !isModuleLabelPosOverridden,
+                                    }"
+                                    :title="a.title"
+                                    @click="emit('updateComp', { labelPos: a.id })"
+                                >
+                                    {{ a.glyph }}
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="field">
+                            <label>Label Placement</label>
+                            <div class="tri-grid">
+                                <button
+                                    v-for="m in PLACEMENT_MODES"
+                                    :key="m.value"
+                                    class="btn"
+                                    :disabled="effectiveModuleLabelPos === 'center'"
+                                    :class="{ active: (ui.selectedComponent.labelPlacement || 'inherit') === m.value }"
+                                    @click="emit('updateComp', { labelPlacement: m.value })"
+                                >
+                                    {{ m.label }}
+                                </button>
+                            </div>
+                        </div>
+                    </template>
+
+                    <!-- Label Font Size (grid units, with Inherit) -->
+                    <div class="field">
+                        <div class="dim-head">
+                            <label>Label Size</label>
+                            <button
+                                v-if="isLabelSizeOverridden"
+                                class="link-btn"
+                                @click="emit('updateComp', { labelSize: null })"
+                            >
+                                Inherit
+                            </button>
+                            <span v-else class="tiny-hint">global</span>
+                        </div>
+                        <div class="stepper">
+                            <button class="step-btn" :disabled="effectiveLabelSize <= 0.5" @click="stepLabelSize(-0.25)">−</button>
+                            <span class="step-val">{{ effectiveLabelSize }}</span>
+                            <button class="step-btn" :disabled="effectiveLabelSize >= 16" @click="stepLabelSize(0.25)">+</button>
                         </div>
                     </div>
                 </template>
@@ -1111,6 +1253,27 @@ function formatHz(hz) {
     color: var(--muted);
     margin-left: 4px;
     font-family: Inter, sans-serif;
+}
+.btn.inherited {
+    background: rgba(148, 163, 184, 0.14);
+    border-color: rgba(148, 163, 184, 0.5);
+    color: #e2e8f0;
+}
+.auto-pos-btn {
+    height: 24px;
+    font-size: 11px;
+    padding: 0 6px;
+}
+.anchor-grid-insp {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3px;
+}
+.anchor-btn-insp {
+    height: 23px;
+    padding: 0;
+    font-size: 12px;
+    font-weight: 700;
 }
 .step-val {
     flex: 1;
