@@ -2,6 +2,20 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.10] - 2026-12-31
+
+### Fixed
+- **Step Split-Button Polish (`src/ui/Toolbar.vue`):**
+  - Switched the Step button label from monospace `JetBrains Mono` back to the standard UI font (`Inter`) with tabular numbers so it matches `Select`, `Wire`, and `Run`.
+  - Locked `.step-main` (`82px`) and `.run-btn` (`74px`) to fixed widths so switching between `1 Δ`, `0.5 CLK`, `1 CLK`, or `Run`/`Pause` never shifts the pinned deck or Ribbon tabs.
+  - Replaced `border-left: none` on `.step-caret` with an overlapping `-1px` shared border (`z-index: 2` on active/hover) so the cyan border renders cleanly on all four sides when the Step dropdown is open.
+- **Hint Widget & Keycap Vertical Alignment (`index.html`, `src/style.css`, `src/ui/App.vue`):**
+  - Loaded `Inter` (weights 400–700) in `index.html` to match `style.css`'s primary font stack consistently across platforms.
+  - Balanced `<kbd>` internal vertical padding (`padding: 1px 4px 0`) and adjusted `.hint-text` optical offset (`top: -1px`) so hint labels sit dead-center beside `<kbd>` keycaps and the status badge.
+- **Inspector Copy Cleanup (`src/ui/Inspector.vue`):** Shortened the hotkey override notice to `"Overrides built-in shortcut."`.
+
+---
+
 ## [0.10.9] - 2026-12-31
 
 ### Added

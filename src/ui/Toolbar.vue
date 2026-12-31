@@ -823,10 +823,15 @@ function handleFile(e) {
 .step-main {
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
-    min-width: 68px;
+    width: 82px;
+    padding: 0 6px;
     gap: 5px;
-    font-family: 'JetBrains Mono', Inter, sans-serif;
-    font-weight: 600;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+.step-main:hover {
+    position: relative;
+    z-index: 1;
 }
 .step-icon {
     color: #22c55e;
@@ -835,11 +840,16 @@ function handleFile(e) {
 .step-caret {
     border-top-left-radius: 0;
     border-bottom-left-radius: 0;
-    border-left: none;
+    margin-left: -1px;
     width: 20px;
     padding: 0;
     font-size: 11px;
     color: var(--muted);
+}
+.step-caret:hover,
+.step-caret.active {
+    position: relative;
+    z-index: 2;
 }
 .step-menu {
     position: absolute;
@@ -1044,7 +1054,7 @@ function handleFile(e) {
     font-size: 12px;
 }
 .run-btn {
-    min-width: 72px;
+    width: 74px;
     font-weight: 600;
 }
 .run-btn.is-running {

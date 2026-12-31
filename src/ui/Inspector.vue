@@ -256,7 +256,7 @@ function formatHz(hz) {
                         Hotkeys are active only in main (root).
                     </span>
                     <span v-else-if="hotkeyOverridesTool" class="tiny-warn">
-                        Overrides built-in shortcut while in main.
+                        Overrides built-in shortcut.
                     </span>
                 </div>
 
