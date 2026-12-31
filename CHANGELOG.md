@@ -2,6 +2,19 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.12] - 2026-12-31
+
+### Added
+- **Clickable Propagation Speed (`Δ`) Pill in Header (`src/ui/Toolbar.vue`):** Added a compact `Δ` speed indicator right next to the square-wave clock pill in Row 1 (highlighted in cyan during slow-motion wave speeds `≤ 60 Δ/s`). Clicking either pill opens the `Sim` tab and pulses its corresponding dropdown (`Speed` or `Freq`).
+
+### Changed
+- **Cleaner `File` & `View` Ribbon Groups (`src/ui/Toolbar.vue`):**
+  - Shortened `File → Project → New Circuit` to **`New`**.
+  - Split `View` toggles into **`X-Ray`** (`Modules`, `Inputs`) and **`Display`** (`Module BG`, `Labels`) alongside **`Activity`** and **`Panels`**.
+- **Edge-to-Edge Accordion Panes in Sidebar (`src/ui/Sidebar.vue`):** Replaced floating gaps with flush full-width collapsible panes (`border-bottom` hairlines and padded `.section-body`) so sections stay cleanly separated when open and stack neatly like IDE sidebars when collapsed.
+
+---
+
 ## [0.10.11] - 2026-12-31
 
 ### Added

@@ -143,7 +143,7 @@ const stripFade = useScrollFade(stripRef, 'x');
 const fileInput = ref(null);
 
 const stepMenuOpen = ref(false);
-const pulseClockFreq = ref(false);
+const pulseSimTarget = ref('');
 let pulseTimer = null;
 
 const hasClock = computed(() => (props.ui.clockCount || 0) > 0);
@@ -165,6 +165,15 @@ const clockPillLabel = computed(() => {
 });
 
 const clockPillLive = computed(() => props.ui.running && props.ui.clockHz !== 0);
+
+const deltaPillLabel = computed(() => {
+    const rate = props.ui.simRate;
+    if (rate >= 5000000) return 'MAX';
+    if (rate >= 1000) return `${Math.round(rate / 1000)}k/s`;
+    return `${rate}/s`;
+});
+
+const deltaPillSlow = computed(() => props.ui.simRate <= 60);
 
 watch(
     () => props.activeTab,
@@ -198,17 +207,17 @@ function chooseStepMode(modeId) {
     stepMenuOpen.value = false;
 }
 
-function jumpToClockFreq() {
+function jumpToSimControl(target) {
     emit('update:activeTab', 'sim');
     if (props.ribbonCollapsed) {
         emit('toggleRibbon');
     }
     if (pulseTimer) clearTimeout(pulseTimer);
-    pulseClockFreq.value = false;
+    pulseSimTarget.value = '';
     nextTick(() => {
-        pulseClockFreq.value = true;
+        pulseSimTarget.value = target;
         pulseTimer = setTimeout(() => {
-            pulseClockFreq.value = false;
+            pulseSimTarget.value = '';
             pulseTimer = null;
         }, 1200);
     });
@@ -483,11 +492,20 @@ function handleFile(e) {
 
                     <div class="group status-bar">
                         <button
+                            class="pill sim-pill"
+                            :class="deltaPillSlow ? 'sim-slow' : 'sim-idle'"
+                            title="Propagation speed (Δ/s) — click to adjust in Sim tab"
+                            @click="jumpToSimControl('speed')"
+                        >
+                            <span class="delta-glyph">Δ</span>
+                            <span>{{ deltaPillLabel }}</span>
+                        </button>
+                        <button
                             v-if="hasClock"
-                            class="pill clk-pill"
-                            :class="clockPillLive ? 'clk-live' : 'clk-idle'"
+                            class="pill sim-pill"
+                            :class="clockPillLive ? 'sim-live' : 'sim-idle'"
                             title="Clock frequency — click to adjust in Sim tab"
-                            @click="jumpToClockFreq"
+                            @click="jumpToSimControl('freq')"
                         >
                             <svg
                                 class="clk-wave-icon"
@@ -554,7 +572,7 @@ function handleFile(e) {
                         <div class="rgroup">
                             <span class="rgroup-lbl">Project</span>
                             <button class="btn rbtn" title="Start a blank circuit (Ctrl+Z to undo)" @click="emit('newCircuit')">
-                                New Circuit
+                                New
                             </button>
                             <button class="btn rbtn danger" title="Restore starter NAND2 demo" @click="emit('resetDemo')">
                                 Load Demo
@@ -654,7 +672,7 @@ function handleFile(e) {
                                 <span>Freq</span>
                                 <select
                                     class="tb-select"
-                                    :class="{ 'pulse-ring': pulseClockFreq }"
+                                    :class="{ 'pulse-ring': pulseSimTarget === 'freq' }"
                                     :value="ui.clockHz"
                                     @change="emit('setClockHz', Number($event.target.value))"
                                 >
@@ -673,6 +691,7 @@ function handleFile(e) {
                                 <span>Speed</span>
                                 <select
                                     class="tb-select"
+                                    :class="{ 'pulse-ring': pulseSimTarget === 'speed' }"
                                     :value="ui.simRate"
                                     @change="emit('setSimRate', Number($event.target.value))"
                                 >
@@ -700,22 +719,14 @@ function handleFile(e) {
                     <!-- VIEW TAB -->
                     <template v-else-if="activeTab === 'view'">
                         <div class="rgroup">
-                            <span class="rgroup-lbl">Display</span>
+                            <span class="rgroup-lbl">X-Ray</span>
                             <button
                                 class="btn rbtn"
                                 :class="{ active: ui.showInternals }"
-                                title="Global X-Ray Internals toggle (can be overridden per module instance)"
+                                title="Show internal DTL schematics inside submodules (can be overridden per instance)"
                                 @click="emit('toggleShowInternals')"
                             >
-                                X-Ray
-                            </button>
-                            <button
-                                class="btn rbtn"
-                                :class="{ active: ui.showModuleBg }"
-                                title="Toggle dark background fill inside X-Rayed submodule boxes"
-                                @click="emit('toggleShowModuleBg')"
-                            >
-                                Box BG
+                                Modules
                             </button>
                             <button
                                 class="btn rbtn"
@@ -723,7 +734,21 @@ function handleFile(e) {
                                 title="Show internal pull-up resistor & switch-to-GND schematic inside switches and push buttons"
                                 @click="emit('toggleShowSwitchInternals')"
                             >
-                                SW X-Ray
+                                Inputs
+                            </button>
+                        </div>
+
+                        <div class="sep"></div>
+
+                        <div class="rgroup">
+                            <span class="rgroup-lbl">Display</span>
+                            <button
+                                class="btn rbtn"
+                                :class="{ active: ui.showModuleBg }"
+                                title="Toggle dark background fill inside X-Rayed submodule boxes"
+                                @click="emit('toggleShowModuleBg')"
+                            >
+                                Module BG
                             </button>
                             <button
                                 class="btn rbtn"
@@ -1236,28 +1261,41 @@ function handleFile(e) {
     border-radius: 999px;
     letter-spacing: 0.4px;
 }
-.clk-pill {
+.sim-pill {
     display: inline-flex;
     align-items: center;
     gap: 5px;
+    height: 20px;
     line-height: 1;
     cursor: pointer;
     transition: background 0.12s, border-color 0.12s, color 0.12s;
 }
-.clk-pill.clk-live {
+.delta-glyph {
+    font-size: 10.5px;
+    line-height: 1;
+}
+.sim-pill.sim-live {
     background: rgba(34, 197, 94, 0.16);
     border: 1px solid rgba(34, 197, 94, 0.55);
     color: #bbf7d0;
 }
-.clk-pill.clk-live:hover {
+.sim-pill.sim-live:hover {
     background: rgba(34, 197, 94, 0.26);
 }
-.clk-pill.clk-idle {
+.sim-pill.sim-slow {
+    background: rgba(56, 189, 248, 0.16);
+    border: 1px solid rgba(56, 189, 248, 0.55);
+    color: #bae6fd;
+}
+.sim-pill.sim-slow:hover {
+    background: rgba(56, 189, 248, 0.25);
+}
+.sim-pill.sim-idle {
     background: rgba(148, 163, 184, 0.12);
     border: 1px solid rgba(148, 163, 184, 0.35);
     color: var(--muted);
 }
-.clk-pill.clk-idle:hover {
+.sim-pill.sim-idle:hover {
     border-color: var(--accent);
     color: #e2e8f0;
 }

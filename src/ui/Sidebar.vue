@@ -209,13 +209,16 @@ defineExpose({ focusSearch });
             <div ref="scrollRef" class="sidebar">
                 <!-- Primitive Groups -->
                 <div v-for="g in visibleGroups" :key="g.id" class="section">
-                    <button class="section-toggle" @click="toggleSection(g.id)">
-                        <span class="chevron">{{ isSectionOpen(g.id) ? '▾' : '▸' }}</span>
-                        <span class="section-title">{{ g.title }}</span>
-                        <span class="section-count">{{ g.items.length }}</span>
-                    </button>
+                    <div class="section-head">
+                        <button class="section-toggle grow" @click="toggleSection(g.id)">
+                            <span class="chevron">{{ isSectionOpen(g.id) ? '▾' : '▸' }}</span>
+                            <span class="section-title">{{ g.title }}</span>
+                            <span class="section-count">{{ g.items.length }}</span>
+                        </button>
+                    </div>
 
-                    <div v-if="isSectionOpen(g.id)" class="palette-list">
+                    <div v-if="isSectionOpen(g.id)" class="section-body">
+                        <div class="palette-list">
                         <button
                             v-for="p in g.items"
                             :key="p.id"
@@ -310,6 +313,7 @@ defineExpose({ focusSearch });
                                 @click.stop.prevent="getHotkeyOverride(ui, p.shortcut) && emit('focusHotkey', p.shortcut)"
                             >{{ p.shortcut.toUpperCase() }}</kbd>
                         </button>
+                        </div>
                     </div>
                 </div>
 
@@ -324,7 +328,8 @@ defineExpose({ focusSearch });
                         <button class="btn tiny" title="Create new custom module" @click="emit('newModule')">+ New</button>
                     </div>
 
-                    <div v-if="isSectionOpen('myModules')" class="palette-list">
+                    <div v-if="isSectionOpen('myModules')" class="section-body">
+                        <div class="palette-list">
                         <div
                             v-for="m in filteredCustomModules"
                             :key="m.id"
@@ -354,6 +359,7 @@ defineExpose({ focusSearch });
                         <div v-if="filteredCustomModules.length === 0" class="empty-hint">
                             No custom modules yet. Click "+ New" or Fork a Standard IC.
                         </div>
+                        </div>
                     </div>
                 </div>
 
@@ -368,7 +374,7 @@ defineExpose({ focusSearch });
                         <span class="std-tag">Built-in</span>
                     </div>
 
-                    <template v-if="isSectionOpen('standardIcs')">
+                    <div v-if="isSectionOpen('standardIcs')" class="section-body">
                         <div v-if="!isSearching" class="cat-chips">
                             <button
                                 v-for="cat in STD_CATEGORIES"
@@ -421,7 +427,7 @@ defineExpose({ focusSearch });
                                 </button>
                             </div>
                         </div>
-                    </template>
+                    </div>
                 </div>
 
                 <div v-if="!hasAnySearchMatch" class="empty-hint center">
@@ -509,20 +515,33 @@ defineExpose({ focusSearch });
     min-height: 0;
     display: flex;
     flex-direction: column;
-    padding: 8px 8px 12px;
-    gap: 8px;
+    padding: 0 0 12px;
+    gap: 0;
     overflow-y: auto;
 }
 .section {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    border-bottom: 1px solid rgba(51, 65, 85, 0.55);
 }
 .section-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 6px;
+    min-height: 29px;
+    padding: 3px 8px;
+    background: rgba(15, 23, 42, 0.22);
+    transition: background 0.12s;
+}
+.section-head:hover {
+    background: rgba(30, 41, 59, 0.55);
+}
+.section-body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px 8px 9px;
 }
 .section-toggle {
     background: transparent;
@@ -540,9 +559,8 @@ defineExpose({ focusSearch });
     flex: 1;
     min-width: 0;
 }
-.section-toggle:hover {
+.section-head:hover .section-toggle {
     color: var(--text);
-    background: rgba(148, 163, 184, 0.08);
 }
 .chevron {
     font-size: 10px;
@@ -708,6 +726,7 @@ defineExpose({ focusSearch });
     padding: 12px 6px;
 }
 .status-warn {
+    margin: 8px 8px 0;
     background: rgba(245, 158, 11, 0.14);
     border: 1px solid rgba(245, 158, 11, 0.5);
     color: #fde68a;
