@@ -2,6 +2,13 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.21] - 2026-12-31
+
+### Fixed
+- **Missing `formatWord` Import (`src/core/renderer/draw-outputs.js`):** Added `import { formatWord } from '../memory-format.js'` so `BUS_DISPLAY` renders without throwing a `ReferenceError` after the renderer modularization pass.
+
+---
+
 ## [0.10.20] - 2026-12-31
 
 ### Changed (Architecture Refactor — Pass B, Behavior-Identical)

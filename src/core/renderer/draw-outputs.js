@@ -1,4 +1,5 @@
 import { getDisplayColor } from '../model.js';
+import { formatWord } from '../memory-format.js';
 import { COLOR_HIGH, COLOR_ERROR, resolveTriMode } from './shared.js';
 import {
     drawUprightText,
