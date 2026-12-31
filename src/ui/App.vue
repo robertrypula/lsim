@@ -472,7 +472,7 @@ function handleImport(text) {
 
                 <div v-if="ui.isReadOnlyView && ui.activeStandardModule" class="readonly-banner">
                     <span>
-                        Inspecting built-in Standard IC <strong>{{ ui.activeStandardModule.name }}</strong> (read-only — click PORT diamonds to test live).
+                        Inspecting built-in Standard IC <strong>{{ ui.activeStandardModule.name }}</strong> (read-only — click input PORT diamonds to test live).
                     </span>
                     <div class="banner-actions">
                         <button

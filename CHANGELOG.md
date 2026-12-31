@@ -2,6 +2,20 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.16] - 2026-12-31
+
+### Added
+- **Animated Motor + Cam Clock X-Ray (`src/core/renderer.js`, `src/core/controller.js`, `src/ui/Inspector.vue`, `src/ui/Toolbar.vue`):**
+  - `CLOCK` now participates in **`View → X-Ray → [Inputs | BG]`** and per-component **`X-Ray Override` / `X-Ray BG Override`**.
+  - When X-Rayed, `CLOCK` reveals a spinning motor with an eccentric cam pressing a DTL push-button switch to `GND` against a `+` pull-up resistor—phase-locked to the real clock half-cycle at `0.5–15 Hz`, spinning continuously with a motion arc at high speeds (`≥ 60 Hz` / `MAX`), and snapping cleanly on manual/step edges (with both horizontal and tall box layouts).
+
+### Fixed
+- **Standalone Submodule `PORT` Auto-Detection & Styling (`src/core/compiler.js`, `src/core/controller.js`, `src/core/renderer.js`):**
+  - `compiler.js` now detects which standalone `PORT` nets are already driven internally (`ERC_SIGNAL_DRIVER`) and only attaches interactive pull-down test drivers to **input** ports. Clicking an output port diamond no longer shorts the output net to `0`.
+  - Removed the misleading yellow/amber warning stroke on grounded standalone ports; ports now consistently display green (`1`) / slate (`0`) with a subtle inner indicator on clickable input ports.
+
+---
+
 ## [0.10.15] - 2026-12-31
 
 ### Breaking (Storage Schema v10)

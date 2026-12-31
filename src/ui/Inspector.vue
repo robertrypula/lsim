@@ -116,7 +116,7 @@ const hasExternalLabelSide = computed(() => {
 
 const isXRayInputPrim = computed(() => {
     const id = props.ui.selectedComponent?.moduleId;
-    return id === 'INPUT_SWITCH' || id === 'BUTTON';
+    return id === 'INPUT_SWITCH' || id === 'BUTTON' || id === 'CLOCK';
 });
 
 const effectiveSelectedXRay = computed(() => {
@@ -829,7 +829,7 @@ function formatHz(hz) {
                     </div>
                 </template>
 
-                <!-- Input X-Ray & BG Overrides (INPUT_SWITCH, BUTTON) -->
+                <!-- Input X-Ray & BG Overrides (INPUT_SWITCH, BUTTON, CLOCK) -->
                 <template v-if="isXRayInputPrim">
                     <div class="field">
                         <label>X-Ray Override</label>

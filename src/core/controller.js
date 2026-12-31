@@ -113,6 +113,7 @@ export class SimulatorController {
         this._deltaAccum = 0;
         this.clockHz = 2;      // 0 = Manual, >0 = target Hz, -1 = MAX (uncapped!)
         this._clockAccum = 0;
+        this._clockVisualAngle = 0;
         this._lastFrameTs = 0;
         this._statsTimer = 0;
         this._deltasSinceStat = 0;
@@ -929,6 +930,14 @@ export class SimulatorController {
             portTestStates: this.standalonePortStates,
             prevWireStateByPos,
         });
+
+        if (this.standalonePortStates.size > 0 && this.compilation?.standaloneInputPorts) {
+            for (const pid of this.standalonePortStates.keys()) {
+                if (!this.compilation.standaloneInputPorts.has(pid)) {
+                    this.standalonePortStates.delete(pid);
+                }
+            }
+        }
 
         // Close memory drawer if its component was deleted
         if (this.openMemoryCompId) {
@@ -2427,6 +2436,7 @@ export class SimulatorController {
         }
 
         if (comp.moduleId === 'PORT' && this.activeModuleId !== this.project.rootModuleId) {
+            if (!this.compilation?.standaloneInputPorts?.has(comp.id)) return;
             const nextClosed = !this.standalonePortStates.get(comp.id);
             this.standalonePortStates.set(comp.id, nextClosed);
             const extId = rootView.compToExtDriverId.get(comp.id);
@@ -2715,6 +2725,11 @@ export class SimulatorController {
             this._emitUi();
         }
 
+        const clockHighSpeed = this.running && (this.clockHz < 0 || this.clockHz > 15);
+        if (clockHighSpeed) {
+            this._clockVisualAngle = (this._clockVisualAngle + dt * Math.PI * 10) % (Math.PI * 2);
+        }
+
         if (this.ctx && this.canvas) {
             const dpr = window.devicePixelRatio || 1;
             this.ctx.save();
@@ -2747,6 +2762,13 @@ export class SimulatorController {
                 nowMs: ts,
                 pressedButtons: this.pressedButtons,
                 standalonePortStates: this.standalonePortStates,
+                clockAnim: {
+                    running: this.running,
+                    clockHz: this.clockHz,
+                    accum: this._clockAccum,
+                    highSpeed: clockHighSpeed,
+                    spinAngle: this._clockVisualAngle,
+                },
                 gridSnap: this.gridSnap,
                 snapPreview: this.snapPreview,
             });

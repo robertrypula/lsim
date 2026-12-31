@@ -815,7 +815,7 @@ function handleFile(e) {
                                 <button
                                     class="btn rbtn pair-left"
                                     :class="{ active: ui.showSwitchInternals }"
-                                    title="Show internal pull-up & switch-to-GND schematic inside switches and push buttons (overridable per input)"
+                                    title="Show internal schematics inside switches, push buttons, and clocks (overridable per input)"
                                     @click="emit('toggleShowSwitchInternals')"
                                 >
                                     Inputs
@@ -824,7 +824,7 @@ function handleFile(e) {
                                     class="btn rbtn pair-right"
                                     :class="{ active: ui.showSwitchInternals && ui.showInputBg }"
                                     :disabled="!ui.showSwitchInternals"
-                                    title="Background fill inside X-Rayed switches and push buttons (active when Inputs X-Ray is on)"
+                                    title="Background fill inside X-Rayed inputs (active when Inputs X-Ray is on)"
                                     @click="emit('toggleShowInputBg')"
                                 >
                                     BG

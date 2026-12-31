@@ -40,6 +40,7 @@ export function renderCanvas(ctx, width, height, state) {
         nowMs = 0,
         pressedButtons,
         standalonePortStates,
+        clockAnim = null,
         gridSnap = 2,
         snapPreview = null,
     } = state;
@@ -83,6 +84,7 @@ export function renderCanvas(ctx, width, height, state) {
         transistorTracker,
         nowMs,
         pressedButtons,
+        clockAnim,
         isRoot: true,
         isSubmoduleStandalone: activeModuleId !== project.rootModuleId,
         standalonePortStates,
@@ -161,6 +163,7 @@ export function renderCanvas(ctx, width, height, state) {
             transistorTracker: null,
             nowMs,
             pressedButtons,
+            clockAnim: null,
             isRoot: true,
             isSubmoduleStandalone: false,
             standalonePortStates,
@@ -449,6 +452,7 @@ function drawSchematicContent(ctx, opts) {
         transistorTracker,
         nowMs,
         pressedButtons,
+        clockAnim,
         isRoot,
         isSubmoduleStandalone,
         standalonePortStates,
@@ -518,6 +522,7 @@ function drawSchematicContent(ctx, opts) {
             transistorTracker,
             nowMs,
             pressedButtons,
+            clockAnim,
             isRoot,
             isSubmoduleStandalone,
             standalonePortStates,
@@ -594,6 +599,7 @@ function drawComponent(ctx, comp, opts) {
         transistorTracker,
         nowMs,
         pressedButtons,
+        clockAnim,
         isRoot,
         isSubmoduleStandalone,
         standalonePortStates,
@@ -618,6 +624,7 @@ function drawComponent(ctx, comp, opts) {
             transistorTracker,
             nowMs,
             pressedButtons,
+            clockAnim,
             isSubmoduleStandalone,
             standalonePortStates,
         });
@@ -646,6 +653,7 @@ function drawComponent(ctx, comp, opts) {
             transistorTracker,
             nowMs,
             pressedButtons,
+            clockAnim,
             isRoot,
             depth,
         });
@@ -914,6 +922,210 @@ function drawClockWaveSymbol(ctx, cx, cy, w, h, color) {
     ctx.stroke();
 }
 
+function drawClockMotorXRay(ctx, opts) {
+    const { boxX, boxW, boxH, closed, info, effInputBg, clockAnim, sx = 1, sy = 1 } = opts;
+
+    // Outer translucent X-Ray enclosure
+    ctx.fillStyle = 'rgba(30, 41, 59, 0.78)';
+    ctx.strokeStyle = info.isError ? COLOR_ERROR : closed ? '#64748b' : COLOR_HIGH;
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.roundRect(boxX, -boxH / 2, boxW, boxH, 4);
+    if (effInputBg) ctx.fill();
+    ctx.stroke();
+
+    const isTall = boxH > boxW;
+    const minSide = Math.min(boxW, boxH);
+    const dotR = Math.max(1.4, Math.min(2.4, minSide * 0.055));
+    const gndScale = Math.min(boxH * 0.40, boxW * 0.46);
+
+    // Phase-locked cam angle: 0 rad points directly at the push-button plunger
+    let relAngle;
+    if (clockAnim?.highSpeed) {
+        relAngle = clockAnim.spinAngle || 0;
+    } else if (clockAnim?.running && clockAnim.clockHz > 0) {
+        const frac = Math.max(0, Math.min(1, clockAnim.accum || 0));
+        relAngle = closed
+            ? -Math.PI / 2 + frac * Math.PI
+            : Math.PI / 2 + frac * Math.PI;
+    } else {
+        relAngle = closed ? 0 : Math.PI;
+    }
+
+    const drawMotorAndCam = (mx, my, mr, armL, camAngle) => {
+        // Subtle speed blur arc when running fast (>= 60 Hz or MAX)
+        if (clockAnim?.highSpeed) {
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.36)';
+            ctx.lineWidth = Math.max(1.1, mr * 0.22);
+            ctx.beginPath();
+            ctx.arc(mx, my, armL, camAngle - 1.35, camAngle - 0.15);
+            ctx.stroke();
+        }
+
+        // Rotating cam arm + roller tip hitting the push button
+        const tipX = mx + Math.cos(camAngle) * armL;
+        const tipY = my + Math.sin(camAngle) * armL;
+        const rollerR = Math.max(1.3, Math.min(2.8, mr * 0.36));
+
+        ctx.strokeStyle = closed ? '#38bdf8' : '#94a3b8';
+        ctx.lineWidth = Math.max(1.5, Math.min(3.2, mr * 0.44));
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(mx, my);
+        ctx.lineTo(tipX, tipY);
+        ctx.stroke();
+
+        ctx.fillStyle = closed ? '#7dd3fc' : '#e2e8f0';
+        ctx.beginPath();
+        ctx.arc(tipX, tipY, rollerR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Motor housing circle
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = clockAnim?.running && clockAnim.clockHz !== 0 ? '#38bdf8' : '#94a3b8';
+        ctx.lineWidth = Math.max(1.1, Math.min(1.8, mr * 0.22));
+        ctx.beginPath();
+        ctx.arc(mx, my, mr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        if (mr >= 4.2) {
+            ctx.fillStyle = '#e2e8f0';
+            ctx.font = `700 ${Math.max(6, Math.round(mr * 1.15))}px sans-serif`;
+            drawUprightText(ctx, 'M', mx, my + 0.3, sx, sy, 'center', 'middle');
+        } else {
+            ctx.fillStyle = '#cbd5e1';
+            ctx.beginPath();
+            ctx.arc(mx, my, Math.max(1.0, mr * 0.3), 0, Math.PI * 2);
+            ctx.fill();
+        }
+    };
+
+    if (!isTall) {
+        // Horizontal layout: top pull-up, left spinning motor+cam hitting vertical push-button -> GND
+        const topY = -boxH * 0.29;
+        const swCy = boxH * 0.14;
+        const swHalf = Math.max(2.6, boxH * 0.18);
+        const swTopY = swCy - swHalf;
+        const swBotY = swCy + swHalf;
+        const nodeX = boxX + boxW * 0.85;
+        const contactX = boxX + boxW * 0.63;
+        const maxPullH = boxH * 0.38;
+
+        drawMinimalPullUpHoriz(ctx, boxX + boxW * 0.08, nodeX, topY, maxPullH, info.color);
+
+        // Pull-up drop -> output node -> top push-button terminal
+        ctx.strokeStyle = info.color;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(nodeX, topY);
+        ctx.lineTo(nodeX, swTopY);
+        ctx.lineTo(contactX, swTopY);
+        ctx.moveTo(nodeX, 0);
+        ctx.lineTo(boxX + boxW, 0);
+        ctx.stroke();
+
+        ctx.fillStyle = info.color;
+        ctx.beginPath();
+        ctx.arc(nodeX, 0, dotR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Bottom push-button terminal -> right-pointing GND
+        const gndX = boxX + boxW * 0.82;
+        ctx.strokeStyle = COLOR_LOW;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(contactX, swBotY);
+        ctx.lineTo(gndX, swBotY);
+        ctx.stroke();
+        drawMinimalGndRight(ctx, gndX, swBotY, gndScale * 0.85);
+
+        // Vertical push-button contact bar + left plunger hit by cam
+        const openGap = Math.max(2.2, boxW * 0.075);
+        const barX = closed ? contactX - dotR * 0.2 : contactX - openGap;
+        const stemLen = Math.max(2.4, boxW * 0.09);
+
+        ctx.strokeStyle = closed ? '#7dd3fc' : '#e2e8f0';
+        ctx.lineWidth = 1.7;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(barX, swTopY - 1.0);
+        ctx.lineTo(barX, swBotY + 1.0);
+        ctx.moveTo(barX, swCy);
+        ctx.lineTo(barX - stemLen, swCy);
+        ctx.stroke();
+
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.arc(contactX, swTopY, dotR, 0, Math.PI * 2);
+        ctx.arc(contactX, swBotY, dotR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Spinning motor + cam positioned so roller meets plunger when camAngle == 0
+        const mx = boxX + boxW * 0.23;
+        const mr = Math.max(2.8, Math.min(boxW * 0.135, boxH * 0.24));
+        const armL = Math.max(mr + 1.6, (contactX - dotR * 0.2 - stemLen) - mx);
+        drawMotorAndCam(mx, swCy, mr, armL, relAngle);
+    } else {
+        // Tall layout: vertical pull-up on right, motor+cam on upper-left pushing downward onto push-button -> GND
+        const nodeX = boxX + boxW * 0.78;
+        const swLeftX = boxX + boxW * 0.20;
+        const swRightX = boxX + boxW * 0.62;
+        const swCx = (swLeftX + swRightX) / 2;
+        const swY = boxH * 0.20;
+        const pullU = Math.min((boxH * 0.44) / 1.05, (boxW * 0.42) / 0.32);
+
+        ctx.strokeStyle = info.color;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(nodeX, 0);
+        ctx.lineTo(boxX + boxW, 0);
+        ctx.moveTo(nodeX, 0);
+        ctx.lineTo(nodeX, swY);
+        ctx.lineTo(swRightX, swY);
+        ctx.stroke();
+
+        drawMinimalPullUp(ctx, nodeX, 0, pullU, info.color);
+        ctx.fillStyle = info.color;
+        ctx.beginPath();
+        ctx.arc(nodeX, 0, dotR, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = COLOR_LOW;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(swLeftX, swY);
+        ctx.lineTo(swLeftX, boxH * 0.33);
+        ctx.stroke();
+        drawMinimalGnd(ctx, swLeftX, boxH * 0.33, gndScale);
+
+        const openGap = Math.max(2.4, boxH * 0.065);
+        const barY = closed ? swY - dotR * 0.2 : swY - openGap;
+        const stemLen = Math.max(2.6, boxH * 0.075);
+
+        ctx.strokeStyle = closed ? '#7dd3fc' : '#e2e8f0';
+        ctx.lineWidth = 1.7;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(swLeftX - 1.0, barY);
+        ctx.lineTo(swRightX + 1.0, barY);
+        ctx.moveTo(swCx, barY);
+        ctx.lineTo(swCx, barY - stemLen);
+        ctx.stroke();
+
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.arc(swLeftX, swY, dotR, 0, Math.PI * 2);
+        ctx.arc(swRightX, swY, dotR, 0, Math.PI * 2);
+        ctx.fill();
+
+        const my = -boxH * 0.16;
+        const mr = Math.max(2.8, Math.min(boxW * 0.20, boxH * 0.13));
+        const armL = Math.max(mr + 1.6, (swY - dotR * 0.2 - stemLen) - my);
+        drawMotorAndCam(swCx, my, mr, armL, relAngle + Math.PI / 2);
+    }
+}
+
 function drawPinLabelInsideBox(ctx, pin, gs, sx = 1, sy = 1) {
     const px = pin.dx * gs;
     const py = pin.dy * gs;
@@ -965,6 +1177,7 @@ function drawPrimitive(ctx, comp, opts) {
         transistorTracker,
         nowMs,
         pressedButtons,
+        clockAnim,
         isSubmoduleStandalone,
         standalonePortStates,
     } = opts;
@@ -1428,8 +1641,14 @@ function drawPrimitive(ctx, comp, opts) {
         case 'INPUT_SWITCH':
         case 'CLOCK': {
             const info = pinInfos[0];
-            const closed = !!comp.props?.closed;
             const isClock = comp.moduleId === 'CLOCK';
+            let closed = !!comp.props?.closed;
+            if (isClock && view && compilation?.clocks?.length) {
+                const liveClk = compilation.clocks.find(
+                    (c) => c.instancePath === instancePath && c.compId === comp.id
+                );
+                if (liveClk) closed = !!liveClk.closed;
+            }
             const leadPx = layout.lead * gs;
             const boxW = layout.boxW * gs;
             const boxH = layout.boxH * gs;
@@ -1445,10 +1664,12 @@ function drawPrimitive(ctx, comp, opts) {
                 ctx.stroke();
             }
 
-            const effInputXRay = !isClock && resolveTriMode(comp.xrayMode, showSwitchInternals);
+            const effInputXRay = resolveTriMode(comp.xrayMode, showSwitchInternals);
             const effInputBg = resolveTriMode(comp.bgMode, showInputBg);
 
-            if (effInputXRay) {
+            if (effInputXRay && isClock) {
+                drawClockMotorXRay(ctx, { boxX, boxW, boxH, closed, info, effInputBg, clockAnim, sx, sy });
+            } else if (effInputXRay) {
                 // Real DTL switch internals: pull-up (+) -> node -> SPST switch -> GND
                 ctx.fillStyle = 'rgba(30, 41, 59, 0.78)';
                 ctx.strokeStyle = info.isError ? COLOR_ERROR : closed ? '#64748b' : COLOR_HIGH;
@@ -2040,21 +2261,20 @@ function drawPrimitive(ctx, comp, opts) {
 
         case 'PORT': {
             const info = pinInfos[0];
-            const closed = isSubmoduleStandalone && !!standalonePortStates?.get(comp.id);
+            const isInteractiveInput =
+                isSubmoduleStandalone && !!compilation?.standaloneInputPorts?.has(comp.id);
 
             ctx.fillStyle = info.isError
                 ? 'rgba(239, 68, 68, 0.25)'
                 : info.val === 1
-                    ? 'rgba(34, 197, 94, 0.25)'
+                    ? 'rgba(34, 197, 94, 0.28)'
                     : '#1e293b';
             ctx.strokeStyle = info.isError
                 ? COLOR_ERROR
-                : closed
-                    ? COLOR_WARN
-                    : info.val === 1
-                        ? COLOR_HIGH
-                        : COLOR_STROKE;
-            ctx.lineWidth = 1.6;
+                : info.val === 1
+                    ? COLOR_HIGH
+                    : COLOR_STROKE;
+            ctx.lineWidth = isInteractiveInput ? 1.8 : 1.5;
             const r = gs * 0.72;
             ctx.beginPath();
             ctx.moveTo(0, -r);
@@ -2064,6 +2284,14 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.closePath();
             ctx.fill();
             ctx.stroke();
+
+            // Subtle center dot distinguishes clickable standalone input ports from read-only outputs
+            if (isInteractiveInput && !info.isError && effectiveGridPx >= 4) {
+                ctx.fillStyle = info.val === 1 ? '#bbf7d0' : '#94a3b8';
+                ctx.beginPath();
+                ctx.arc(0, 0, Math.max(1.4, r * 0.28), 0, Math.PI * 2);
+                ctx.fill();
+            }
 
             const effPortLabel = resolveTriMode(comp.labelMode, showCompLabels);
             if (effectiveGridPx >= 4 && effPortLabel) {
@@ -2134,6 +2362,7 @@ function drawModuleInstance(ctx, comp, opts) {
         transistorTracker,
         nowMs,
         pressedButtons,
+        clockAnim,
         depth,
     } = opts;
 
@@ -2212,6 +2441,7 @@ function drawModuleInstance(ctx, comp, opts) {
             transistorTracker,
             nowMs,
             pressedButtons,
+            clockAnim,
             isRoot: false,
             isSubmoduleStandalone: false,
             standalonePortStates: null,

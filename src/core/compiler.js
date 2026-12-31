@@ -173,6 +173,7 @@ export function compileProject(
     const pendingPrimitives = [];
     const pendingBehavioral = [];
     const pendingExtDrivers = [];
+    const pendingStandalonePorts = [];
     const ercTags = [];
     const rawViews = new Map();
 
@@ -184,6 +185,7 @@ export function compileProject(
             engine: emptyEngine,
             instanceViews: new Map(),
             clocks: [],
+            standaloneInputPorts: new Set(),
             errorWires: new Set(),
             floatingWires: new Set(),
             ercErrors: [],
@@ -244,14 +246,11 @@ export function compileProject(
                     if (parentPortDsuMap && parentPortDsuMap.has(portId)) {
                         dsu.union(pinDsu[0], parentPortDsuMap.get(portId));
                     } else if (!parentPortDsuMap) {
-                        addErcTag(pinDsu[0], ERC_SIGNAL_DRIVER, moduleDef.name);
-                        const closed = !!portTestStates.get(comp.id);
-                        pendingExtDrivers.push({
+                        pendingStandalonePorts.push({
                             instancePath,
                             compId: comp.id,
                             dsuNode: pinDsu[0],
-                            initialClosed: closed,
-                            isClock: false,
+                            scope: moduleDef.name,
                         });
                     }
                 } else if (prim.isExternalDriver) {
@@ -385,6 +384,31 @@ export function compileProject(
         netMasks[wid] |= tag.flag;
         if (tag.isBaseLoad) baseLoadCounts[wid]++;
         if (!netScope[wid]) netScope[wid] = tag.scope;
+    }
+
+    // Only attach interactive pull-down test drivers to standalone PORTs whose net has no internal signal driver
+    const standaloneInputPorts = new Set();
+    const internallyDrivenWires = new Set();
+    for (let wid = 0; wid < totalWires; wid++) {
+        if ((netMasks[wid] & ERC_SIGNAL_DRIVER) !== 0) {
+            internallyDrivenWires.add(wid);
+        }
+    }
+    for (const sp of pendingStandalonePorts) {
+        const wid = resolveWireId(sp.dsuNode);
+        if (wid < 0) continue;
+        if (!internallyDrivenWires.has(wid)) {
+            standaloneInputPorts.add(sp.compId);
+            netMasks[wid] |= ERC_SIGNAL_DRIVER;
+            if (!netScope[wid]) netScope[wid] = sp.scope;
+            pendingExtDrivers.push({
+                instancePath: sp.instancePath,
+                compId: sp.compId,
+                dsuNode: sp.dsuNode,
+                initialClosed: !!portTestStates.get(sp.compId),
+                isClock: false,
+            });
+        }
     }
 
     const errorWires = new Set();
@@ -545,6 +569,7 @@ export function compileProject(
         engine,
         instanceViews,
         clocks,
+        standaloneInputPorts,
         errorWires,
         floatingWires,
         ercErrors,
