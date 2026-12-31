@@ -2,6 +2,29 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.20] - 2026-12-31
+
+### Changed (Architecture Refactor — Pass B, Behavior-Identical)
+- **Modularized Canvas Renderer (`src/core/renderer/*`):**
+  - Split the 2,825-line `src/core/renderer.js` into 12 zero-cycle domain modules mirroring the Sidebar primitive taxonomy:
+    - `index.js` (`renderCanvas`, `drawSchematicContent`, `drawComponent`, frustum culling & wire batching)
+    - `shared.js` (palette constants, net color/info lookup, tri-state resolution, switching pulses, child frustum math)
+    - `grid.js` (adaptive power-of-2 grid & active snap dots)
+    - `labels.js` (flip-safe upright/visual text, external component labels, 9-anchor inside/outside module labels, pin labels)
+    - `draw-dtl.js` (pull-up/GND symbols, free diagonal diode, diode, inverter with screen-space LOD)
+    - `draw-inputs.js` (switch, push button, clock wave icon & animated motor-cam X-Ray)
+    - `draw-outputs.js` (LED probe, 7-segment display, bus display)
+    - `draw-memory.js` (ROM & RAM blocks with live address indicator)
+    - `draw-schematic.js` (standalone/nested module ports & text notes)
+    - `draw-primitive.js` (shared primitive transform, selection outline, dispatch & terminal pin dots)
+    - `draw-module.js` (module box, nested X-Ray, corner scale badge, emulator status & pin labels)
+    - `draw-drafts.js` (wire hygiene overlays, bus wire draft & free-diode drag preview)
+- **Extracted Focused Vue UI Sub-Components (`src/ui/*`):**
+  - From `Toolbar.vue`: extracted **`StepSplitButton.vue`** and **`ToolbarPopovers.vue`** (`Module X-Ray`, `Module Labels`, `Component Labels` teleported popovers).
+  - From `Inspector.vue`: extracted **`EngineStatsDock.vue`**, **`LabelSettingsFields.vue`**, and reusable **`TriToggle.vue`** (`Inherit | Show | Hide` / `Inherit | Inside | Outside`).
+
+---
+
 ## [0.10.19] - 2026-12-31
 
 ### Changed (Architecture Refactor — Pass A, Behavior-Identical)

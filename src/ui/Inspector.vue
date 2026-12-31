@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch } from 'vue';
+import { ref, computed } from 'vue';
 import { DISPLAY_COLOR_LIST, MIN_PRIM_SCALE, MAX_PRIM_SCALE, normalizePrimScale } from '../core/model.js';
 import {
     MIN_MODULE_SCALE_SHIFT,
@@ -11,6 +11,9 @@ import {
 import { useScrollFade } from './use-scroll-fade.js';
 import { getHotkeyOverride, formatHotkeyOverrideTitle } from './hotkey-helpers.js';
 import { isNetlifyDeploy } from './deploy-env.js';
+import TriToggle from './TriToggle.vue';
+import LabelSettingsFields from './LabelSettingsFields.vue';
+import EngineStatsDock from './EngineStatsDock.vue';
 
 const props = defineProps({
     ui: { type: Object, required: true },
@@ -20,43 +23,10 @@ const props = defineProps({
 
 const emit = defineEmits(['updateComp', 'rotate', 'flip', 'reverseDiode', 'duplicate', 'delete', 'openModule', 'openMemory', 'forkStandard', 'focusHotkey']);
 
-const INSPECTOR_STATE_KEY = 'lsim_inspector_state_v1';
 const netlifyDeploy = isNetlifyDeploy();
-
-function loadStatsCollapsed() {
-    try {
-        const raw = localStorage.getItem(INSPECTOR_STATE_KEY);
-        if (raw) return !!JSON.parse(raw).statsCollapsed;
-    } catch {
-        // Ignore storage read errors
-    }
-    return false;
-}
-
-const statsCollapsed = ref(loadStatsCollapsed());
-watch(statsCollapsed, (val) => {
-    try {
-        localStorage.setItem(INSPECTOR_STATE_KEY, JSON.stringify({ statsCollapsed: !!val }));
-    } catch {
-        // Ignore storage quota errors
-    }
-});
-
-const compactSpeedLabel = computed(() => {
-    const n = props.ui.stats?.deltasPerSec || 0;
-    if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M Δ/s`;
-    if (n >= 1000) return `${Math.round(n / 1000)}k Δ/s`;
-    return `${n} Δ/s`;
-});
-
 const scrollRef = ref(null);
 const { fadeStart, fadeEnd } = useScrollFade(scrollRef, 'y');
 
-const OVERRIDE_MODES = [
-    { value: 'inherit', label: 'Inherit' },
-    { value: 'show', label: 'Show' },
-    { value: 'hide', label: 'Hide' },
-];
 
 const PIN_SIDES = [
     { value: 'left', label: 'Left' },
@@ -65,30 +35,6 @@ const PIN_SIDES = [
     { value: 'bottom', label: 'Bottom' },
 ];
 
-const LABEL_SIDES = [
-    { value: 'top', label: 'Top' },
-    { value: 'bottom', label: 'Bottom' },
-    { value: 'left', label: 'Left' },
-    { value: 'right', label: 'Right' },
-];
-
-const MODULE_LABEL_ANCHORS = [
-    { id: 'top-left', glyph: '↖', title: 'Top-Left' },
-    { id: 'top', glyph: '↑', title: 'Top' },
-    { id: 'top-right', glyph: '↗', title: 'Top-Right' },
-    { id: 'left', glyph: '←', title: 'Left' },
-    { id: 'center', glyph: '•', title: 'Center' },
-    { id: 'right', glyph: '→', title: 'Right' },
-    { id: 'bottom-left', glyph: '↙', title: 'Bottom-Left' },
-    { id: 'bottom', glyph: '↓', title: 'Bottom' },
-    { id: 'bottom-right', glyph: '↘', title: 'Bottom-Right' },
-];
-
-const PLACEMENT_MODES = [
-    { value: 'inherit', label: 'Inherit' },
-    { value: 'inside', label: 'Inside' },
-    { value: 'outside', label: 'Outside' },
-];
 
 const FX_OVERRIDE_MODES = [
     { value: 'inherit', label: 'Inherit' },
@@ -138,11 +84,6 @@ const hasLabelField = computed(() => {
     return ['INPUT_SWITCH', 'BUTTON', 'CLOCK', 'LED_PROBE', 'SEVEN_SEG', 'BUS_DISPLAY', 'ROM', 'RAM', 'PORT'].includes(c.moduleId);
 });
 
-const hasExternalLabelSide = computed(() => {
-    const c = props.ui.selectedComponent;
-    if (!c || !c.isPrimitive) return false;
-    return ['INPUT_SWITCH', 'BUTTON', 'CLOCK', 'LED_PROBE', 'SEVEN_SEG', 'BUS_DISPLAY', 'PORT'].includes(c.moduleId);
-});
 
 const isXRayInputPrim = computed(() => {
     const id = props.ui.selectedComponent?.moduleId;
@@ -166,42 +107,6 @@ const effectiveSelectedXRay = computed(() => {
     return false;
 });
 
-const isLabelSideOverridden = computed(() => {
-    const s = props.ui.selectedComponent?.labelSide;
-    return !!s && s !== 'inherit';
-});
-
-const effectiveLabelSide = computed(() => {
-    const c = props.ui.selectedComponent;
-    if (!c) return props.ui.compLabelSide || 'top';
-    if (c.labelSide && c.labelSide !== 'inherit') return c.labelSide;
-    return props.ui.compLabelSide || 'top';
-});
-
-const isModuleLabelPosOverridden = computed(() => {
-    const p = props.ui.selectedComponent?.labelPos;
-    return !!p && p !== 'inherit';
-});
-
-const effectiveModuleLabelPos = computed(() => {
-    const c = props.ui.selectedComponent;
-    if (!c) return props.ui.moduleLabelPos || 'auto';
-    if (c.labelPos && c.labelPos !== 'inherit') return c.labelPos;
-    return props.ui.moduleLabelPos || 'auto';
-});
-
-const isLabelSizeOverridden = computed(() => {
-    const v = Number(props.ui.selectedComponent?.labelSize);
-    return Number.isFinite(v) && v > 0;
-});
-
-const effectiveLabelSize = computed(() => {
-    const c = props.ui.selectedComponent;
-    if (!c) return 1.5;
-    const v = Number(c.labelSize);
-    if (Number.isFinite(v) && v > 0) return v;
-    return c.isPrimitive ? (props.ui.compLabelSize ?? 1.5) : (props.ui.moduleLabelSize ?? 1.5);
-});
 
 const selectedPrimScale = computed(() => {
     const c = props.ui.selectedComponent;
@@ -224,10 +129,6 @@ const selectedTextSizeUnits = computed(() => {
     return Number.isFinite(v) && v > 0 ? v : 2;
 });
 
-function stepLabelSize(delta) {
-    const next = Math.max(0.5, Math.min(16, Math.round((effectiveLabelSize.value + delta) * 4) / 4));
-    emit('updateComp', { labelSize: next });
-}
 
 function stepPrimScale(dir) {
     const cur = selectedPrimScale.value;
@@ -278,11 +179,6 @@ function resetDims() {
     emit('updateComp', { props: { customWidth: 0, customHeight: 0, scale: 1 } });
 }
 
-function formatHz(hz) {
-    if (hz >= 1000000) return `${(hz / 1000000).toFixed(2)} MHz`;
-    if (hz >= 1000) return `${(hz / 1000).toFixed(1)} kHz`;
-    return `${hz} Hz`;
-}
 </script>
 
 <template>
@@ -363,140 +259,11 @@ function formatHz(hz) {
                     </div>
                 </template>
 
-                <!-- Label field, placement & font size -->
-                <template v-if="hasLabelField">
-                    <div class="field">
-                        <label>{{ ui.selectedComponent.isPrimitive ? 'Label' : 'Custom Label' }}</label>
-                        <input
-                            class="input"
-                            :placeholder="ui.selectedComponent.isPrimitive ? '' : (ui.selectedModuleDef?.name || 'Module Name')"
-                            :value="ui.selectedComponent.props?.label || ''"
-                            @input="emit('updateComp', { props: { label: $event.target.value } })"
-                        />
-                    </div>
-
-                    <div class="field">
-                        <label>Label Display</label>
-                        <div class="tri-grid">
-                            <button
-                                v-for="m in OVERRIDE_MODES"
-                                :key="m.value"
-                                class="btn"
-                                :class="{ active: (ui.selectedComponent.labelMode || 'inherit') === m.value }"
-                                @click="emit('updateComp', { labelMode: m.value })"
-                            >
-                                {{ m.label }}
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Primitive external Label Side (with Inherit) -->
-                    <div v-if="hasExternalLabelSide" class="field">
-                        <div class="dim-head">
-                            <label>Label Side</label>
-                            <button
-                                v-if="isLabelSideOverridden"
-                                class="link-btn"
-                                @click="emit('updateComp', { labelSide: 'inherit' })"
-                            >
-                                Inherit
-                            </button>
-                            <span v-else class="tiny-hint">global</span>
-                        </div>
-                        <div class="scale-grid-4">
-                            <button
-                                v-for="s in LABEL_SIDES"
-                                :key="s.value"
-                                class="btn"
-                                :class="{
-                                    active: effectiveLabelSide === s.value && isLabelSideOverridden,
-                                    inherited: effectiveLabelSide === s.value && !isLabelSideOverridden,
-                                }"
-                                @click="emit('updateComp', { labelSide: s.value })"
-                            >
-                                {{ s.label }}
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Module 9-point Label Position + Inside/Outside Placement -->
-                    <template v-if="!ui.selectedComponent.isPrimitive">
-                        <div class="field">
-                            <div class="dim-head">
-                                <label>Label Position</label>
-                                <button
-                                    v-if="isModuleLabelPosOverridden"
-                                    class="link-btn"
-                                    @click="emit('updateComp', { labelPos: 'inherit' })"
-                                >
-                                    Inherit
-                                </button>
-                                <span v-else class="tiny-hint">global</span>
-                            </div>
-                            <button
-                                class="btn full auto-pos-btn"
-                                :class="{
-                                    active: effectiveModuleLabelPos === 'auto' && isModuleLabelPosOverridden,
-                                    inherited: effectiveModuleLabelPos === 'auto' && !isModuleLabelPosOverridden,
-                                }"
-                                @click="emit('updateComp', { labelPos: 'auto' })"
-                            >
-                                Auto (Center / Top in X-Ray)
-                            </button>
-                            <div class="anchor-grid-insp">
-                                <button
-                                    v-for="a in MODULE_LABEL_ANCHORS"
-                                    :key="a.id"
-                                    class="btn anchor-btn-insp"
-                                    :class="{
-                                        active: effectiveModuleLabelPos === a.id && isModuleLabelPosOverridden,
-                                        inherited: effectiveModuleLabelPos === a.id && !isModuleLabelPosOverridden,
-                                    }"
-                                    :title="a.title"
-                                    @click="emit('updateComp', { labelPos: a.id })"
-                                >
-                                    {{ a.glyph }}
-                                </button>
-                            </div>
-                        </div>
-
-                        <div class="field">
-                            <label>Label Placement</label>
-                            <div class="tri-grid">
-                                <button
-                                    v-for="m in PLACEMENT_MODES"
-                                    :key="m.value"
-                                    class="btn"
-                                    :disabled="effectiveModuleLabelPos === 'center'"
-                                    :class="{ active: (ui.selectedComponent.labelPlacement || 'inherit') === m.value }"
-                                    @click="emit('updateComp', { labelPlacement: m.value })"
-                                >
-                                    {{ m.label }}
-                                </button>
-                            </div>
-                        </div>
-                    </template>
-
-                    <!-- Label Font Size (grid units, with Inherit) -->
-                    <div class="field">
-                        <div class="dim-head">
-                            <label>Label Size</label>
-                            <button
-                                v-if="isLabelSizeOverridden"
-                                class="link-btn"
-                                @click="emit('updateComp', { labelSize: null })"
-                            >
-                                Inherit
-                            </button>
-                            <span v-else class="tiny-hint">global</span>
-                        </div>
-                        <div class="stepper">
-                            <button class="step-btn" :disabled="effectiveLabelSize <= 0.5" @click="stepLabelSize(-0.25)">−</button>
-                            <span class="step-val">{{ effectiveLabelSize }}</span>
-                            <button class="step-btn" :disabled="effectiveLabelSize >= 16" @click="stepLabelSize(0.25)">+</button>
-                        </div>
-                    </div>
-                </template>
+                <LabelSettingsFields
+                    v-if="hasLabelField"
+                    :ui="ui"
+                    @update-comp="(patch) => emit('updateComp', patch)"
+                />
 
                 <!-- DIODE & INVERTER power-of-2 scale (0.25x..64x) -->
                 <div v-if="['DIODE', 'INVERTER'].includes(ui.selectedComponent.moduleId)" class="field">
@@ -798,51 +565,24 @@ function formatHz(hz) {
                         </div>
                     </div>
 
-                    <div class="field">
-                        <label>X-Ray Override</label>
-                        <div class="tri-grid">
-                            <button
-                                v-for="m in OVERRIDE_MODES"
-                                :key="m.value"
-                                class="btn"
-                                :class="{ active: (ui.selectedComponent.xrayMode || 'inherit') === m.value }"
-                                @click="emit('updateComp', { xrayMode: m.value })"
-                            >
-                                {{ m.label }}
-                            </button>
-                        </div>
-                    </div>
+                    <TriToggle
+                        label="X-Ray Override"
+                        :model-value="ui.selectedComponent.xrayMode || 'inherit'"
+                        @update:model-value="(v) => emit('updateComp', { xrayMode: v })"
+                    />
 
-                    <div class="field">
-                        <label>X-Ray BG Override</label>
-                        <div class="tri-grid">
-                            <button
-                                v-for="m in OVERRIDE_MODES"
-                                :key="m.value"
-                                class="btn"
-                                :disabled="!effectiveSelectedXRay"
-                                :class="{ active: (ui.selectedComponent.bgMode || 'inherit') === m.value }"
-                                @click="emit('updateComp', { bgMode: m.value })"
-                            >
-                                {{ m.label }}
-                            </button>
-                        </div>
-                    </div>
+                    <TriToggle
+                        label="X-Ray BG Override"
+                        :disabled="!effectiveSelectedXRay"
+                        :model-value="ui.selectedComponent.bgMode || 'inherit'"
+                        @update:model-value="(v) => emit('updateComp', { bgMode: v })"
+                    />
 
-                    <div class="field">
-                        <label>Scale Tag Override</label>
-                        <div class="tri-grid">
-                            <button
-                                v-for="m in OVERRIDE_MODES"
-                                :key="m.value"
-                                class="btn"
-                                :class="{ active: (ui.selectedComponent.scaleTagMode || 'inherit') === m.value }"
-                                @click="emit('updateComp', { scaleTagMode: m.value })"
-                            >
-                                {{ m.label }}
-                            </button>
-                        </div>
-                    </div>
+                    <TriToggle
+                        label="Scale Tag Override"
+                        :model-value="ui.selectedComponent.scaleTagMode || 'inherit'"
+                        @update:model-value="(v) => emit('updateComp', { scaleTagMode: v })"
+                    />
 
                     <div v-if="ui.selectedModuleDef?.emulatorId" class="field">
                         <label class="checkbox-row">
@@ -861,36 +601,18 @@ function formatHz(hz) {
 
                 <!-- Input X-Ray & BG Overrides (INPUT_SWITCH, BUTTON, CLOCK) -->
                 <template v-if="isXRayInputPrim">
-                    <div class="field">
-                        <label>X-Ray Override</label>
-                        <div class="tri-grid">
-                            <button
-                                v-for="m in OVERRIDE_MODES"
-                                :key="m.value"
-                                class="btn"
-                                :class="{ active: (ui.selectedComponent.xrayMode || 'inherit') === m.value }"
-                                @click="emit('updateComp', { xrayMode: m.value })"
-                            >
-                                {{ m.label }}
-                            </button>
-                        </div>
-                    </div>
+                    <TriToggle
+                        label="X-Ray Override"
+                        :model-value="ui.selectedComponent.xrayMode || 'inherit'"
+                        @update:model-value="(v) => emit('updateComp', { xrayMode: v })"
+                    />
 
-                    <div class="field">
-                        <label>X-Ray BG Override</label>
-                        <div class="tri-grid">
-                            <button
-                                v-for="m in OVERRIDE_MODES"
-                                :key="m.value"
-                                class="btn"
-                                :disabled="!effectiveSelectedXRay"
-                                :class="{ active: (ui.selectedComponent.bgMode || 'inherit') === m.value }"
-                                @click="emit('updateComp', { bgMode: m.value })"
-                            >
-                                {{ m.label }}
-                            </button>
-                        </div>
-                    </div>
+                    <TriToggle
+                        label="X-Ray BG Override"
+                        :disabled="!effectiveSelectedXRay"
+                        :model-value="ui.selectedComponent.bgMode || 'inherit'"
+                        @update:model-value="(v) => emit('updateComp', { bgMode: v })"
+                    />
                 </template>
 
                 <!-- Activity Override (DIODE, INVERTER) -->
@@ -1064,46 +786,7 @@ function formatHz(hz) {
             </div>
         </div>
 
-        <div class="stats-dock" :class="{ 'netlify-pad': netlifyDeploy, collapsed: statsCollapsed }">
-            <button
-                class="stats-toggle"
-                :aria-expanded="!statsCollapsed"
-                :title="statsCollapsed ? 'Expand Engine Stats' : 'Collapse Engine Stats'"
-                @click="statsCollapsed = !statsCollapsed"
-            >
-                <span class="stats-head-left">
-                    <span class="chevron">{{ statsCollapsed ? '▸' : '▾' }}</span>
-                    <span class="section-title">Engine Stats</span>
-                </span>
-                <span v-if="statsCollapsed" class="stats-summary">
-                    <span
-                        class="stats-state-dot"
-                        :class="ui.stats.isOscillating ? 'dot-warn' : ui.stats.isPropagating ? 'dot-info' : 'dot-ok'"
-                    ></span>
-                    <span class="stats-summary-val">{{ compactSpeedLabel }}</span>
-                </span>
-            </button>
-
-            <div v-if="!statsCollapsed" class="stats-body">
-                <div class="stat-row"><span>Wires</span><strong>{{ ui.stats.wires }}</strong></div>
-                <div class="stat-row"><span>Diodes</span><strong>{{ ui.stats.diodes }}</strong></div>
-                <div class="stat-row"><span>Inverters</span><strong>{{ ui.stats.inverters }}</strong></div>
-                <div class="stat-row"><span>ROMs</span><strong>{{ ui.stats.roms }}</strong></div>
-                <div class="stat-row"><span>RAMs</span><strong>{{ ui.stats.rams }}</strong></div>
-                <div class="stat-row"><span>Emulated ICs</span><strong>{{ ui.stats.emulated }}</strong></div>
-                <div class="stat-row">
-                    <span>State</span>
-                    <strong
-                        :class="ui.stats.isOscillating ? 'text-warn' : ui.stats.isPropagating ? 'text-info' : 'text-ok'"
-                    >
-                        {{ ui.stats.isOscillating ? 'OSCILLATING' : ui.stats.isPropagating ? 'PROPAGATING' : 'STABLE' }}
-                    </strong>
-                </div>
-                <div class="stat-row"><span>Actual Clock</span><strong>{{ formatHz(ui.stats.clockActualHz) }}</strong></div>
-                <div class="stat-row"><span>Last Settle</span><strong>{{ ui.stats.lastSettleDeltas }} Δ</strong></div>
-                <div class="stat-row"><span>Speed</span><strong>{{ ui.stats.deltasPerSec.toLocaleString() }} Δ/s</strong></div>
-            </div>
-        </div>
+        <EngineStatsDock :stats="ui.stats" :netlify-deploy="netlifyDeploy" />
     </aside>
 </template>
 
@@ -1318,32 +1001,6 @@ function formatHz(hz) {
     margin-left: 4px;
     font-family: Inter, sans-serif;
 }
-.btn.inherited {
-    background: rgba(148, 163, 184, 0.14);
-    border-color: rgba(148, 163, 184, 0.5);
-    color: #e2e8f0;
-}
-.btn.inherited:hover:not(:disabled) {
-    background: rgba(148, 163, 184, 0.24);
-    border-color: rgba(148, 163, 184, 0.78);
-    color: #f8fafc;
-}
-.auto-pos-btn {
-    height: 24px;
-    font-size: 11px;
-    padding: 0 6px;
-}
-.anchor-grid-insp {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 3px;
-}
-.anchor-btn-insp {
-    height: 23px;
-    padding: 0;
-    font-size: 12px;
-    font-weight: 700;
-}
 .step-val {
     flex: 1;
     text-align: center;
@@ -1374,12 +1031,7 @@ function formatHz(hz) {
     grid-template-columns: repeat(4, 1fr);
     gap: 4px;
 }
-.tri-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 4px;
-}
-.tri-grid .btn, .scale-grid-4 .btn {
+.scale-grid-4 .btn {
     justify-content: center;
     padding: 4px 4px;
     font-size: 11px;
@@ -1433,95 +1085,5 @@ function formatHz(hz) {
     font-family: monospace;
     color: #f87171;
     font-weight: 700;
-}
-.stats-dock {
-    flex-shrink: 0;
-    background: #131c2e;
-    border-top: 1px solid var(--border);
-    display: flex;
-    flex-direction: column;
-}
-.stats-dock.netlify-pad {
-    padding-bottom: 54px;
-}
-.stats-toggle {
-    width: 100%;
-    height: 30px;
-    padding: 0 10px;
-    background: transparent;
-    border: none;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    cursor: pointer;
-    color: var(--muted);
-    transition: background 0.12s, color 0.12s;
-}
-.stats-toggle:hover {
-    background: rgba(30, 41, 59, 0.65);
-    color: var(--text);
-}
-.stats-head-left {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-}
-.chevron {
-    font-size: 10px;
-    width: 10px;
-    text-align: center;
-    color: #64748b;
-}
-.stats-summary {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 10.5px;
-    color: var(--text);
-}
-.stats-state-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 999px;
-    flex-shrink: 0;
-}
-.dot-ok {
-    background: #4ade80;
-    box-shadow: 0 0 6px rgba(74, 222, 128, 0.55);
-}
-.dot-info {
-    background: #38bdf8;
-    box-shadow: 0 0 6px rgba(56, 189, 248, 0.55);
-}
-.dot-warn {
-    background: #fbbf24;
-    box-shadow: 0 0 6px rgba(251, 191, 36, 0.55);
-}
-.stats-body {
-    padding: 2px 10px 9px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
-.stat-row {
-    display: flex;
-    justify-content: space-between;
-    font-size: 12px;
-    color: var(--muted);
-}
-.stat-row strong {
-    color: var(--text);
-    font-family: monospace;
-}
-.text-warn {
-    color: #fbbf24 !important;
-}
-.text-info {
-    color: #38bdf8 !important;
-}
-.text-ok {
-    color: #4ade80 !important;
 }
 </style>

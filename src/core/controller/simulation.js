@@ -1,4 +1,4 @@
-import { renderCanvas } from '../renderer.js';
+import { renderCanvas } from '../renderer/index.js';
 
 const FRAME_SIM_BUDGET_MS = 10; // Caps simulation CPU time per frame so 60 FPS UI never freezes
 

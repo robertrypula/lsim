@@ -1,0 +1,248 @@
+import {
+    resolveModuleDef,
+    getModuleMetrics,
+    transformOffset,
+    formatScaleMultiplier,
+} from '../geometry.js';
+import { STANDARD_MODULES, EMULATORS } from '../../ics/index.js';
+import {
+    COLOR_ACCENT,
+    COLOR_WARN,
+    MAX_SAFE_XRAY_DEPTH,
+    getPointNetInfo,
+    resolveTriMode,
+    computeChildViewRect,
+} from './shared.js';
+import {
+    drawUprightText,
+    drawVisualText,
+    resolveLabelSizeUnits,
+    drawModuleLabel,
+} from './labels.js';
+
+export function drawModuleInstance(ctx, comp, opts, drawSchematicContentFn) {
+    const {
+        project,
+        compilation,
+        view,
+        instancePath,
+        gridSize: gs,
+        effectiveGridPx,
+        viewRect = null,
+        metricsCache = null,
+        visitingModIds = null,
+        isSelected,
+        showInternals,
+        xrayMaxDepth = 0,
+        xrayAutoLod = true,
+        showModuleLabels,
+        moduleLabelPos,
+        moduleLabelPlacement,
+        moduleLabelSize,
+        showCompLabels,
+        compLabelSide,
+        compLabelSize,
+        showModuleBg,
+        showSwitchInternals,
+        showInputBg,
+        showScaleTags,
+        transistorFx,
+        transistorTracker,
+        nowMs,
+        pressedButtons,
+        clockAnim,
+        depth,
+    } = opts;
+
+    const mod = resolveModuleDef(project, comp.moduleId, STANDARD_MODULES);
+    if (!mod) return;
+
+    const metrics = getModuleMetrics(mod, project, comp.scaleShift, STANDARD_MODULES, new Set(), metricsCache);
+    const childPath = `${instancePath}/${comp.id}`;
+    const childView = compilation?.instanceViews.get(childPath);
+    const isEmulated = !!(comp.useEmulation && mod.emulatorId);
+
+    const effectiveXRay = resolveTriMode(comp.xrayMode, showInternals);
+    const effectiveModuleBg = resolveTriMode(comp.bgMode, showModuleBg);
+    const effectiveShowLabel = resolveTriMode(comp.labelMode, showModuleLabels);
+    const effectiveShowScaleTag = resolveTriMode(comp.scaleTagMode, showScaleTags);
+
+    const screenW = metrics.width * effectiveGridPx;
+    const screenH = metrics.height * effectiveGridPx;
+    const screenMax = Math.max(screenW, screenH);
+    const screenMin = Math.min(screenW, screenH);
+
+    // Depth check: 0 = unlimited (guarded by MAX_SAFE_XRAY_DEPTH + cycle guard)
+    const depthLimit = xrayMaxDepth > 0
+        ? Math.min(xrayMaxDepth, MAX_SAFE_XRAY_DEPTH)
+        : MAX_SAFE_XRAY_DEPTH;
+    const withinDepth = depth < depthLimit && !(visitingModIds && visitingModIds.has(mod.id));
+
+    // Screen-space LOD: purely driven by rendered pixel size, never by nesting depth
+    const lodAllowsXRay = !xrayAutoLod || (screenMax >= 16 && screenMin >= 8);
+    const childViewRect = viewRect ? computeChildViewRect(viewRect, comp, metrics) : null;
+    const boxInViewport = !viewRect || childViewRect !== null;
+    const canXRay = effectiveXRay && !isEmulated && !!childView && withinDepth && lodAllowsXRay && boxInViewport;
+
+    const sx = comp.flipX ? -1 : 1;
+    const sy = comp.flipY ? -1 : 1;
+
+    ctx.save();
+    ctx.translate(comp.x * gs, comp.y * gs);
+    ctx.rotate((comp.rotation * Math.PI) / 2);
+    if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
+
+    const bw = metrics.width * gs;
+    const bh = metrics.height * gs;
+
+    ctx.fillStyle = canXRay
+        ? (effectiveModuleBg ? 'rgba(30, 41, 59, 0.72)' : 'transparent')
+        : 'rgba(30, 41, 59, 0.92)';
+    ctx.strokeStyle = isSelected
+        ? COLOR_ACCENT
+        : metrics.hasPinCollision
+            ? COLOR_WARN
+            : isEmulated
+                ? '#a78bfa'
+                : '#64748b';
+    ctx.lineWidth = isSelected ? 2.2 : 1.5;
+
+    if (xrayAutoLod && screenMax < 6) {
+        if (ctx.fillStyle !== 'rgba(0, 0, 0, 0)') ctx.fillRect(0, 0, bw, bh);
+        ctx.strokeRect(0, 0, bw, bh);
+        ctx.restore();
+        return;
+    }
+
+    ctx.beginPath();
+    ctx.roundRect(0, 0, bw, bh, 5);
+    if (ctx.fillStyle !== 'rgba(0, 0, 0, 0)') ctx.fill();
+    ctx.stroke();
+
+    if (canXRay) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(1, 1, bw - 2, bh - 2, 4);
+        ctx.clip();
+
+        ctx.scale(metrics.scale, metrics.scale);
+        ctx.translate(-metrics.originX * gs, -metrics.originY * gs);
+
+        if (visitingModIds) visitingModIds.add(mod.id);
+        drawSchematicContentFn(ctx, {
+            moduleDef: mod,
+            project,
+            compilation,
+            view: childView,
+            instancePath: childPath,
+            gridSize: gs,
+            effectiveGridPx: effectiveGridPx * metrics.scale,
+            viewRect: childViewRect,
+            metricsCache,
+            visitingModIds,
+            selection: null,
+            showInternals: effectiveXRay,
+            xrayMaxDepth,
+            xrayAutoLod,
+            showModuleLabels,
+            moduleLabelPos,
+            moduleLabelPlacement,
+            moduleLabelSize,
+            showCompLabels,
+            compLabelSide,
+            compLabelSize,
+            showModuleBg,
+            showSwitchInternals,
+            showInputBg,
+            showScaleTags,
+            transistorFx,
+            transistorTracker,
+            nowMs,
+            pressedButtons,
+            clockAnim,
+            isRoot: false,
+            isSubmoduleStandalone: false,
+            standalonePortStates: null,
+            depth: depth + 1,
+        });
+        if (visitingModIds) visitingModIds.delete(mod.id);
+        ctx.restore();
+    }
+
+    if (effectiveGridPx >= 3) {
+        let labelDrawnInfo = null;
+        if (effectiveShowLabel) {
+            const customLabel = (comp.props?.label || '').trim();
+            const title = customLabel || mod.name;
+            const effPos = (comp.labelPos && comp.labelPos !== 'inherit') ? comp.labelPos : moduleLabelPos;
+            const effPlace = (comp.labelPlacement && comp.labelPlacement !== 'inherit') ? comp.labelPlacement : moduleLabelPlacement;
+            const fontPx = Math.max(7, Math.round(resolveLabelSizeUnits(comp, moduleLabelSize) * gs));
+            labelDrawnInfo = drawModuleLabel(ctx, title, bw, bh, effPos, effPlace, fontPx, gs, sx, sy, canXRay, isEmulated);
+        }
+
+        if (effectiveShowScaleTag && metrics.shift !== 0 && bw >= 22 && bh >= 16) {
+            const scaleText = formatScaleMultiplier(metrics.scale);
+            const tagFont = Math.max(7, Math.min(11, Math.round(gs * 0.95)));
+            ctx.fillStyle = 'rgba(148, 163, 184, 0.8)';
+            ctx.font = `600 ${tagFont}px monospace`;
+            const labelBlocksBottomRight =
+                labelDrawnInfo &&
+                labelDrawnInfo.effPos === 'bottom-right' &&
+                !labelDrawnInfo.isOutside;
+            const vLeft = sx === -1 ? bw : 0;
+            const vRight = sx === -1 ? 0 : bw;
+            const vBottom = sy === -1 ? 0 : bh;
+            const tagX = labelBlocksBottomRight ? vLeft + 4 * sx : vRight - 4 * sx;
+            const tagY = vBottom - 3 * sy;
+            const tagAlign = labelBlocksBottomRight ? 'left' : 'right';
+            drawVisualText(ctx, scaleText, tagX, tagY, sx, sy, tagAlign, 'bottom');
+        }
+
+        if (isEmulated) {
+            const emu = EMULATORS[mod.emulatorId];
+            const expected = emu ? [...emu.inPorts, ...emu.outPorts] : [];
+            const labels = new Set(metrics.pins.map((p) => p.name));
+            const matched = expected.filter((l) => labels.has(l)).length;
+            ctx.fillStyle = matched === expected.length ? '#c4b5fd' : COLOR_WARN;
+            ctx.font = `bold ${Math.max(8, Math.round(gs * 1.1))}px monospace`;
+            drawUprightText(ctx, `EMU ${mod.emulatorId} (${matched}/${expected.length})`, bw / 2, bh / 2 + 9 * sy, sx, sy, 'center', 'middle');
+        }
+
+        if (metrics.hasPinCollision) {
+            ctx.fillStyle = COLOR_WARN;
+            ctx.font = 'bold 10px sans-serif';
+            drawUprightText(ctx, '! Pin overlap at this scale', bw / 2, sy === -1 ? 3 : bh - 3, sx, sy, 'center', sy === -1 ? 'top' : 'bottom');
+        }
+    }
+
+    if (!xrayAutoLod || effectiveGridPx >= 2.2) {
+        const drawPinStroke = !xrayAutoLod || effectiveGridPx >= 4;
+        for (const pin of metrics.pins) {
+            const [rx, ry] = transformOffset(pin.dx, pin.dy, comp.rotation, comp.flipX, comp.flipY);
+            const info = getPointNetInfo(view, compilation, comp.x + rx, comp.y + ry);
+
+            ctx.fillStyle = info.color;
+            ctx.beginPath();
+            ctx.arc(pin.dx * gs, pin.dy * gs, 3.0, 0, Math.PI * 2);
+            ctx.fill();
+            if (drawPinStroke) {
+                ctx.strokeStyle = '#0f172a';
+                ctx.lineWidth = 1.1;
+                ctx.stroke();
+            }
+
+            if (!canXRay && effectiveGridPx >= 4) {
+                ctx.fillStyle = '#cbd5e1';
+                ctx.font = `bold ${Math.max(8, Math.round(gs * 1.1))}px monospace`;
+                const onRight = pin.dx >= metrics.width;
+                const onLeft = pin.dx <= 0;
+                const align = onRight ? 'right' : onLeft ? 'left' : 'center';
+                const padX = onRight ? -6 : onLeft ? 6 : 0;
+                const padY = !onLeft && !onRight ? (pin.dy <= 0 ? 10 : -10) : 0;
+                drawUprightText(ctx, pin.name, pin.dx * gs + padX, pin.dy * gs + padY, sx, sy, align, 'middle');
+            }
+        }
+    }
+
+    ctx.restore();
+}
