@@ -27,6 +27,8 @@ export function renderCanvas(ctx, width, height, state) {
         showModuleLabels,
         showModuleBg = true,
         showSwitchInternals = false,
+        showInputBg = true,
+        showScaleTags = true,
         transistorFx = 'pulse',
         transistorTracker = null,
         nowMs = 0,
@@ -63,6 +65,8 @@ export function renderCanvas(ctx, width, height, state) {
         showModuleLabels,
         showModuleBg,
         showSwitchInternals,
+        showInputBg,
+        showScaleTags,
         transistorFx,
         transistorTracker,
         nowMs,
@@ -133,6 +137,8 @@ export function renderCanvas(ctx, width, height, state) {
             showModuleLabels,
             showModuleBg,
             showSwitchInternals,
+            showInputBg,
+            showScaleTags,
             transistorFx: 'off',
             transistorTracker: null,
             nowMs,
@@ -413,6 +419,8 @@ function drawSchematicContent(ctx, opts) {
         showModuleLabels,
         showModuleBg,
         showSwitchInternals,
+        showInputBg,
+        showScaleTags,
         transistorFx,
         transistorTracker,
         nowMs,
@@ -474,6 +482,8 @@ function drawSchematicContent(ctx, opts) {
             showModuleLabels,
             showModuleBg,
             showSwitchInternals,
+            showInputBg,
+            showScaleTags,
             transistorFx,
             transistorTracker,
             nowMs,
@@ -542,6 +552,8 @@ function drawComponent(ctx, comp, opts) {
         showModuleLabels,
         showModuleBg,
         showSwitchInternals,
+        showInputBg,
+        showScaleTags,
         transistorFx,
         transistorTracker,
         nowMs,
@@ -563,6 +575,8 @@ function drawComponent(ctx, comp, opts) {
             showLabels: showModuleLabels,
             showModuleBg,
             showSwitchInternals,
+            showInputBg,
+            showScaleTags,
             transistorFx,
             transistorTracker,
             nowMs,
@@ -583,6 +597,8 @@ function drawComponent(ctx, comp, opts) {
             showModuleLabels,
             showModuleBg,
             showSwitchInternals,
+            showInputBg,
+            showScaleTags,
             transistorFx,
             transistorTracker,
             nowMs,
@@ -682,6 +698,59 @@ function drawUprightText(ctx, text, x, y, sx = 1, sy = 1, align = 'center', base
     ctx.restore();
 }
 
+function resolveTriMode(overrideMode, globalFlag) {
+    if (overrideMode === 'show') return true;
+    if (overrideMode === 'hide') return false;
+    return !!globalFlag;
+}
+
+function drawExternalLabel(ctx, text, bounds, side, gs, sx = 1, sy = 1, opts = {}) {
+    if (!text) return;
+    const {
+        fontPx = Math.max(9, Math.round(gs * 1.45)),
+        color = '#cbd5e1',
+        pad = Math.max(3, gs * 0.45),
+        fontWeight = '',
+        fontFamily = 'sans-serif',
+    } = opts;
+    const cx = (bounds.left + bounds.right) / 2;
+    const cy = (bounds.top + bounds.bottom) / 2;
+    const s = ['top', 'bottom', 'left', 'right'].includes(side) ? side : 'top';
+
+    ctx.fillStyle = color;
+    ctx.font = `${fontWeight ? fontWeight + ' ' : ''}${fontPx}px ${fontFamily}`;
+
+    if (s === 'bottom') {
+        drawUprightText(ctx, text, cx, bounds.bottom + pad, sx, sy, 'center', 'top');
+    } else if (s === 'left') {
+        drawUprightText(ctx, text, bounds.left - pad, cy, sx, sy, 'right', 'middle');
+    } else if (s === 'right') {
+        drawUprightText(ctx, text, bounds.right + pad, cy, sx, sy, 'left', 'middle');
+    } else {
+        drawUprightText(ctx, text, cx, bounds.top - pad, sx, sy, 'center', 'bottom');
+    }
+}
+
+function drawClockWaveSymbol(ctx, cx, cy, w, h, color) {
+    const x0 = cx - w / 2;
+    const yLo = cy + h * 0.34;
+    const yHi = cy - h * 0.34;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(1.4, Math.min(2.4, Math.min(w, h) * 0.13));
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x0, yLo);
+    ctx.lineTo(x0 + w * 0.2, yLo);
+    ctx.lineTo(x0 + w * 0.2, yHi);
+    ctx.lineTo(x0 + w * 0.52, yHi);
+    ctx.lineTo(x0 + w * 0.52, yLo);
+    ctx.lineTo(x0 + w * 0.8, yLo);
+    ctx.lineTo(x0 + w * 0.8, yHi);
+    ctx.lineTo(x0 + w, yHi);
+    ctx.stroke();
+}
+
 function drawPinLabelInsideBox(ctx, pin, gs, sx = 1, sy = 1) {
     const px = pin.dx * gs;
     const py = pin.dy * gs;
@@ -726,6 +795,7 @@ function drawPrimitive(ctx, comp, opts) {
         showLabels,
         showModuleBg = true,
         showSwitchInternals,
+        showInputBg = true,
         transistorFx,
         transistorTracker,
         nowMs,
@@ -743,7 +813,7 @@ function drawPrimitive(ctx, comp, opts) {
         const outInfo = getPointNetInfo(view, compilation, comp.x2, comp.y2);
         const hasErr = inInfo.isError || outInfo.isError;
         const conducting = !hasErr && !inInfo.isFloating && inInfo.val === 0 && !outInfo.isFloating;
-        const fx = transistorFx || 'pulse';
+        const fx = (comp.fxMode && comp.fxMode !== 'inherit') ? comp.fxMode : (transistorFx || 'pulse');
 
         const pulse = (fx === 'pulse' && view)
             ? getSwitchPulse(transistorTracker, `${instancePath}/${comp.id}`, conducting, nowMs)
@@ -903,7 +973,7 @@ function drawPrimitive(ctx, comp, opts) {
             const outInfo = pinInfos[1];
             const hasErr = inInfo.isError || outInfo.isError;
             const conducting = !hasErr && !inInfo.isFloating && inInfo.val === 0 && !outInfo.isFloating;
-            const fx = transistorFx || 'pulse';
+            const fx = (comp.fxMode && comp.fxMode !== 'inherit') ? comp.fxMode : (transistorFx || 'pulse');
 
             const pulse = (fx === 'pulse' && view)
                 ? getSwitchPulse(transistorTracker, `${instancePath}/${comp.id}`, conducting, nowMs)
@@ -993,7 +1063,7 @@ function drawPrimitive(ctx, comp, opts) {
             const outInfo = pinInfos[1];
             const hasErr = inInfo.isError || outInfo.isError;
             const on = inInfo.val === 1;
-            const fx = transistorFx || 'pulse';
+            const fx = (comp.fxMode && comp.fxMode !== 'inherit') ? comp.fxMode : (transistorFx || 'pulse');
 
             const pulse = (fx === 'pulse' && view)
                 ? getSwitchPulse(transistorTracker, `${instancePath}/${comp.id}`, on, nowMs)
@@ -1210,14 +1280,17 @@ function drawPrimitive(ctx, comp, opts) {
                 ctx.stroke();
             }
 
-            if (!isClock && showSwitchInternals) {
+            const effInputXRay = !isClock && resolveTriMode(comp.xrayMode, showSwitchInternals);
+            const effInputBg = resolveTriMode(comp.bgMode, showInputBg);
+
+            if (effInputXRay) {
                 // Real DTL switch internals: pull-up (+) -> node -> SPST switch -> GND
-                ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+                ctx.fillStyle = 'rgba(30, 41, 59, 0.78)';
                 ctx.strokeStyle = info.isError ? COLOR_ERROR : closed ? '#64748b' : COLOR_HIGH;
                 ctx.lineWidth = 1.3;
                 ctx.beginPath();
                 ctx.roundRect(boxX, -boxH / 2, boxW, boxH, 4);
-                if (showModuleBg) ctx.fill();
+                if (effInputBg) ctx.fill();
                 ctx.stroke();
 
                 const isTall = boxH > boxW;
@@ -1337,19 +1410,39 @@ function drawPrimitive(ctx, comp, opts) {
                 ctx.stroke();
 
                 if (effectiveGridPx >= 2) {
-                    const txt = isClock ? (closed ? 'CLK0' : 'CLK1') : (closed ? '0' : '1');
-                    const fontPx = Math.max(8, Math.min(boxH * 0.52, (boxW - 6) / (txt.length * 0.65)));
-                    ctx.fillStyle = closed ? '#94a3b8' : '#bbf7d0';
-                    ctx.font = `bold ${Math.round(fontPx)}px monospace`;
-                    drawUprightText(ctx, txt, cx, 0.5, sx, sy, 'center', 'middle');
+                    if (isClock) {
+                        const waveW = Math.max(8, Math.min(boxW * 0.64, boxH * 1.15));
+                        const waveH = Math.max(6, Math.min(boxH * 0.56, waveW * 0.72));
+                        const waveColor = info.isError ? COLOR_ERROR : closed ? '#94a3b8' : '#4ade80';
+                        drawClockWaveSymbol(ctx, cx, 0, waveW, waveH, waveColor);
+                    } else {
+                        const txt = closed ? '0' : '1';
+                        const fontPx = Math.max(8, Math.min(boxH * 0.56, (boxW - 6) / 0.65));
+                        ctx.fillStyle = closed ? '#94a3b8' : '#bbf7d0';
+                        ctx.font = `bold ${Math.round(fontPx)}px monospace`;
+                        drawUprightText(ctx, txt, cx, 0.5, sx, sy, 'center', 'middle');
+                    }
                 }
             }
 
             if (effectiveGridPx >= 2) {
-                if (showLabels && comp.props?.label && !isClock) {
-                    ctx.fillStyle = '#cbd5e1';
-                    ctx.font = `${Math.round(gs * 1.55)}px sans-serif`;
-                    drawUprightText(ctx, comp.props.label, cx, -boxH / 2 - gs * 1.1, sx, sy, 'center', 'middle');
+                const hasHotkey = !isClock && !!comp.props?.hotkey;
+                const kw = Math.min(boxH, gs * 2.2);
+                const effShowLabel = resolveTriMode(comp.labelMode, showLabels);
+                if (effShowLabel && comp.props?.label) {
+                    const side = comp.props?.labelSide || 'top';
+                    const leftBound = hasHotkey && side === 'left' ? boxX - kw - gs * 0.45 : boxX;
+                    const rightBound = Math.max(boxX + boxW, 0);
+                    drawExternalLabel(
+                        ctx,
+                        comp.props.label,
+                        { left: leftBound, right: rightBound, top: -boxH / 2, bottom: boxH / 2 },
+                        side,
+                        gs,
+                        sx,
+                        sy,
+                        { fontPx: Math.round(gs * 1.5), color: '#cbd5e1', pad: gs * 0.55 }
+                    );
                 }
 
                 if (!isClock && comp.props?.hotkey) {
@@ -1393,14 +1486,17 @@ function drawPrimitive(ctx, comp, opts) {
                 ctx.stroke();
             }
 
-            if (showSwitchInternals) {
+            const effBtnXRay = resolveTriMode(comp.xrayMode, showSwitchInternals);
+            const effBtnBg = resolveTriMode(comp.bgMode, showInputBg);
+
+            if (effBtnXRay) {
                 // Real DTL push-button internals: pull-up (+) -> node -> pushbutton bridge -> GND
-                ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+                ctx.fillStyle = 'rgba(30, 41, 59, 0.78)';
                 ctx.strokeStyle = info.isError ? COLOR_ERROR : pressed ? COLOR_ACCENT : '#64748b';
                 ctx.lineWidth = 1.3;
                 ctx.beginPath();
                 ctx.roundRect(boxX, -boxH / 2, boxW, boxH, 6);
-                if (showModuleBg) ctx.fill();
+                if (effBtnBg) ctx.fill();
                 ctx.stroke();
 
                 const isTall = boxH > boxW;
@@ -1525,10 +1621,23 @@ function drawPrimitive(ctx, comp, opts) {
             }
 
             if (effectiveGridPx >= 2) {
-                if (showLabels && comp.props?.label) {
-                    ctx.fillStyle = '#cbd5e1';
-                    ctx.font = `${Math.round(gs * 1.55)}px sans-serif`;
-                    drawUprightText(ctx, comp.props.label, cx, -boxH / 2 - gs * 1.1, sx, sy, 'center', 'middle');
+                const hasHotkey = !!comp.props?.hotkey;
+                const kw = Math.min(boxH, gs * 2.2);
+                const effShowLabel = resolveTriMode(comp.labelMode, showLabels);
+                if (effShowLabel && comp.props?.label) {
+                    const side = comp.props?.labelSide || 'top';
+                    const leftBound = hasHotkey && side === 'left' ? boxX - kw - gs * 0.45 : boxX;
+                    const rightBound = Math.max(boxX + boxW, 0);
+                    drawExternalLabel(
+                        ctx,
+                        comp.props.label,
+                        { left: leftBound, right: rightBound, top: -boxH / 2, bottom: boxH / 2 },
+                        side,
+                        gs,
+                        sx,
+                        sy,
+                        { fontPx: Math.round(gs * 1.5), color: '#cbd5e1', pad: gs * 0.55 }
+                    );
                 }
                 if (comp.props?.hotkey) {
                     const keyTxt = comp.props.hotkey.toUpperCase();
@@ -1581,10 +1690,19 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.fill();
             ctx.stroke();
 
-            if (effectiveGridPx >= 3 && showLabels && comp.props?.label) {
-                ctx.fillStyle = '#cbd5e1';
-                ctx.font = `${Math.round(gs * 1.5)}px sans-serif`;
-                drawUprightText(ctx, comp.props.label, cx, -r - 3, sx, sy, 'center', 'bottom');
+            const effLedLabel = resolveTriMode(comp.labelMode, showLabels);
+            if (effectiveGridPx >= 3 && effLedLabel && comp.props?.label) {
+                const side = comp.props?.labelSide || 'top';
+                drawExternalLabel(
+                    ctx,
+                    comp.props.label,
+                    { left: Math.min(cx - r, 0), right: cx + r, top: -r, bottom: r },
+                    side,
+                    gs,
+                    sx,
+                    sy,
+                    { fontPx: Math.round(gs * 1.5), color: '#cbd5e1', pad: 4 }
+                );
             }
             break;
         }
@@ -1629,6 +1747,22 @@ function drawPrimitive(ctx, comp, opts) {
                     drawPinLabelInsideBox(ctx, layout.pins[i], gs, sx, sy);
                 }
             }
+
+            const eff7SegLabel = resolveTriMode(comp.labelMode, showLabels);
+            if (effectiveGridPx >= 3 && eff7SegLabel && comp.props?.label) {
+                const defaultSide = layout.side === 'top' ? 'bottom' : 'top';
+                const side = comp.props?.labelSide || defaultSide;
+                drawExternalLabel(
+                    ctx,
+                    comp.props.label,
+                    { left: 0, right: bw, top: 0, bottom: bh },
+                    side,
+                    gs,
+                    sx,
+                    sy,
+                    { fontPx: Math.max(8, Math.round(gs * 1.2)), color: '#94a3b8', pad: 4 }
+                );
+            }
             break;
         }
 
@@ -1665,18 +1799,19 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.font = `bold ${fontPx}px monospace`;
             drawUprightText(ctx, text, bw / 2, bh / 2 + 0.5, sx, sy, 'center', 'middle');
 
-            if (effectiveGridPx >= 3 && showLabels && comp.props?.label) {
-                ctx.fillStyle = '#94a3b8';
-                ctx.font = `${Math.max(8, Math.round(gs * 1.15))}px sans-serif`;
-                drawUprightText(
+            const effBusLabel = resolveTriMode(comp.labelMode, showLabels);
+            if (effectiveGridPx >= 3 && effBusLabel && comp.props?.label) {
+                const defaultSide = layout.side === 'top' ? 'bottom' : 'top';
+                const side = comp.props?.labelSide || defaultSide;
+                drawExternalLabel(
                     ctx,
                     comp.props.label,
-                    bw / 2,
-                    layout.side === 'top' ? bh + 3 : -3,
+                    { left: 0, right: bw, top: 0, bottom: bh },
+                    side,
+                    gs,
                     sx,
                     sy,
-                    'center',
-                    layout.side === 'top' ? 'top' : 'bottom'
+                    { fontPx: Math.max(8, Math.round(gs * 1.15)), color: '#94a3b8', pad: 4 }
                 );
             }
             break;
@@ -1701,10 +1836,13 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.stroke();
 
             if (effectiveGridPx >= 3) {
-                const title = comp.props?.label || comp.moduleId;
-                ctx.fillStyle = '#f8fafc';
-                ctx.font = `bold ${Math.max(9, Math.round(gs * 1.45))}px sans-serif`;
-                drawUprightText(ctx, title, bw / 2, bh / 2 - gs * 1.6, sx, sy, 'center', 'middle');
+                const effMemLabel = resolveTriMode(comp.labelMode, showLabels);
+                if (effMemLabel) {
+                    const title = comp.props?.label || comp.moduleId;
+                    ctx.fillStyle = '#f8fafc';
+                    ctx.font = `bold ${Math.max(9, Math.round(gs * 1.45))}px sans-serif`;
+                    drawUprightText(ctx, title, bw / 2, bh / 2 - gs * 1.6, sx, sy, 'center', 'middle');
+                }
 
                 const sub = isRom
                     ? `${1 << addrBits}×${dataBits}`
@@ -1756,10 +1894,19 @@ function drawPrimitive(ctx, comp, opts) {
             ctx.fill();
             ctx.stroke();
 
-            if (effectiveGridPx >= 4) {
-                ctx.fillStyle = '#e2e8f0';
-                ctx.font = `bold ${Math.round(gs * 1.15)}px monospace`;
-                drawUprightText(ctx, comp.props?.label || 'P', 0, -r - 2, sx, sy, 'center', 'bottom');
+            const effPortLabel = resolveTriMode(comp.labelMode, showLabels);
+            if (effectiveGridPx >= 4 && effPortLabel) {
+                const side = comp.props?.labelSide || 'top';
+                drawExternalLabel(
+                    ctx,
+                    comp.props?.label || 'P',
+                    { left: -r, right: r, top: -r, bottom: r },
+                    side,
+                    gs,
+                    sx,
+                    sy,
+                    { fontPx: Math.round(gs * 1.15), color: '#e2e8f0', pad: 3, fontWeight: 'bold', fontFamily: 'monospace' }
+                );
             }
             break;
         }
@@ -1802,6 +1949,8 @@ function drawModuleInstance(ctx, comp, opts) {
         showModuleLabels,
         showModuleBg,
         showSwitchInternals,
+        showInputBg,
+        showScaleTags,
         transistorFx,
         transistorTracker,
         nowMs,
@@ -1817,15 +1966,10 @@ function drawModuleInstance(ctx, comp, opts) {
     const childView = compilation?.instanceViews.get(childPath);
     const isEmulated = !!(comp.useEmulation && mod.emulatorId);
 
-    const effectiveXRay =
-        comp.xrayMode === 'show' ? true :
-        comp.xrayMode === 'hide' ? false :
-        showInternals;
-
-    const effectiveShowLabel =
-        comp.labelMode === 'show' ? true :
-        comp.labelMode === 'hide' ? false :
-        showModuleLabels;
+    const effectiveXRay = resolveTriMode(comp.xrayMode, showInternals);
+    const effectiveModuleBg = resolveTriMode(comp.bgMode, showModuleBg);
+    const effectiveShowLabel = resolveTriMode(comp.labelMode, showModuleLabels);
+    const effectiveShowScaleTag = resolveTriMode(comp.scaleTagMode, showScaleTags);
 
     const canXRay = effectiveXRay && !isEmulated && childView && depth < 8;
     const sx = comp.flipX ? -1 : 1;
@@ -1840,7 +1984,7 @@ function drawModuleInstance(ctx, comp, opts) {
     const bh = metrics.height * gs;
 
     ctx.fillStyle = canXRay
-        ? (showModuleBg ? 'rgba(15, 23, 42, 0.55)' : 'transparent')
+        ? (effectiveModuleBg ? 'rgba(30, 41, 59, 0.72)' : 'transparent')
         : 'rgba(30, 41, 59, 0.92)';
     ctx.strokeStyle = isSelected
         ? COLOR_ACCENT
@@ -1877,6 +2021,8 @@ function drawModuleInstance(ctx, comp, opts) {
             showModuleLabels,
             showModuleBg,
             showSwitchInternals,
+            showInputBg,
+            showScaleTags,
             transistorFx,
             transistorTracker,
             nowMs,
@@ -1892,13 +2038,24 @@ function drawModuleInstance(ctx, comp, opts) {
     if (effectiveGridPx >= 3) {
         if (effectiveShowLabel) {
             const title = comp.props?.label ? `${mod.name} (${comp.props.label})` : mod.name;
-            const scaleTag = metrics.shift !== 0 ? ` ${formatScaleMultiplier(metrics.scale)}` : '';
             const titleBoost = metrics.scale > 1 ? Math.min(2.0, Math.sqrt(metrics.scale)) : 1;
             ctx.fillStyle = canXRay ? 'rgba(226, 232, 240, 0.78)' : '#f8fafc';
             ctx.font = `bold ${Math.max(9, Math.min(22, Math.round(gs * 1.45 * titleBoost)))}px sans-serif`;
             const titleY = canXRay ? (sy === -1 ? bh - 4 : 4) : bh / 2 - (isEmulated ? 7 * sy : 0);
             const titleBase = canXRay ? (sy === -1 ? 'bottom' : 'top') : 'middle';
-            drawUprightText(ctx, title + scaleTag, bw / 2, titleY, sx, sy, 'center', titleBase);
+            drawUprightText(ctx, title, bw / 2, titleY, sx, sy, 'center', titleBase);
+        }
+
+        if (effectiveShowScaleTag && metrics.shift !== 0 && bw >= 22 && bh >= 16) {
+            const scaleText = formatScaleMultiplier(metrics.scale);
+            const tagFont = Math.max(7, Math.min(11, Math.round(gs * 0.95)));
+            ctx.fillStyle = 'rgba(148, 163, 184, 0.8)';
+            ctx.font = `600 ${tagFont}px monospace`;
+            const tagX = sx === -1 ? 4 : bw - 4;
+            const tagY = sy === -1 ? 3 : bh - 3;
+            const tagAlign = sx === -1 ? 'left' : 'right';
+            const tagBase = sy === -1 ? 'top' : 'bottom';
+            drawUprightText(ctx, scaleText, tagX, tagY, sx, sy, tagAlign, tagBase);
         }
 
         if (isEmulated) {

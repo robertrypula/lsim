@@ -33,7 +33,6 @@ const zoomPercent = ref(100);
 const memorySnapshot = ref(null);
 
 const activeRibbonTab = ref(['file', 'build', 'sim', 'view'].includes(savedLayout.activeRibbonTab) ? savedLayout.activeRibbonTab : 'build');
-const stepMode = ref(['delta', 'half-clock', 'full-clock'].includes(savedLayout.stepMode) ? savedLayout.stepMode : 'delta');
 const ribbonCollapsed = ref(!!savedLayout.ribbonCollapsed);
 const showSidebar = ref(savedLayout.showSidebar !== false);
 const showInspector = ref(savedLayout.showInspector !== false);
@@ -43,14 +42,13 @@ const sidebarWidth = ref(Math.max(170, Math.min(360, Number(savedLayout.sidebarW
 const inspectorWidth = ref(Math.max(210, Math.min(420, Number(savedLayout.inspectorWidth) || 266)));
 
 watch(
-    [activeRibbonTab, stepMode, ribbonCollapsed, showSidebar, showInspector, showHints, sidebarWidth, inspectorWidth],
+    [activeRibbonTab, ribbonCollapsed, showSidebar, showInspector, showHints, sidebarWidth, inspectorWidth],
     () => {
         try {
             localStorage.setItem(
                 LAYOUT_STORAGE_KEY,
                 JSON.stringify({
                     activeRibbonTab: activeRibbonTab.value,
-                    stepMode: stepMode.value,
                     ribbonCollapsed: ribbonCollapsed.value,
                     showSidebar: showSidebar.value,
                     showInspector: showInspector.value,
@@ -335,12 +333,12 @@ function handleImport(text) {
         <Toolbar
             :ui="ui"
             :active-tab="activeRibbonTab"
-            :step-mode="stepMode"
+            :step-mode="ui.stepMode"
             :ribbon-collapsed="ribbonCollapsed"
             :show-sidebar="showSidebar"
             :show-inspector="showInspector"
             @update:active-tab="(t) => (activeRibbonTab = t)"
-            @update:step-mode="(m) => (stepMode = m)"
+            @update:step-mode="(m) => controller.setStepMode(m)"
             @toggle-ribbon="ribbonCollapsed = !ribbonCollapsed"
             @toggle-sidebar="showSidebar = !showSidebar"
             @toggle-inspector="showInspector = !showInspector"
@@ -360,6 +358,8 @@ function handleImport(text) {
             @toggle-show-module-labels="controller.toggleShowModuleLabels()"
             @toggle-show-module-bg="controller.toggleShowModuleBg()"
             @toggle-show-switch-internals="controller.toggleShowSwitchInternals()"
+            @toggle-show-input-bg="controller.toggleShowInputBg()"
+            @toggle-show-scale-tags="controller.toggleShowScaleTags()"
             @set-transistor-fx="(m) => controller.setTransistorFx(m)"
             @undo="controller.undo()"
             @redo="controller.redo()"

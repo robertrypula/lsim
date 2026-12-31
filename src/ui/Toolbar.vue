@@ -35,6 +35,8 @@ const emit = defineEmits([
     'toggleShowModuleLabels',
     'toggleShowModuleBg',
     'toggleShowSwitchInternals',
+    'toggleShowInputBg',
+    'toggleShowScaleTags',
     'setTransistorFx',
     'undo',
     'redo',
@@ -168,9 +170,9 @@ const clockPillLive = computed(() => props.ui.running && props.ui.clockHz !== 0)
 
 const deltaPillLabel = computed(() => {
     const rate = props.ui.simRate;
-    if (rate >= 5000000) return 'MAX';
-    if (rate >= 1000) return `${Math.round(rate / 1000)}k/s`;
-    return `${rate}/s`;
+    if (rate >= 5000000) return 'MAX Δ/s';
+    if (rate >= 1000) return `${Math.round(rate / 1000)}k Δ/s`;
+    return `${rate} Δ/s`;
 });
 
 const deltaPillSlow = computed(() => props.ui.simRate <= 60);
@@ -494,10 +496,9 @@ function handleFile(e) {
                         <button
                             class="pill sim-pill"
                             :class="deltaPillSlow ? 'sim-slow' : 'sim-idle'"
-                            title="Propagation speed (Δ/s) — click to adjust in Sim tab"
+                            title="Propagation speed — click to adjust in Sim tab"
                             @click="jumpToSimControl('speed')"
                         >
-                            <span class="delta-glyph">Δ</span>
                             <span>{{ deltaPillLabel }}</span>
                         </button>
                         <button
@@ -723,18 +724,39 @@ function handleFile(e) {
                             <button
                                 class="btn rbtn"
                                 :class="{ active: ui.showInternals }"
-                                title="Show internal DTL schematics inside submodules (can be overridden per instance)"
+                                title="Show internal DTL schematics inside submodules (overridable per module)"
                                 @click="emit('toggleShowInternals')"
                             >
                                 Modules
                             </button>
                             <button
                                 class="btn rbtn"
+                                :class="{ active: ui.showInternals && ui.showModuleBg }"
+                                :disabled="!ui.showInternals"
+                                title="Toggle background fill inside X-Rayed submodules (active when Modules X-Ray is on)"
+                                @click="emit('toggleShowModuleBg')"
+                            >
+                                Modules BG
+                            </button>
+
+                            <div class="mini-sep"></div>
+
+                            <button
+                                class="btn rbtn"
                                 :class="{ active: ui.showSwitchInternals }"
-                                title="Show internal pull-up resistor & switch-to-GND schematic inside switches and push buttons"
+                                title="Show internal pull-up resistor & switch-to-GND schematic inside switches and push buttons (overridable per input)"
                                 @click="emit('toggleShowSwitchInternals')"
                             >
                                 Inputs
+                            </button>
+                            <button
+                                class="btn rbtn"
+                                :class="{ active: ui.showSwitchInternals && ui.showInputBg }"
+                                :disabled="!ui.showSwitchInternals"
+                                title="Toggle background fill inside X-Rayed switches and push buttons (active when Inputs X-Ray is on)"
+                                @click="emit('toggleShowInputBg')"
+                            >
+                                Inputs BG
                             </button>
                         </div>
 
@@ -744,19 +766,19 @@ function handleFile(e) {
                             <span class="rgroup-lbl">Display</span>
                             <button
                                 class="btn rbtn"
-                                :class="{ active: ui.showModuleBg }"
-                                title="Toggle dark background fill inside X-Rayed submodule boxes"
-                                @click="emit('toggleShowModuleBg')"
-                            >
-                                Module BG
-                            </button>
-                            <button
-                                class="btn rbtn"
                                 :class="{ active: ui.showModuleLabels }"
-                                title="Toggle labels on switches, buttons, LEDs, bus displays, and modules"
+                                title="Toggle labels on components and modules (overridable per component)"
                                 @click="emit('toggleShowModuleLabels')"
                             >
                                 Labels
+                            </button>
+                            <button
+                                class="btn rbtn"
+                                :class="{ active: ui.showScaleTags }"
+                                title="Show corner scale badge on resized modules (overridable per module)"
+                                @click="emit('toggleShowScaleTags')"
+                            >
+                                Scale
                             </button>
                         </div>
 

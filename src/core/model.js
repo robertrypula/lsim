@@ -92,7 +92,7 @@ export const PRIMITIVES = {
         isExternalDriver: true,
         isClock: true,
         dynamicLayout: true,
-        defaultProps: () => ({ label: 'CLK', closed: false, lead: 1, customWidth: 0, customHeight: 0 }),
+        defaultProps: () => ({ label: '', closed: false, lead: 1, customWidth: 0, customHeight: 0 }),
     },
 
     LED_PROBE: {
@@ -350,8 +350,8 @@ export function getPrimitiveLayout(comp) {
         const lead = Math.max(0, Math.min(64, props.lead ?? 1));
         const minW = 2;
         const minH = 2;
-        const boxW = Math.max(minW, Number(props.customWidth) || 6);
-        const boxH = Math.max(minH, Number(props.customHeight) || 4);
+        const boxW = Math.max(minW, Number(props.customWidth) || 5);
+        const boxH = Math.max(minH, Number(props.customHeight) || 3);
         const halfH = boxH / 2;
         const minX = -(lead + boxW);
         return {

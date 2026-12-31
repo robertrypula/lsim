@@ -2,6 +2,26 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.14] - 2026-12-31
+
+### Added
+- **Per-Component Display Overrides & Label Placement (`src/core/renderer.js`, `src/core/controller.js`, `src/ui/Inspector.vue`):**
+  - Added **`Label Side`** (`Top | Bottom | Left | Right`) on `INPUT_SWITCH`, `BUTTON`, `CLOCK`, `LED_PROBE`, `SEVEN_SEG`, `BUS_DISPLAY`, and `PORT` so stacked vertical columns never overlap labels.
+  - Extended **`Inherit | Show | Hide`** overrides across every global visual setting: **`X-Ray`** & **`X-Ray BG`** (modules, switches, push buttons), **`Label`** (all labeled primitives & modules), **`Scale Tag`** (modules), and **`Activity`** (`Inherit | Minimal | Conduction | Pulse` on diodes & inverters).
+- **Separate Module & Input X-Ray Background Controls (`src/ui/Toolbar.vue`, `src/core/controller.js`, `src/core/renderer.js`):**
+  - Moved X-Ray background toggles into the **`View → X-Ray`** group as two matched pairs: **`Modules` + `Modules BG`** and **`Inputs` + `Inputs BG`**, automatically disabling each BG toggle when its corresponding X-Ray mode is off.
+- **Corner Scale Badge (`src/core/renderer.js`, `src/ui/Toolbar.vue`):**
+  - Moved non-`1x` module scale tags (`0.5x`, `0.25x`, `2x`, …) out of module title text into a subtle bottom-right corner badge controlled by **`View → Display → Scale`** and per-module **`Scale Tag`** overrides.
+- **Full Project Settings & Simulation State Persistence (`src/core/controller.js`, `src/ui/App.vue`):**
+  - Project `.lsim.json` exports and `localStorage` autosaves now include **`settings`** (clock frequency, propagation speed, run/pause, step mode, all View & Build settings, active module, camera) and **`simState`** (emulated flip-flop/register states and settled wire/latch states) with full backwards compatibility for older JSON files.
+
+### Changed
+- **Square-Wave Clock Icon on Canvas (`src/core/renderer.js`, `src/core/model.js`):** Replaced literal `CLK0` / `CLK1` text inside `CLOCK` blocks with a centered vector square-wave icon and made new clocks label-free by default (optional label supported via Inspector).
+- **Compact Default Input Size (`src/core/model.js`):** Reduced default box size for `INPUT_SWITCH`, `BUTTON`, and `CLOCK` from `6 × 4` to **`5 × 3`**.
+- **Metric Propagation Speed Units (`src/ui/Toolbar.vue`, `src/ui/Inspector.vue`):** Changed top-right speed pill from `Δ 100k/s` to **`100k Δ/s`** and aligned Engine Stats (`Speed: 100,000 Δ/s`, `Last Settle: 4 Δ`, `Actual Clock: 2 Hz`).
+
+---
+
 ## [0.10.13] - 2026-12-31
 
 ### Added

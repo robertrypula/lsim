@@ -35,6 +35,20 @@ const PIN_SIDES = [
     { value: 'bottom', label: 'Bottom' },
 ];
 
+const LABEL_SIDES = [
+    { value: 'top', label: 'Top' },
+    { value: 'bottom', label: 'Bottom' },
+    { value: 'left', label: 'Left' },
+    { value: 'right', label: 'Right' },
+];
+
+const FX_OVERRIDE_MODES = [
+    { value: 'inherit', label: 'Inherit' },
+    { value: 'off', label: 'Minimal' },
+    { value: 'conduction', label: 'Cond.' },
+    { value: 'pulse', label: 'Pulse' },
+];
+
 function stepPitch(delta) {
     const c = props.ui.selectedComponent;
     if (!c) return;
@@ -67,6 +81,51 @@ const isBoxResizablePrim = computed(() => {
 const isCenteredSymPrim = computed(() => {
     const id = props.ui.selectedComponent?.moduleId;
     return id === 'DIODE' || id === 'INVERTER';
+});
+
+const hasLabelField = computed(() => {
+    const c = props.ui.selectedComponent;
+    if (!c) return false;
+    if (!c.isPrimitive) return true;
+    return ['INPUT_SWITCH', 'BUTTON', 'CLOCK', 'LED_PROBE', 'SEVEN_SEG', 'BUS_DISPLAY', 'ROM', 'RAM', 'PORT'].includes(c.moduleId);
+});
+
+const hasExternalLabelSide = computed(() => {
+    const c = props.ui.selectedComponent;
+    if (!c || !c.isPrimitive) return false;
+    return ['INPUT_SWITCH', 'BUTTON', 'CLOCK', 'LED_PROBE', 'SEVEN_SEG', 'BUS_DISPLAY', 'PORT'].includes(c.moduleId);
+});
+
+const isXRayInputPrim = computed(() => {
+    const id = props.ui.selectedComponent?.moduleId;
+    return id === 'INPUT_SWITCH' || id === 'BUTTON';
+});
+
+const effectiveSelectedXRay = computed(() => {
+    const c = props.ui.selectedComponent;
+    if (!c) return false;
+    if (!c.isPrimitive) {
+        if (c.useEmulation && props.ui.selectedModuleDef?.emulatorId) return false;
+        if (c.xrayMode === 'show') return true;
+        if (c.xrayMode === 'hide') return false;
+        return !!props.ui.showInternals;
+    }
+    if (isXRayInputPrim.value) {
+        if (c.xrayMode === 'show') return true;
+        if (c.xrayMode === 'hide') return false;
+        return !!props.ui.showSwitchInternals;
+    }
+    return false;
+});
+
+const effectiveLabelSide = computed(() => {
+    const c = props.ui.selectedComponent;
+    if (!c) return 'top';
+    if (c.props?.labelSide) return c.props.labelSide;
+    if ((c.moduleId === 'SEVEN_SEG' || c.moduleId === 'BUS_DISPLAY') && c.props?.pinSide === 'top') {
+        return 'bottom';
+    }
+    return 'top';
 });
 
 const selectedPrimScale = computed(() => {
@@ -225,18 +284,47 @@ function formatHz(hz) {
                     </div>
                 </template>
 
-                <!-- Label field -->
-                <div
-                    v-if="['INPUT_SWITCH', 'BUTTON', 'CLOCK', 'LED_PROBE', 'SEVEN_SEG', 'BUS_DISPLAY', 'ROM', 'RAM', 'PORT'].includes(ui.selectedComponent.moduleId) || !ui.selectedComponent.isPrimitive"
-                    class="field"
-                >
-                    <label>Label</label>
-                    <input
-                        class="input"
-                        :value="ui.selectedComponent.props?.label || ''"
-                        @input="emit('updateComp', { props: { label: $event.target.value } })"
-                    />
-                </div>
+                <!-- Label field & placement -->
+                <template v-if="hasLabelField">
+                    <div class="field">
+                        <label>Label</label>
+                        <input
+                            class="input"
+                            :value="ui.selectedComponent.props?.label || ''"
+                            @input="emit('updateComp', { props: { label: $event.target.value } })"
+                        />
+                    </div>
+
+                    <div v-if="hasExternalLabelSide" class="field">
+                        <label>Label Side</label>
+                        <div class="scale-grid-4">
+                            <button
+                                v-for="s in LABEL_SIDES"
+                                :key="s.value"
+                                class="btn"
+                                :class="{ active: effectiveLabelSide === s.value }"
+                                @click="emit('updateComp', { props: { labelSide: s.value } })"
+                            >
+                                {{ s.label }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="field">
+                        <label>Label Display</label>
+                        <div class="tri-grid">
+                            <button
+                                v-for="m in OVERRIDE_MODES"
+                                :key="m.value"
+                                class="btn"
+                                :class="{ active: (ui.selectedComponent.labelMode || 'inherit') === m.value }"
+                                @click="emit('updateComp', { labelMode: m.value })"
+                            >
+                                {{ m.label }}
+                            </button>
+                        </div>
+                    </div>
+                </template>
 
                 <!-- DIODE & INVERTER power-of-2 scale (0.25x..64x) -->
                 <div v-if="['DIODE', 'INVERTER'].includes(ui.selectedComponent.moduleId)" class="field">
@@ -539,7 +627,7 @@ function formatHz(hz) {
                     </div>
 
                     <div class="field">
-                        <label>X-Ray Internals Override</label>
+                        <label>X-Ray Override</label>
                         <div class="tri-grid">
                             <button
                                 v-for="m in OVERRIDE_MODES"
@@ -554,14 +642,30 @@ function formatHz(hz) {
                     </div>
 
                     <div class="field">
-                        <label>Title Label Override</label>
+                        <label>X-Ray BG Override</label>
                         <div class="tri-grid">
                             <button
                                 v-for="m in OVERRIDE_MODES"
                                 :key="m.value"
                                 class="btn"
-                                :class="{ active: (ui.selectedComponent.labelMode || 'inherit') === m.value }"
-                                @click="emit('updateComp', { labelMode: m.value })"
+                                :disabled="!effectiveSelectedXRay"
+                                :class="{ active: (ui.selectedComponent.bgMode || 'inherit') === m.value }"
+                                @click="emit('updateComp', { bgMode: m.value })"
+                            >
+                                {{ m.label }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="field">
+                        <label>Scale Tag Override</label>
+                        <div class="tri-grid">
+                            <button
+                                v-for="m in OVERRIDE_MODES"
+                                :key="m.value"
+                                class="btn"
+                                :class="{ active: (ui.selectedComponent.scaleTagMode || 'inherit') === m.value }"
+                                @click="emit('updateComp', { scaleTagMode: m.value })"
                             >
                                 {{ m.label }}
                             </button>
@@ -582,6 +686,56 @@ function formatHz(hz) {
                         </span>
                     </div>
                 </template>
+
+                <!-- Input X-Ray & BG Overrides (INPUT_SWITCH, BUTTON) -->
+                <template v-if="isXRayInputPrim">
+                    <div class="field">
+                        <label>X-Ray Override</label>
+                        <div class="tri-grid">
+                            <button
+                                v-for="m in OVERRIDE_MODES"
+                                :key="m.value"
+                                class="btn"
+                                :class="{ active: (ui.selectedComponent.xrayMode || 'inherit') === m.value }"
+                                @click="emit('updateComp', { xrayMode: m.value })"
+                            >
+                                {{ m.label }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="field">
+                        <label>X-Ray BG Override</label>
+                        <div class="tri-grid">
+                            <button
+                                v-for="m in OVERRIDE_MODES"
+                                :key="m.value"
+                                class="btn"
+                                :disabled="!effectiveSelectedXRay"
+                                :class="{ active: (ui.selectedComponent.bgMode || 'inherit') === m.value }"
+                                @click="emit('updateComp', { bgMode: m.value })"
+                            >
+                                {{ m.label }}
+                            </button>
+                        </div>
+                    </div>
+                </template>
+
+                <!-- Activity Override (DIODE, INVERTER) -->
+                <div v-if="isCenteredSymPrim" class="field">
+                    <label>Activity Override</label>
+                    <div class="scale-grid-4">
+                        <button
+                            v-for="m in FX_OVERRIDE_MODES"
+                            :key="m.value"
+                            class="btn"
+                            :class="{ active: (ui.selectedComponent.fxMode || 'inherit') === m.value }"
+                            @click="emit('updateComp', { fxMode: m.value })"
+                        >
+                            {{ m.label }}
+                        </button>
+                    </div>
+                </div>
 
                 <div v-if="ui.selectedComponent.moduleId === 'DIODE'" class="tiny-hint">
                     Drag blue pin handles to angle freely, or click-drag when placing a diode.
@@ -753,7 +907,7 @@ function formatHz(hz) {
                 </div>
                 <div class="stat-row"><span>Actual Clock</span><strong>{{ formatHz(ui.stats.clockActualHz) }}</strong></div>
                 <div class="stat-row"><span>Last Settle</span><strong>{{ ui.stats.lastSettleDeltas }} Δ</strong></div>
-                <div class="stat-row"><span>Δ/s</span><strong>{{ ui.stats.deltasPerSec.toLocaleString() }}</strong></div>
+                <div class="stat-row"><span>Speed</span><strong>{{ ui.stats.deltasPerSec.toLocaleString() }} Δ/s</strong></div>
             </div>
         </div>
     </aside>

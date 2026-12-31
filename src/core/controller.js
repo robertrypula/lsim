@@ -55,7 +55,8 @@ export class SimulatorController {
         this.canvas = null;
         this.ctx = null;
 
-        this.project = this._loadInitialProject();
+        const loaded = this._loadInitialProjectBundle();
+        this.project = loaded.project;
         this.activeModuleId = this.project.rootModuleId;
 
         // Ultra-dense power-of-2 grid: 8px = 1 unit at 100% zoom (64px = 8 units = 1 gate)
@@ -81,6 +82,8 @@ export class SimulatorController {
         this.showModuleLabels = true;
         this.showModuleBg = true;
         this.showSwitchInternals = false;
+        this.showInputBg = true;
+        this.showScaleTags = true;
         this.transistorFx = 'pulse'; // 'off' | 'conduction' | 'pulse'
         this.transistorTracker = new Map();
         this.statusMessage = '';
@@ -99,6 +102,7 @@ export class SimulatorController {
 
         // High-speed simulation & interleaved clock state
         this.running = true;
+        this.stepMode = 'delta';
         this.simRate = 100000; // Default fast; supports 0.5 Δ/s slow-motion up to MAX
         this._deltaAccum = 0;
         this.clockHz = 2;      // 0 = Manual, >0 = target Hz, -1 = MAX (uncapped!)
@@ -112,6 +116,13 @@ export class SimulatorController {
 
         this.behavioralStates = new Map();
         this.standalonePortStates = new Map();
+
+        if (loaded.settings) {
+            this._applyProjectSettings(loaded.settings);
+        }
+        const restoredWireStates = loaded.simState
+            ? this._restoreSimState(loaded.simState)
+            : null;
 
         this.undoStack = [];
         this.redoStack = [];
@@ -138,7 +149,7 @@ export class SimulatorController {
         this._rafId = null;
 
         this.compilation = null;
-        this.recompile({ warmRestart: false });
+        this.recompile({ warmRestart: false, prevWireStateOverride: restoredWireStates });
     }
 
     mount(canvas) {
@@ -170,24 +181,141 @@ export class SimulatorController {
         this.canvas.style.height = `${rect.height}px`;
     }
 
-    _loadInitialProject() {
+    _extractProjectBundle(parsed) {
+        if (!parsed || !parsed.modules || !parsed.rootModuleId || !parsed.modules[parsed.rootModuleId]) {
+            return null;
+        }
+        const { settings = null, simState = null, ...projectOnly } = parsed;
+        return { project: projectOnly, settings, simState };
+    }
+
+    _loadInitialProjectBundle() {
         try {
             const raw = localStorage.getItem(STORAGE_KEY);
             if (raw) {
-                const parsed = JSON.parse(raw);
-                if (parsed && parsed.modules && parsed.rootModuleId && parsed.modules[parsed.rootModuleId]) {
-                    return parsed;
-                }
+                const bundle = this._extractProjectBundle(JSON.parse(raw));
+                if (bundle) return bundle;
             }
         } catch {
             // Fallback to starter project
         }
-        return createStarterProject();
+        return { project: createStarterProject(), settings: null, simState: null };
+    }
+
+    _buildProjectSettings() {
+        return {
+            running: !!this.running,
+            stepMode: this.stepMode,
+            clockHz: this.clockHz,
+            simRate: this.simRate,
+            gridSnap: this.gridSnap,
+            busLanes: this.busLanes,
+            busPitch: this.busPitch,
+            showInternals: !!this.showInternals,
+            showModuleBg: !!this.showModuleBg,
+            showSwitchInternals: !!this.showSwitchInternals,
+            showInputBg: !!this.showInputBg,
+            showModuleLabels: !!this.showModuleLabels,
+            showScaleTags: !!this.showScaleTags,
+            transistorFx: this.transistorFx,
+            activeModuleId: this.activeModuleId,
+            camera: {
+                zoom: Number(this.camera.zoom.toFixed(4)),
+                offsetX: Math.round(this.camera.offsetX),
+                offsetY: Math.round(this.camera.offsetY),
+            },
+        };
+    }
+
+    _applyProjectSettings(s) {
+        if (!s || typeof s !== 'object') return;
+        if (typeof s.running === 'boolean') this.running = s.running;
+        if (['delta', 'half-clock', 'full-clock'].includes(s.stepMode)) this.stepMode = s.stepMode;
+        if (Number.isFinite(Number(s.clockHz))) {
+            this.clockHz = Number(s.clockHz);
+            this._clockAccum = 0;
+        }
+        if (Number.isFinite(Number(s.simRate)) && Number(s.simRate) > 0) {
+            this.simRate = Math.max(0.25, Math.min(10000000, Number(s.simRate)));
+            this._deltaAccum = 0;
+        }
+        if (Number.isFinite(Number(s.gridSnap)) && Number(s.gridSnap) >= 1) {
+            this.gridSnap = Math.max(1, Math.min(16, Math.round(Number(s.gridSnap))));
+        }
+        if (Number.isFinite(Number(s.busLanes)) && Number(s.busLanes) >= 1) {
+            this.busLanes = Math.max(1, Math.min(32, Math.round(Number(s.busLanes))));
+        }
+        if ([1, 2, 4].includes(Math.round(Number(s.busPitch)))) {
+            this.busPitch = Math.round(Number(s.busPitch));
+        }
+        if (typeof s.showInternals === 'boolean') this.showInternals = s.showInternals;
+        if (typeof s.showModuleBg === 'boolean') this.showModuleBg = s.showModuleBg;
+        if (typeof s.showSwitchInternals === 'boolean') this.showSwitchInternals = s.showSwitchInternals;
+        if (typeof s.showInputBg === 'boolean') this.showInputBg = s.showInputBg;
+        if (typeof s.showModuleLabels === 'boolean') this.showModuleLabels = s.showModuleLabels;
+        if (typeof s.showScaleTags === 'boolean') this.showScaleTags = s.showScaleTags;
+        if (['off', 'conduction', 'pulse'].includes(s.transistorFx)) this.transistorFx = s.transistorFx;
+        if (s.activeModuleId && resolveModuleDef(this.project, s.activeModuleId, STANDARD_MODULES)) {
+            this.activeModuleId = s.activeModuleId;
+        } else {
+            this.activeModuleId = this.project.rootModuleId;
+        }
+        if (s.camera && typeof s.camera === 'object') {
+            if (Number.isFinite(Number(s.camera.zoom))) {
+                this.camera.zoom = Math.max(0.05, Math.min(64.0, Number(s.camera.zoom)));
+            }
+            if (Number.isFinite(Number(s.camera.offsetX))) this.camera.offsetX = Number(s.camera.offsetX);
+            if (Number.isFinite(Number(s.camera.offsetY))) this.camera.offsetY = Number(s.camera.offsetY);
+        }
+    }
+
+    _buildSimState() {
+        this._syncClockPropsToModel();
+        const behavioralStates = {};
+        for (const [key, val] of this.behavioralStates.entries()) {
+            if (val && typeof val === 'object') {
+                behavioralStates[key] = JSON.parse(JSON.stringify(val));
+            }
+        }
+        const wireMap = this._captureWireStatesByPos();
+        const wireStatesByPos = wireMap ? Object.fromEntries(wireMap.entries()) : {};
+        return {
+            behavioralStates,
+            wireStatesByPos,
+        };
+    }
+
+    _restoreSimState(simState) {
+        this.behavioralStates.clear();
+        if (!simState || typeof simState !== 'object') return null;
+        if (simState.behavioralStates && typeof simState.behavioralStates === 'object') {
+            for (const [key, val] of Object.entries(simState.behavioralStates)) {
+                if (val && typeof val === 'object') {
+                    this.behavioralStates.set(key, JSON.parse(JSON.stringify(val)));
+                }
+            }
+        }
+        if (simState.wireStatesByPos && typeof simState.wireStatesByPos === 'object') {
+            const map = new Map();
+            for (const [k, v] of Object.entries(simState.wireStatesByPos)) {
+                if (v === 0 || v === 1) map.set(k, v);
+            }
+            return map.size > 0 ? map : null;
+        }
+        return null;
+    }
+
+    _buildFullProjectPayload() {
+        return {
+            ...this.project,
+            settings: this._buildProjectSettings(),
+            simState: this._buildSimState(),
+        };
     }
 
     _saveProject() {
         try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(this.project));
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(this._buildFullProjectPayload()));
         } catch {
             // Ignore quota errors
         }
@@ -770,9 +898,9 @@ export class SimulatorController {
         return map;
     }
 
-    recompile({ warmRestart = true } = {}) {
+    recompile({ warmRestart = true, prevWireStateOverride = null } = {}) {
         this._releaseAllButtons();
-        const prevWireStateByPos = warmRestart ? this._captureWireStatesByPos() : null;
+        const prevWireStateByPos = prevWireStateOverride || (warmRestart ? this._captureWireStatesByPos() : null);
         this.compilation = compileProject(this.project, this.activeModuleId, {
             behavioralStates: this.behavioralStates,
             portTestStates: this.standalonePortStates,
@@ -852,12 +980,14 @@ export class SimulatorController {
             this.placeModuleId = null;
             this.ghost = null;
         }
+        this._saveProject();
         this._emitUi();
     }
 
     setBusPitch(val) {
         const n = Math.round(Number(val) || 1);
         this.busPitch = [1, 2, 4].includes(n) ? n : 1;
+        this._saveProject();
         this._emitUi();
     }
 
@@ -999,7 +1129,10 @@ export class SimulatorController {
         if (patch.scaleShift !== undefined) comp.scaleShift = clampModuleScaleShift(patch.scaleShift);
         if (patch.useEmulation !== undefined) comp.useEmulation = !!patch.useEmulation;
         if (patch.xrayMode !== undefined) comp.xrayMode = patch.xrayMode;
+        if (patch.bgMode !== undefined) comp.bgMode = patch.bgMode;
         if (patch.labelMode !== undefined) comp.labelMode = patch.labelMode;
+        if (patch.scaleTagMode !== undefined) comp.scaleTagMode = patch.scaleTagMode;
+        if (patch.fxMode !== undefined) comp.fxMode = patch.fxMode;
         if (patch.props) {
             const nextProps = { ...(comp.props || {}), ...patch.props };
             if (typeof nextProps.hotkey === 'string') {
@@ -1154,12 +1287,21 @@ export class SimulatorController {
 
     toggleRun() {
         this.running = !this.running;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    setStepMode(mode) {
+        if (!['delta', 'half-clock', 'full-clock'].includes(mode)) return;
+        this.stepMode = mode;
+        this._saveProject();
         this._emitUi();
     }
 
     stepDelta() {
         this.running = false;
         this.compilation.engine.propagate(1);
+        this._saveProject();
         this._emitUi();
         this._emitMemorySnapshot();
     }
@@ -1197,6 +1339,7 @@ export class SimulatorController {
         if (!slowManualWave) {
             this.compilation.engine.propagate(256);
         }
+        this._saveProject();
         this._emitUi();
         this._emitMemorySnapshot();
     }
@@ -1209,6 +1352,7 @@ export class SimulatorController {
         this._toggleClocksFast();
         this.compilation.engine.propagate(256);
         this._syncClockPropsToModel();
+        this._saveProject();
         this._emitUi();
         this._emitMemorySnapshot();
     }
@@ -1265,6 +1409,7 @@ export class SimulatorController {
         if (!Number.isFinite(n) || n <= 0) return;
         this.simRate = Math.max(0.25, Math.min(10000000, n));
         this._deltaAccum = 0;
+        this._saveProject();
         this._emitUi();
     }
 
@@ -1272,6 +1417,7 @@ export class SimulatorController {
         const n = Math.round(Number(val));
         if (!Number.isFinite(n) || n < 1) return;
         this.gridSnap = Math.max(1, Math.min(16, n));
+        this._saveProject();
         this._emitUi();
     }
 
@@ -1284,26 +1430,43 @@ export class SimulatorController {
         if (!Number.isFinite(n)) return;
         this.clockHz = n; // -1 = MAX, 0 = Manual, >0 = target Hz
         this._clockAccum = 0;
+        this._saveProject();
         this._emitUi();
     }
 
     toggleShowInternals() {
         this.showInternals = !this.showInternals;
+        this._saveProject();
         this._emitUi();
     }
 
     toggleShowModuleLabels() {
         this.showModuleLabels = !this.showModuleLabels;
+        this._saveProject();
         this._emitUi();
     }
 
     toggleShowModuleBg() {
         this.showModuleBg = !this.showModuleBg;
+        this._saveProject();
         this._emitUi();
     }
 
     toggleShowSwitchInternals() {
         this.showSwitchInternals = !this.showSwitchInternals;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    toggleShowInputBg() {
+        this.showInputBg = !this.showInputBg;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    toggleShowScaleTags() {
+        this.showScaleTags = !this.showScaleTags;
+        this._saveProject();
         this._emitUi();
     }
 
@@ -1311,6 +1474,7 @@ export class SimulatorController {
         if (['off', 'conduction', 'pulse'].includes(mode)) {
             this.transistorFx = mode;
             this.transistorTracker.clear();
+            this._saveProject();
             this._emitUi();
         }
     }
@@ -1434,24 +1598,34 @@ export class SimulatorController {
     }
 
     exportProjectJson() {
-        return JSON.stringify(this.project, null, 4);
+        return JSON.stringify(this._buildFullProjectPayload(), null, 4);
     }
 
     importProjectJson(jsonText) {
         const parsed = JSON.parse(jsonText);
-        if (!parsed || !parsed.modules || !parsed.rootModuleId) {
+        const bundle = this._extractProjectBundle(parsed);
+        if (!bundle) {
             throw new Error('Invalid project JSON format');
         }
         this._pushUndo(this._snapshot());
-        this.project = parsed;
-        this.activeModuleId = parsed.rootModuleId;
+        this.project = bundle.project;
+        this.activeModuleId = this.project.rootModuleId;
         this.behavioralStates.clear();
         this.standalonePortStates.clear();
         this.transistorTracker.clear();
         this.openMemoryCompId = null;
         this.clearSelection();
         this.statusMessage = '';
-        this.recompile({ warmRestart: false });
+
+        if (bundle.settings) {
+            this._applyProjectSettings(bundle.settings);
+            this._emitZoom();
+        }
+        const restoredWireStates = bundle.simState
+            ? this._restoreSimState(bundle.simState)
+            : null;
+
+        this.recompile({ warmRestart: false, prevWireStateOverride: restoredWireStates });
     }
 
     // --- Momentary Button Helpers ---
@@ -2485,6 +2659,8 @@ export class SimulatorController {
                 showModuleLabels: this.showModuleLabels,
                 showModuleBg: this.showModuleBg,
                 showSwitchInternals: this.showSwitchInternals,
+                showInputBg: this.showInputBg,
+                showScaleTags: this.showScaleTags,
                 transistorFx: this.transistorFx,
                 transistorTracker: this.transistorTracker,
                 nowMs: ts,
@@ -2671,6 +2847,7 @@ export class SimulatorController {
             busLanes: this.busLanes,
             busPitch: this.busPitch,
             running: this.running,
+            stepMode: this.stepMode,
             simRate: this.simRate,
             gridSnap: this.gridSnap,
             arrowStep: this.gridSnap,
@@ -2681,6 +2858,8 @@ export class SimulatorController {
             showModuleLabels: this.showModuleLabels,
             showModuleBg: this.showModuleBg,
             showSwitchInternals: this.showSwitchInternals,
+            showInputBg: this.showInputBg,
+            showScaleTags: this.showScaleTags,
             transistorFx: this.transistorFx,
             openMemoryCompId: this.openMemoryCompId,
             canUndo: this.undoStack.length > 0,
