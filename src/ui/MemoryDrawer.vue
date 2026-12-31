@@ -141,6 +141,15 @@ onBeforeUnmount(onResizeEnd);
             class="drawer-bar-shell scroll-wrap-x"
             :class="{ 'fade-x-left': barFade.fadeStart.value, 'fade-x-right': barFade.fadeEnd.value }"
         >
+            <button
+                v-if="barFade.fadeStart.value"
+                class="scroll-arrow left"
+                title="Scroll left"
+                aria-label="Scroll left"
+                @click="barFade.scrollBy(-160)"
+            >
+                ‹
+            </button>
             <div ref="barRef" class="drawer-bar no-scrollbar">
                 <div class="left">
                     <span class="kind-badge" :class="memory.kind.toLowerCase()">{{ memory.kind }}</span>
@@ -208,6 +217,15 @@ onBeforeUnmount(onResizeEnd);
                     <button class="btn tiny" title="Close Memory View" @click="emit('close')">✕</button>
                 </div>
             </div>
+            <button
+                v-if="barFade.fadeEnd.value"
+                class="scroll-arrow right"
+                title="Scroll right"
+                aria-label="Scroll right"
+                @click="barFade.scrollBy(160)"
+            >
+                ›
+            </button>
         </div>
 
         <div v-if="showPaste" class="paste-pane">

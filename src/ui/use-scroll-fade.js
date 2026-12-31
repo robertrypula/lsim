@@ -2,7 +2,7 @@ import { ref, watch, onBeforeUnmount, nextTick } from 'vue';
 
 /**
  * Tracks scroll overflow on an element along axis `'x'` or `'y'` and returns
- * reactive edge-fade flags (`fadeStart`, `fadeEnd`).
+ * reactive edge-fade flags (`fadeStart`, `fadeEnd`) plus a `scrollBy(delta)` helper.
  * Reactively rebinds whenever `elRef` mounts/unmounts (works cleanly with `v-if`).
  * For horizontal containers (`'x'`), also translates vertical mouse-wheel scrolling to horizontal.
  */
@@ -27,6 +27,16 @@ export function useScrollFade(elRef, axis = 'y') {
         } else {
             fadeStart.value = el.scrollTop > 2;
             fadeEnd.value = el.scrollTop + el.clientHeight < el.scrollHeight - 2;
+        }
+    }
+
+    function scrollBy(delta) {
+        const el = elRef.value;
+        if (!el) return;
+        if (axis === 'x') {
+            el.scrollBy({ left: delta, behavior: 'smooth' });
+        } else {
+            el.scrollBy({ top: delta, behavior: 'smooth' });
         }
     }
 
@@ -87,5 +97,5 @@ export function useScrollFade(elRef, axis = 'y') {
 
     onBeforeUnmount(unbind);
 
-    return { fadeStart, fadeEnd, update };
+    return { fadeStart, fadeEnd, update, scrollBy };
 }

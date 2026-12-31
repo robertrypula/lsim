@@ -673,7 +673,7 @@ function formatHz(hz) {
 .inspector {
     flex: 1;
     min-height: 0;
-    padding: 10px;
+    padding: 10px 10px 64px;
     display: flex;
     flex-direction: column;
     gap: 10px;

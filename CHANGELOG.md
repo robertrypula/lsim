@@ -2,6 +2,27 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.8] - 2026-12-31
+
+### Added
+- `.gitattributes` enforcing Unix `LF` line endings across all text files.
+- **Fullscreen toggle** button (`⛶`) inside the bottom-right floating Zoom/Fit pill (`src/ui/App.vue`).
+- **Clickable horizontal scroll nudge buttons (`‹` / `›`)** on overflowing horizontal strips (Ribbon tabs, Ribbon strip, Module tabs, Memory Drawer bar) backed by `scrollBy()` in `src/ui/use-scroll-fade.js`.
+- Expanded parallel bus width options from 1-bit up to 32-bit (`1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 16, 24, 32`).
+
+### Changed
+- **Ribbon & Pinned Deck Refinements (`src/ui/Toolbar.vue`):**
+  - Moved **`Tick CLK`** into the always-pinned left deck beside **`Step Δ`** so all immediate execution/stepping controls stay together across every tab (`Sim` tab now holds clock frequency, propagation speed, and `Reset States`).
+  - Separated **`Arrow Step`** into its own **`Move`** group in the **`Build`** tab so it is clearly distinct from parallel **`Wire`** bus width.
+  - Simplified **`File → JSON`** button labels to **`Export`** and **`Import`**.
+  - Separated switching animation mode into its own **`Activity`** group in the **`View`** tab (replacing the inline `FX` label).
+- **Consistent Scroll Edge Gradients (`src/style.css`):** Removed non-clickable pseudo-element arrows so all vertical and horizontal scroll areas share one clean edge-fade style, with real clickable buttons on horizontal strips.
+- **Stronger Diode Switch Pulse (`src/core/renderer.js`):** Expanded both standard and diagonal diode switch pulses symmetrically around the diode centroid to match the visual prominence of the transistor pulse ring.
+- **Bottom Hints Polish (`src/ui/App.vue`):** Replaced abbreviations (`dup`, `Dbl-click`) with full words (`duplicate`, `Double-click`) and optically aligned text labels with `<kbd>` keycaps.
+- **Inspector Bottom Clearance (`src/ui/Inspector.vue`):** Added `64px` bottom padding to the Inspector scroll pane so **Engine Stats** clears floating bottom-right badges (such as Netlify's overlay).
+
+---
+
 ## [0.10.7] - 2026-12-31
 
 ### Added

@@ -44,7 +44,7 @@
     display: none;
 }
 
-/* High-contrast edge shadow overlays for scrollable containers */
+/* Consistent high-contrast edge shadow overlays for all scrollable containers */
 .scroll-wrap-x,
 .scroll-wrap-y {
     position: relative;
@@ -52,45 +52,37 @@
 
 .scroll-wrap-x::before,
 .scroll-wrap-x::after {
+    content: '';
     position: absolute;
     top: 0;
     bottom: 0;
-    width: 42px;
+    width: 38px;
     pointer-events: none;
     z-index: 6;
-    display: flex;
-    align-items: center;
-    font-size: 16px;
-    font-weight: 700;
-    color: rgba(56, 189, 248, 0.85);
     opacity: 0;
     transition: opacity 0.15s ease;
 }
 
 .scroll-wrap-x::before {
-    content: '‹';
     left: 0;
-    justify-content: flex-start;
-    padding-left: 4px;
     background: linear-gradient(
         to right,
         rgba(7, 11, 22, 0.96) 0%,
-        rgba(15, 23, 42, 0.78) 46%,
+        rgba(15, 23, 42, 0.72) 48%,
         rgba(15, 23, 42, 0) 100%
     );
+    box-shadow: inset 1px 0 0 rgba(56, 189, 248, 0.16);
 }
 
 .scroll-wrap-x::after {
-    content: '›';
     right: 0;
-    justify-content: flex-end;
-    padding-right: 4px;
     background: linear-gradient(
         to left,
         rgba(7, 11, 22, 0.96) 0%,
-        rgba(15, 23, 42, 0.78) 46%,
+        rgba(15, 23, 42, 0.72) 48%,
         rgba(15, 23, 42, 0) 100%
     );
+    box-shadow: inset -1px 0 0 rgba(56, 189, 248, 0.16);
 }
 
 .scroll-wrap-x.fade-x-left::before {
@@ -99,6 +91,44 @@
 
 .scroll-wrap-x.fade-x-right::after {
     opacity: 1;
+}
+
+/* Real clickable nudge buttons for horizontal scroll strips */
+.scroll-arrow {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 8;
+    width: 20px;
+    height: 22px;
+    padding: 0;
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 4px;
+    background: rgba(15, 23, 42, 0.9);
+    color: #bae6fd;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(2, 6, 23, 0.65);
+    transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+
+.scroll-arrow:hover {
+    background: rgba(30, 41, 59, 0.98);
+    border-color: var(--accent);
+    color: #ffffff;
+}
+
+.scroll-arrow.left {
+    left: 3px;
+}
+
+.scroll-arrow.right {
+    right: 3px;
 }
 
 .scroll-wrap-y::before,

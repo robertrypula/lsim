@@ -36,6 +36,7 @@ const ribbonCollapsed = ref(!!savedLayout.ribbonCollapsed);
 const showSidebar = ref(savedLayout.showSidebar !== false);
 const showInspector = ref(savedLayout.showInspector !== false);
 const showHints = ref(savedLayout.showHints !== false);
+const isFullscreen = ref(false);
 const sidebarWidth = ref(Math.max(170, Math.min(360, Number(savedLayout.sidebarWidth) || 232)));
 const inspectorWidth = ref(Math.max(210, Math.min(420, Number(savedLayout.inspectorWidth) || 266)));
 
@@ -157,7 +158,7 @@ const activeHint = computed(() => {
                 items: [
                     { text: 'Double-click for live memory editor' },
                     { key: 'Arrows', text: `move (${u.arrowStep}u)` },
-                    { key: 'Ctrl+D', text: 'dup' },
+                    { key: 'Ctrl+D', text: 'duplicate' },
                 ],
             };
         }
@@ -167,7 +168,7 @@ const activeHint = computed(() => {
                 { key: 'Arrows', text: `move (${u.arrowStep}u)` },
                 { key: 'R', text: 'rotate' },
                 { key: 'X/Y', text: 'flip' },
-                { key: 'Ctrl+D', text: 'dup' },
+                { key: 'Ctrl+D', text: 'duplicate' },
                 { key: 'Del', text: 'delete' },
             ],
         };
@@ -188,9 +189,9 @@ const activeHint = computed(() => {
         badge: 'Select',
         items: [
             { text: 'Click switch to toggle' },
-            { text: 'Dbl-click ROM/RAM or IC' },
+            { text: 'Double-click ROM/RAM or IC' },
             { text: 'Box-drag to select' },
-            { key: '/', text: 'filter' },
+            { key: '/', text: 'filter sidebar' },
         ],
     };
 });
@@ -205,13 +206,39 @@ function handleGlobalShortcut(e) {
     }
 }
 
+function syncFullscreenState() {
+    isFullscreen.value = !!(document.fullscreenElement || document.webkitFullscreenElement);
+}
+
+function toggleFullscreen() {
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+        if (document.exitFullscreen) {
+            document.exitFullscreen().catch(() => {});
+        } else if (document.webkitExitFullscreen) {
+            document.webkitExitFullscreen();
+        }
+    } else {
+        const el = document.documentElement;
+        if (el.requestFullscreen) {
+            el.requestFullscreen().catch(() => {});
+        } else if (el.webkitRequestFullscreen) {
+            el.webkitRequestFullscreen();
+        }
+    }
+}
+
 onMounted(() => {
     if (canvasRef.value) controller.mount(canvasRef.value);
+    syncFullscreenState();
     window.addEventListener('keydown', handleGlobalShortcut);
+    document.addEventListener('fullscreenchange', syncFullscreenState);
+    document.addEventListener('webkitfullscreenchange', syncFullscreenState);
 });
 
 onBeforeUnmount(() => {
     window.removeEventListener('keydown', handleGlobalShortcut);
+    document.removeEventListener('fullscreenchange', syncFullscreenState);
+    document.removeEventListener('webkitfullscreenchange', syncFullscreenState);
     stopSideResize();
     controller.unmount();
 });
@@ -371,6 +398,15 @@ function handleImport(text) {
                         class="tabs-scroll-wrap scroll-wrap-x"
                         :class="{ 'fade-x-left': tabsFade.fadeStart.value, 'fade-x-right': tabsFade.fadeEnd.value }"
                     >
+                        <button
+                            v-if="tabsFade.fadeStart.value"
+                            class="scroll-arrow left"
+                            title="Scroll tabs left"
+                            aria-label="Scroll tabs left"
+                            @click="tabsFade.scrollBy(-160)"
+                        >
+                            ‹
+                        </button>
                         <div ref="tabsRef" class="tabs-bar no-scrollbar">
                             <button
                                 v-for="m in ui.modules"
@@ -392,6 +428,15 @@ function handleImport(text) {
                             </button>
                             <button class="tab add-tab" title="Create new submodule" @click="openCreateModal">+</button>
                         </div>
+                        <button
+                            v-if="tabsFade.fadeEnd.value"
+                            class="scroll-arrow right"
+                            title="Scroll tabs right"
+                            aria-label="Scroll tabs right"
+                            @click="tabsFade.scrollBy(160)"
+                        >
+                            ›
+                        </button>
                     </div>
 
                     <button
@@ -497,13 +542,13 @@ function handleImport(text) {
                                     class="hint-item"
                                 >
                                     <kbd v-if="item.key">{{ item.key }}</kbd>
-                                    <span>{{ item.text }}</span>
+                                    <span class="hint-text">{{ item.text }}</span>
                                 </span>
                             </div>
                         </template>
                     </div>
 
-                    <!-- Floating Zoom & Fit Pill (always accessible on every Ribbon tab) -->
+                    <!-- Floating Zoom, Fit & Fullscreen Pill (always accessible on every Ribbon tab) -->
                     <div class="canvas-float-bar zoom-float">
                         <button class="btn float-btn zoom-step" title="Zoom Out" @click="controller.zoomOut()">−</button>
                         <button class="btn float-btn zoom-readout" title="Reset zoom to 100%" @click="controller.resetView()">
@@ -512,6 +557,27 @@ function handleImport(text) {
                         <button class="btn float-btn zoom-step" title="Zoom In" @click="controller.zoomIn()">+</button>
                         <span class="float-sep"></span>
                         <button class="btn float-btn" title="Fit circuit in viewport" @click="controller.fitView()">Fit</button>
+                        <span class="float-sep"></span>
+                        <button
+                            class="btn float-btn fs-btn"
+                            :class="{ active: isFullscreen }"
+                            :title="isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'"
+                            :aria-label="isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'"
+                            @click="toggleFullscreen"
+                        >
+                            <svg v-if="!isFullscreen" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="2.5,6 2.5,2.5 6,2.5" />
+                                <polyline points="10,2.5 13.5,2.5 13.5,6" />
+                                <polyline points="13.5,10 13.5,13.5 10,13.5" />
+                                <polyline points="6,13.5 2.5,13.5 2.5,10" />
+                            </svg>
+                            <svg v-else viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="6,2.5 6,6 2.5,6" />
+                                <polyline points="13.5,6 10,6 10,2.5" />
+                                <polyline points="10,13.5 10,10 13.5,10" />
+                                <polyline points="2.5,10 6,10 6,13.5" />
+                            </svg>
+                        </button>
                     </div>
                 </div>
 
@@ -733,7 +799,7 @@ function handleImport(text) {
 .hints-float {
     left: 12px;
     bottom: 12px;
-    max-width: calc(100% - 216px);
+    max-width: calc(100% - 252px);
     overflow: hidden;
 }
 .hints-toggle {
@@ -745,15 +811,19 @@ function handleImport(text) {
     flex-shrink: 0;
 }
 .hint-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 18px;
     font-size: 10px;
     font-weight: 700;
+    line-height: 1;
     text-transform: uppercase;
     letter-spacing: 0.4px;
     color: #bae6fd;
     background: rgba(56, 189, 248, 0.14);
     border: 1px solid rgba(56, 189, 248, 0.35);
     border-radius: 4px;
-    padding: 2px 6px;
+    padding: 0 6px;
     white-space: nowrap;
     flex-shrink: 0;
 }
@@ -768,10 +838,22 @@ function handleImport(text) {
 .hint-item {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    height: 18px;
+    gap: 5px;
     font-size: 11px;
+    line-height: 1;
     color: var(--muted);
     white-space: nowrap;
+}
+.hint-text {
+    display: inline-flex;
+    align-items: center;
+    line-height: 1;
+    transform: translateY(-0.5px);
+}
+.fs-btn {
+    width: 26px;
+    padding: 0;
 }
 .selection-float {
     top: 10px;

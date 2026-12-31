@@ -743,7 +743,7 @@ export class SimulatorController {
     }
 
     setBusLanes(val) {
-        const n = Math.max(1, Math.min(16, Math.round(Number(val) || 1)));
+        const n = Math.max(1, Math.min(32, Math.round(Number(val) || 1)));
         this.busLanes = n;
         if (this.tool !== 'wire') {
             this.tool = 'wire';

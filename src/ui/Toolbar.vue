@@ -48,16 +48,25 @@ const RIBBON_TABS = [
 
 const LANE_PRESETS = [
     { value: 1, label: '1 wire' },
+    { value: 2, label: '2-bit bus' },
+    { value: 3, label: '3-bit bus' },
     { value: 4, label: '4-bit bus' },
     { value: 5, label: '5-bit bus' },
+    { value: 6, label: '6-bit bus' },
+    { value: 7, label: '7-bit bus' },
     { value: 8, label: '8-bit bus' },
+    { value: 10, label: '10-bit bus' },
+    { value: 12, label: '12-bit bus' },
+    { value: 16, label: '16-bit bus' },
+    { value: 24, label: '24-bit bus' },
+    { value: 32, label: '32-bit bus' },
 ];
 
 const ARROW_PRESETS = [
-    { value: 1, label: '1 (8px)' },
-    { value: 2, label: '2 (16px)' },
-    { value: 4, label: '4 (32px)' },
-    { value: 8, label: '8 (64px)' },
+    { value: 1, label: '1u (8px)' },
+    { value: 2, label: '2u (16px)' },
+    { value: 4, label: '4u (32px)' },
+    { value: 8, label: '8u (64px)' },
 ];
 
 const SPEED_PRESETS = [
@@ -126,7 +135,7 @@ function handleFile(e) {
 
 <template>
     <header class="ribbon-shell" :class="{ collapsed: ribbonCollapsed }">
-        <!-- Left Column: Always-Pinned Control Deck (Brand + Undo/Redo on Row 1; Select/Wire/Run/Step on Row 2) -->
+        <!-- Left Column: Always-Pinned Control Deck -->
         <div class="pinned-deck">
             <div class="deck-top">
                 <div class="group">
@@ -226,6 +235,9 @@ function handleFile(e) {
                 <button class="btn rbtn" title="Advance one delta-cycle" @click="emit('stepDelta')">
                     Step Δ
                 </button>
+                <button class="btn rbtn" title="Toggle all CLOCK elements (manual clock edge)" @click="emit('tickClocks')">
+                    Tick CLK
+                </button>
             </div>
         </div>
 
@@ -235,6 +247,15 @@ function handleFile(e) {
                 class="tab-row-wrap scroll-wrap-x"
                 :class="{ 'fade-x-left': tabFade.fadeStart.value, 'fade-x-right': tabFade.fadeEnd.value }"
             >
+                <button
+                    v-if="tabFade.fadeStart.value"
+                    class="scroll-arrow left"
+                    title="Scroll left"
+                    aria-label="Scroll left"
+                    @click="tabFade.scrollBy(-160)"
+                >
+                    ‹
+                </button>
                 <div ref="tabRowRef" class="tab-row no-scrollbar">
                     <nav class="ribbon-tabs" aria-label="Ribbon Tabs">
                         <button
@@ -276,6 +297,15 @@ function handleFile(e) {
                         </button>
                     </div>
                 </div>
+                <button
+                    v-if="tabFade.fadeEnd.value"
+                    class="scroll-arrow right"
+                    title="Scroll right"
+                    aria-label="Scroll right"
+                    @click="tabFade.scrollBy(160)"
+                >
+                    ›
+                </button>
             </div>
 
             <div
@@ -283,6 +313,15 @@ function handleFile(e) {
                 class="strip-wrap scroll-wrap-x"
                 :class="{ 'fade-x-left': stripFade.fadeStart.value, 'fade-x-right': stripFade.fadeEnd.value }"
             >
+                <button
+                    v-if="stripFade.fadeStart.value"
+                    class="scroll-arrow left"
+                    title="Scroll left"
+                    aria-label="Scroll left"
+                    @click="stripFade.scrollBy(-160)"
+                >
+                    ‹
+                </button>
                 <div ref="stripRef" class="ribbon-strip no-scrollbar">
                     <!-- FILE TAB -->
                     <template v-if="activeTab === 'file'">
@@ -300,27 +339,39 @@ function handleFile(e) {
 
                         <div class="rgroup">
                             <span class="rgroup-lbl">JSON</span>
-                            <button class="btn rbtn" @click="emit('exportJson')">Export .lsim.json</button>
-                            <button class="btn rbtn" @click="triggerImport">Import .json</button>
+                            <button class="btn rbtn" title="Export circuit as .lsim.json" @click="emit('exportJson')">
+                                Export
+                            </button>
+                            <button class="btn rbtn" title="Import circuit from .json" @click="triggerImport">
+                                Import
+                            </button>
                         </div>
                     </template>
 
-                    <!-- BUILD TAB (Global tool settings only — selection actions live in Inspector) -->
+                    <!-- BUILD TAB -->
                     <template v-else-if="activeTab === 'build'">
                         <div class="rgroup">
-                            <span class="rgroup-lbl">Routing</span>
-                            <select
-                                class="tb-select"
-                                title="Parallel bus lanes drawn per drag (8px spacing)"
-                                :value="ui.busLanes"
-                                @change="emit('setBusLanes', Number($event.target.value))"
-                            >
-                                <option v-for="l in LANE_PRESETS" :key="l.value" :value="l.value">
-                                    {{ l.label }}
-                                </option>
-                            </select>
-                            <label class="inline-field" title="Grid step for Arrow keys and Ctrl+D duplicate">
-                                <span>Step</span>
+                            <span class="rgroup-lbl">Wire</span>
+                            <label class="inline-field" title="Parallel bus lanes drawn per drag (8px spacing)">
+                                <span>Width</span>
+                                <select
+                                    class="tb-select"
+                                    :value="ui.busLanes"
+                                    @change="emit('setBusLanes', Number($event.target.value))"
+                                >
+                                    <option v-for="l in LANE_PRESETS" :key="l.value" :value="l.value">
+                                        {{ l.label }}
+                                    </option>
+                                </select>
+                            </label>
+                        </div>
+
+                        <div class="sep"></div>
+
+                        <div class="rgroup">
+                            <span class="rgroup-lbl">Move</span>
+                            <label class="inline-field" title="Distance moved by Arrow keys and Ctrl+D duplicate">
+                                <span>Arrow Step</span>
                                 <select
                                     class="tb-select"
                                     :value="ui.arrowStep"
@@ -356,9 +407,6 @@ function handleFile(e) {
                     <template v-else-if="activeTab === 'sim'">
                         <div class="rgroup">
                             <span class="rgroup-lbl">Clock</span>
-                            <button class="btn rbtn" title="Toggle all CLOCK elements" @click="emit('tickClocks')">
-                                Tick CLK
-                            </button>
                             <label class="inline-field" title="Target clock frequency (interleaved high-speed up to MAX)">
                                 <span>Freq</span>
                                 <select
@@ -441,18 +489,22 @@ function handleFile(e) {
                             >
                                 Labels
                             </button>
-                            <label class="inline-field" title="Diode & transistor conduction visual style (UI-only)">
-                                <span>FX</span>
-                                <select
-                                    class="tb-select"
-                                    :value="ui.transistorFx"
-                                    @change="emit('setTransistorFx', $event.target.value)"
-                                >
-                                    <option value="off">Minimal</option>
-                                    <option value="conduction">Conduction</option>
-                                    <option value="pulse">Switch Pulse</option>
-                                </select>
-                            </label>
+                        </div>
+
+                        <div class="sep"></div>
+
+                        <div class="rgroup">
+                            <span class="rgroup-lbl">Activity</span>
+                            <select
+                                class="tb-select"
+                                title="Diode & transistor switching visual animation style (UI-only, zero simulation overhead)"
+                                :value="ui.transistorFx"
+                                @change="emit('setTransistorFx', $event.target.value)"
+                            >
+                                <option value="off">Minimal</option>
+                                <option value="conduction">Conduction</option>
+                                <option value="pulse">Switch Pulse</option>
+                            </select>
                         </div>
 
                         <div class="sep"></div>
@@ -478,6 +530,15 @@ function handleFile(e) {
                         </div>
                     </template>
                 </div>
+                <button
+                    v-if="stripFade.fadeEnd.value"
+                    class="scroll-arrow right"
+                    title="Scroll right"
+                    aria-label="Scroll right"
+                    @click="stripFade.scrollBy(160)"
+                >
+                    ›
+                </button>
             </div>
         </div>
 

@@ -803,14 +803,15 @@ function drawPrimitive(ctx, comp, opts) {
 
         if (pulse.alpha > 0 && !hasErr) {
             ctx.strokeStyle = pulse.toActive
-                ? `rgba(34, 197, 94, ${(pulse.alpha * 0.82).toFixed(3)})`
-                : `rgba(56, 189, 248, ${(pulse.alpha * 0.82).toFixed(3)})`;
-            ctx.lineWidth = 1.9;
-            const s = 1 + (1 - pulse.alpha) * 0.28;
+                ? `rgba(34, 197, 94, ${(pulse.alpha * 0.85).toFixed(3)})`
+                : `rgba(56, 189, 248, ${(pulse.alpha * 0.85).toFixed(3)})`;
+            ctx.lineWidth = Math.max(1.7, Math.min(2.4, b * 0.22));
+            const s = 1.12 + (1 - pulse.alpha) * 0.62;
+            const cx = b * 0.35;
             ctx.beginPath();
-            ctx.moveTo(b * s, -b * s);
-            ctx.lineTo(b * s, b * s);
-            ctx.lineTo(-b * 0.94 * s, 0);
+            ctx.moveTo(cx + (b - cx) * s, -b * s);
+            ctx.lineTo(cx + (b - cx) * s, b * s);
+            ctx.lineTo(cx + (-b * 0.94 - cx) * s, 0);
             ctx.closePath();
             ctx.stroke();
         }
@@ -937,14 +938,15 @@ function drawPrimitive(ctx, comp, opts) {
 
             if (pulse.alpha > 0 && !hasErr) {
                 ctx.strokeStyle = pulse.toActive
-                    ? `rgba(34, 197, 94, ${(pulse.alpha * 0.82).toFixed(3)})`
-                    : `rgba(56, 189, 248, ${(pulse.alpha * 0.82).toFixed(3)})`;
-                ctx.lineWidth = 1.9;
-                const s = 1 + (1 - pulse.alpha) * 0.28;
+                    ? `rgba(34, 197, 94, ${(pulse.alpha * 0.85).toFixed(3)})`
+                    : `rgba(56, 189, 248, ${(pulse.alpha * 0.85).toFixed(3)})`;
+                ctx.lineWidth = Math.max(1.7, Math.min(2.4, b * 0.22));
+                const s = 1.12 + (1 - pulse.alpha) * 0.62;
+                const cx = b * 0.35;
                 ctx.beginPath();
-                ctx.moveTo(b * s, -b * s);
-                ctx.lineTo(b * s, b * s);
-                ctx.lineTo(-b * 0.94 * s, 0);
+                ctx.moveTo(cx + (b - cx) * s, -b * s);
+                ctx.lineTo(cx + (b - cx) * s, b * s);
+                ctx.lineTo(cx + (-b * 0.94 - cx) * s, 0);
                 ctx.closePath();
                 ctx.stroke();
             }
