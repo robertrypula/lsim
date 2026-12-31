@@ -1,5 +1,5 @@
 import { isPrimitive, getPrimitiveLayout, getDisplayColor } from './model.js';
-import { resolveModuleDef, getModuleMetrics, getComponentWorldPins, isFreeEndpointComp, transformOffset, buildBusWireSegments, formatScaleMultiplier } from './geometry.js';
+import { resolveModuleDef, getModuleMetrics, getComponentWorldPins, getComponentWorldBounds, isFreeEndpointComp, transformOffset, inverseTransformOffset, buildBusWireSegments, formatScaleMultiplier } from './geometry.js';
 import { formatWord, clampDataBits } from './memory-format.js';
 import { STANDARD_MODULES } from '../library/index.js';
 import { EMULATORS } from '../emulators/index.js';
@@ -10,6 +10,7 @@ const COLOR_ERROR = '#ef4444';
 const COLOR_ACCENT = '#38bdf8';
 const COLOR_WARN = '#f59e0b';
 const COLOR_STROKE = '#94a3b8';
+const MAX_SAFE_XRAY_DEPTH = 64;
 
 export function renderCanvas(ctx, width, height, state) {
     const {
@@ -24,6 +25,8 @@ export function renderCanvas(ctx, width, height, state) {
         marquee,
         ghost,
         showInternals,
+        xrayMaxDepth = 0,
+        xrayAutoLod = true,
         showModuleLabels = true,
         moduleLabelPos = 'auto',
         moduleLabelPlacement = 'inside',
@@ -58,6 +61,14 @@ export function renderCanvas(ctx, width, height, state) {
     drawGrid(ctx, width, height, camera, gridSnap);
     ctx.scale(camera.zoom, camera.zoom);
 
+    const metricsCache = new Map();
+    const rootViewRect = {
+        minX: -camera.offsetX / gridPx,
+        minY: -camera.offsetY / gridPx,
+        maxX: (width - camera.offsetX) / gridPx,
+        maxY: (height - camera.offsetY) / gridPx,
+    };
+
     const rootView = compilation.instanceViews.get('root');
     drawSchematicContent(ctx, {
         moduleDef,
@@ -67,8 +78,13 @@ export function renderCanvas(ctx, width, height, state) {
         instancePath: 'root',
         gridSize: camera.gridSize,
         effectiveGridPx: gridPx,
+        viewRect: rootViewRect,
+        metricsCache,
+        visitingModIds: new Set([moduleDef.id]),
         selection,
         showInternals,
+        xrayMaxDepth,
+        xrayAutoLod,
         showModuleLabels,
         moduleLabelPos,
         moduleLabelPlacement,
@@ -147,7 +163,12 @@ export function renderCanvas(ctx, width, height, state) {
             gridSize: camera.gridSize,
             effectiveGridPx: gridPx,
             isSelected: false,
+            viewRect: null,
+            metricsCache,
+            visitingModIds: null,
             showInternals: false,
+            xrayMaxDepth: 0,
+            xrayAutoLod,
             showModuleLabels,
             moduleLabelPos,
             moduleLabelPlacement,
@@ -426,6 +447,33 @@ function getPointNetInfo(view, compilation, gx, gy) {
     return { wid, val, isError, isFloating, color };
 }
 
+function computeChildViewRect(parentRect, comp, metrics) {
+    if (!parentRect) return null;
+    const c0 = inverseTransformOffset(parentRect.minX - comp.x, parentRect.minY - comp.y, comp.rotation, comp.flipX, comp.flipY);
+    const c1 = inverseTransformOffset(parentRect.maxX - comp.x, parentRect.minY - comp.y, comp.rotation, comp.flipX, comp.flipY);
+    const c2 = inverseTransformOffset(parentRect.minX - comp.x, parentRect.maxY - comp.y, comp.rotation, comp.flipX, comp.flipY);
+    const c3 = inverseTransformOffset(parentRect.maxX - comp.x, parentRect.maxY - comp.y, comp.rotation, comp.flipX, comp.flipY);
+
+    const bMinX = Math.min(c0[0], c1[0], c2[0], c3[0]);
+    const bMinY = Math.min(c0[1], c1[1], c2[1], c3[1]);
+    const bMaxX = Math.max(c0[0], c1[0], c2[0], c3[0]);
+    const bMaxY = Math.max(c0[1], c1[1], c2[1], c3[1]);
+
+    const cMinX = Math.max(0, bMinX);
+    const cMinY = Math.max(0, bMinY);
+    const cMaxX = Math.min(metrics.width, bMaxX);
+    const cMaxY = Math.min(metrics.height, bMaxY);
+    if (cMinX > cMaxX || cMinY > cMaxY) return null;
+
+    const invScale = 1 / metrics.scale;
+    return {
+        minX: metrics.originX + cMinX * invScale,
+        minY: metrics.originY + cMinY * invScale,
+        maxX: metrics.originX + cMaxX * invScale,
+        maxY: metrics.originY + cMaxY * invScale,
+    };
+}
+
 function drawSchematicContent(ctx, opts) {
     const {
         moduleDef,
@@ -435,8 +483,13 @@ function drawSchematicContent(ctx, opts) {
         instancePath,
         gridSize,
         effectiveGridPx,
+        viewRect = null,
+        metricsCache = null,
+        visitingModIds = null,
         selection,
         showInternals,
+        xrayMaxDepth = 0,
+        xrayAutoLod = true,
         showModuleLabels,
         moduleLabelPos,
         moduleLabelPlacement,
@@ -459,43 +512,101 @@ function drawSchematicContent(ctx, opts) {
         depth,
     } = opts;
 
-    ctx.lineCap = 'round';
-    for (const w of moduleDef.wires) {
-        const wid = view?.wireToEngineId.get(w.id);
-        const isErr = wid !== undefined && compilation?.errorWires?.has(wid);
+    const wirePad = Math.max(1.5, 8 / Math.max(0.25, effectiveGridPx));
+    const wMinX = viewRect ? viewRect.minX - wirePad : -Infinity;
+    const wMinY = viewRect ? viewRect.minY - wirePad : -Infinity;
+    const wMaxX = viewRect ? viewRect.maxX + wirePad : Infinity;
+    const wMaxY = viewRect ? viewRect.maxY + wirePad : Infinity;
+
+    // Frustum-culled & color-batched wire rendering (at most 4 strokes per schematic level)
+    const lowWires = [];
+    const highWires = [];
+    const errWires = [];
+    const selWires = [];
+    const selEndpoints = [];
+
+    const wireState = compilation?.engine?.wireState;
+    const errorWires = compilation?.errorWires;
+    const wireToEngineId = view?.wireToEngineId;
+
+    for (let i = 0; i < moduleDef.wires.length; i++) {
+        const w = moduleDef.wires[i];
+        if (viewRect) {
+            const xMin = w.x1 < w.x2 ? w.x1 : w.x2;
+            const xMax = w.x1 > w.x2 ? w.x1 : w.x2;
+            const yMin = w.y1 < w.y2 ? w.y1 : w.y2;
+            const yMax = w.y1 > w.y2 ? w.y1 : w.y2;
+            if (xMax < wMinX || xMin > wMaxX || yMax < wMinY || yMin > wMaxY) continue;
+        }
+
         const isSel = isRoot && !!selection?.wires?.has(w.id);
         const end1Sel = isRoot && !!selection?.wireEnds?.has(`${w.id}:1`);
         const end2Sel = isRoot && !!selection?.wireEnds?.has(`${w.id}:2`);
+        if (isSel || end1Sel) selEndpoints.push(w.x1, w.y1);
+        if (isSel || end2Sel) selEndpoints.push(w.x2, w.y2);
 
-        ctx.strokeStyle = isSel ? COLOR_ACCENT : getNetColor(wid, compilation);
-        ctx.lineWidth = isSel ? 2.8 : isErr ? 2.4 : 1.8;
-        ctx.beginPath();
-        ctx.moveTo(w.x1 * gridSize, w.y1 * gridSize);
-        ctx.lineTo(w.x2 * gridSize, w.y2 * gridSize);
-        ctx.stroke();
-
-        if (isSel || end1Sel) {
-            ctx.fillStyle = COLOR_ACCENT;
-            ctx.strokeStyle = '#0f172a';
-            ctx.lineWidth = 1.2;
-            ctx.beginPath();
-            ctx.arc(w.x1 * gridSize, w.y1 * gridSize, 3.6, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
+        if (isSel) {
+            selWires.push(w);
+            continue;
         }
-        if (isSel || end2Sel) {
-            ctx.fillStyle = COLOR_ACCENT;
-            ctx.strokeStyle = '#0f172a';
-            ctx.lineWidth = 1.2;
+
+        const wid = wireToEngineId?.get(w.id);
+        if (wid !== undefined && errorWires?.has(wid)) {
+            errWires.push(w);
+        } else if (wid !== undefined && wid >= 0 && wireState?.[wid] === 1) {
+            highWires.push(w);
+        } else {
+            lowWires.push(w);
+        }
+    }
+
+    ctx.lineCap = 'round';
+    const strokeWireBatch = (list, color, lineWidth) => {
+        if (list.length === 0) return;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lineWidth;
+        ctx.beginPath();
+        for (let i = 0; i < list.length; i++) {
+            const w = list[i];
+            ctx.moveTo(w.x1 * gridSize, w.y1 * gridSize);
+            ctx.lineTo(w.x2 * gridSize, w.y2 * gridSize);
+        }
+        ctx.stroke();
+    };
+
+    strokeWireBatch(lowWires, COLOR_LOW, 1.8);
+    strokeWireBatch(highWires, COLOR_HIGH, 1.8);
+    strokeWireBatch(errWires, COLOR_ERROR, 2.4);
+    strokeWireBatch(selWires, COLOR_ACCENT, 2.8);
+
+    if (selEndpoints.length > 0) {
+        ctx.fillStyle = COLOR_ACCENT;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.2;
+        for (let i = 0; i < selEndpoints.length; i += 2) {
             ctx.beginPath();
-            ctx.arc(w.x2 * gridSize, w.y2 * gridSize, 3.6, 0, Math.PI * 2);
+            ctx.arc(selEndpoints[i] * gridSize, selEndpoints[i + 1] * gridSize, 3.6, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
         }
     }
 
-    for (const comp of moduleDef.components) {
+    // Generous component frustum margin so outside labels, hotkey badges, and LED halos never clip at screen edges
+    const maxLblUnits = Math.max(moduleLabelSize || 1.5, compLabelSize || 1.5);
+    const compPad = Math.max(6, maxLblUnits * 10, 48 / Math.max(0.5, effectiveGridPx));
+    const cMinX = viewRect ? viewRect.minX - compPad : -Infinity;
+    const cMinY = viewRect ? viewRect.minY - compPad : -Infinity;
+    const cMaxX = viewRect ? viewRect.maxX + compPad : Infinity;
+    const cMaxY = viewRect ? viewRect.maxY + compPad : Infinity;
+
+    for (let i = 0; i < moduleDef.components.length; i++) {
+        const comp = moduleDef.components[i];
         if (!isRoot && comp.moduleId === 'PORT') continue;
+
+        if (viewRect) {
+            const b = getComponentWorldBounds(comp, project, STANDARD_MODULES, metricsCache);
+            if (b.maxX < cMinX || b.minX > cMaxX || b.maxY < cMinY || b.minY > cMaxY) continue;
+        }
 
         const isSel = isRoot && !!selection?.components?.has(comp.id);
         drawComponent(ctx, comp, {
@@ -505,8 +616,13 @@ function drawSchematicContent(ctx, opts) {
             instancePath,
             gridSize,
             effectiveGridPx,
+            viewRect,
+            metricsCache,
+            visitingModIds,
             isSelected: isSel,
             showInternals,
+            xrayMaxDepth,
+            xrayAutoLod,
             showModuleLabels,
             moduleLabelPos,
             moduleLabelPlacement,
@@ -563,8 +679,11 @@ function drawSchematicContent(ctx, opts) {
         }
     }
 
-    if (view?.junctionDots) {
-        for (const [jx, jy] of view.junctionDots) {
+    // Screen-space LOD & frustum culling for junction dots (skip sub-pixel dots)
+    if (view?.junctionDots && (!xrayAutoLod || effectiveGridPx >= 2.5)) {
+        for (let i = 0; i < view.junctionDots.length; i++) {
+            const [jx, jy] = view.junctionDots[i];
+            if (viewRect && (jx < wMinX || jx > wMaxX || jy < wMinY || jy > wMaxY)) continue;
             const info = getPointNetInfo(view, compilation, jx, jy);
             ctx.fillStyle = info.isError ? COLOR_ERROR : info.val === 1 ? COLOR_HIGH : COLOR_STROKE;
             ctx.beginPath();
@@ -582,8 +701,13 @@ function drawComponent(ctx, comp, opts) {
         instancePath,
         gridSize,
         effectiveGridPx,
+        viewRect,
+        metricsCache,
+        visitingModIds,
         isSelected,
         showInternals,
+        xrayMaxDepth,
+        xrayAutoLod,
         showModuleLabels,
         moduleLabelPos,
         moduleLabelPlacement,
@@ -612,6 +736,7 @@ function drawComponent(ctx, comp, opts) {
             view,
             gridSize,
             effectiveGridPx,
+            xrayAutoLod,
             isSelected,
             instancePath,
             showCompLabels,
@@ -636,8 +761,13 @@ function drawComponent(ctx, comp, opts) {
             instancePath,
             gridSize,
             effectiveGridPx,
+            viewRect,
+            metricsCache,
+            visitingModIds,
             isSelected,
             showInternals,
+            xrayMaxDepth,
+            xrayAutoLod,
             showModuleLabels,
             moduleLabelPos,
             moduleLabelPlacement,
@@ -1165,6 +1295,7 @@ function drawPrimitive(ctx, comp, opts) {
         view,
         gridSize: gs,
         effectiveGridPx,
+        xrayAutoLod = true,
         isSelected,
         instancePath,
         showCompLabels = true,
@@ -1351,16 +1482,34 @@ function drawPrimitive(ctx, comp, opts) {
             const outInfo = pinInfos[1];
             const hasErr = inInfo.isError || outInfo.isError;
             const conducting = !hasErr && !inInfo.isFloating && inInfo.val === 0 && !outInfo.isFloating;
-            const fx = (comp.fxMode && comp.fxMode !== 'inherit') ? comp.fxMode : (transistorFx || 'pulse');
-
-            const pulse = (fx === 'pulse' && view)
-                ? getSwitchPulse(transistorTracker, `${instancePath}/${comp.id}`, conducting, nowMs)
-                : { alpha: 0, toActive: conducting };
 
             const halfW = (layout.halfX || 4) * gs;
             const halfH = (layout.halfY || 2) * gs;
-            // Preserve crisp diode triangle proportions regardless of W x H aspect ratio
             const b = Math.min(halfW * 0.32, halfH * 0.64);
+
+            // Fast screen-space LOD silhouette when diode spans < 12px on screen
+            if (xrayAutoLod && (layout.width * effectiveGridPx) < 12) {
+                ctx.lineWidth = 1.6;
+                ctx.strokeStyle = hasErr ? COLOR_ERROR : conducting ? COLOR_HIGH : inInfo.color;
+                ctx.beginPath();
+                ctx.moveTo(-halfW, 0);
+                ctx.lineTo(halfW, 0);
+                ctx.stroke();
+
+                ctx.fillStyle = hasErr ? COLOR_ERROR : conducting ? COLOR_HIGH : '#94a3b8';
+                ctx.beginPath();
+                ctx.moveTo(b, -b);
+                ctx.lineTo(b, b);
+                ctx.lineTo(-b * 0.94, 0);
+                ctx.closePath();
+                ctx.fill();
+                break;
+            }
+
+            const fx = (comp.fxMode && comp.fxMode !== 'inherit') ? comp.fxMode : (transistorFx || 'pulse');
+            const pulse = (fx === 'pulse' && view)
+                ? getSwitchPulse(transistorTracker, `${instancePath}/${comp.id}`, conducting, nowMs)
+                : { alpha: 0, toActive: conducting };
 
             ctx.lineWidth = Math.max(1.4, Math.min(2.2, b * 0.2));
             ctx.strokeStyle = inInfo.color;
@@ -1441,11 +1590,6 @@ function drawPrimitive(ctx, comp, opts) {
             const outInfo = pinInfos[1];
             const hasErr = inInfo.isError || outInfo.isError;
             const on = inInfo.val === 1;
-            const fx = (comp.fxMode && comp.fxMode !== 'inherit') ? comp.fxMode : (transistorFx || 'pulse');
-
-            const pulse = (fx === 'pulse' && view)
-                ? getSwitchPulse(transistorTracker, `${instancePath}/${comp.id}`, on, nowMs)
-                : { alpha: 0, toActive: on };
 
             const halfW = (layout.halfX || 4) * gs;
             const halfH = (layout.halfY || 4.4) * gs;
@@ -1455,6 +1599,36 @@ function drawPrimitive(ctx, comp, opts) {
             const r = useCompact
                 ? Math.min(halfH * 0.45, halfW * 0.34)
                 : Math.min(halfH * (0.4 / 1.1), halfW * 0.4);
+
+            // Fast screen-space LOD silhouette when inverter spans < 14px on screen
+            if (xrayAutoLod && (layout.width * effectiveGridPx) < 14) {
+                ctx.lineWidth = 1.6;
+                ctx.strokeStyle = inInfo.color;
+                ctx.beginPath();
+                ctx.moveTo(-halfW, 0);
+                ctx.lineTo(-r, 0);
+                ctx.stroke();
+
+                ctx.strokeStyle = outInfo.color;
+                ctx.beginPath();
+                ctx.moveTo(r, 0);
+                ctx.lineTo(halfW, 0);
+                ctx.stroke();
+
+                ctx.fillStyle = hasErr ? COLOR_ERROR : on ? COLOR_HIGH : '#334155';
+                ctx.strokeStyle = hasErr ? COLOR_ERROR : on ? '#86efac' : COLOR_STROKE;
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.arc(0, 0, r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                break;
+            }
+
+            const fx = (comp.fxMode && comp.fxMode !== 'inherit') ? comp.fxMode : (transistorFx || 'pulse');
+            const pulse = (fx === 'pulse' && view)
+                ? getSwitchPulse(transistorTracker, `${instancePath}/${comp.id}`, on, nowMs)
+                : { alpha: 0, toActive: on };
             const leadW = Math.max(1.3, Math.min(2.1, r * 0.16));
 
             // Circle perimeter attachment points (exact 3-4-5 right triangles: 0.8r, 0.6r)
@@ -2345,8 +2519,13 @@ function drawModuleInstance(ctx, comp, opts) {
         instancePath,
         gridSize: gs,
         effectiveGridPx,
+        viewRect = null,
+        metricsCache = null,
+        visitingModIds = null,
         isSelected,
         showInternals,
+        xrayMaxDepth = 0,
+        xrayAutoLod = true,
         showModuleLabels,
         moduleLabelPos,
         moduleLabelPlacement,
@@ -2369,7 +2548,7 @@ function drawModuleInstance(ctx, comp, opts) {
     const mod = resolveModuleDef(project, comp.moduleId, STANDARD_MODULES);
     if (!mod) return;
 
-    const metrics = getModuleMetrics(mod, project, comp.scaleShift, STANDARD_MODULES);
+    const metrics = getModuleMetrics(mod, project, comp.scaleShift, STANDARD_MODULES, new Set(), metricsCache);
     const childPath = `${instancePath}/${comp.id}`;
     const childView = compilation?.instanceViews.get(childPath);
     const isEmulated = !!(comp.useEmulation && mod.emulatorId);
@@ -2379,7 +2558,23 @@ function drawModuleInstance(ctx, comp, opts) {
     const effectiveShowLabel = resolveTriMode(comp.labelMode, showModuleLabels);
     const effectiveShowScaleTag = resolveTriMode(comp.scaleTagMode, showScaleTags);
 
-    const canXRay = effectiveXRay && !isEmulated && childView && depth < 8;
+    const screenW = metrics.width * effectiveGridPx;
+    const screenH = metrics.height * effectiveGridPx;
+    const screenMax = Math.max(screenW, screenH);
+    const screenMin = Math.min(screenW, screenH);
+
+    // Depth check: 0 = unlimited (guarded by MAX_SAFE_XRAY_DEPTH + cycle guard)
+    const depthLimit = xrayMaxDepth > 0
+        ? Math.min(xrayMaxDepth, MAX_SAFE_XRAY_DEPTH)
+        : MAX_SAFE_XRAY_DEPTH;
+    const withinDepth = depth < depthLimit && !(visitingModIds && visitingModIds.has(mod.id));
+
+    // Screen-space LOD: purely driven by rendered pixel size, never by nesting depth
+    const lodAllowsXRay = !xrayAutoLod || (screenMax >= 16 && screenMin >= 8);
+    const childViewRect = viewRect ? computeChildViewRect(viewRect, comp, metrics) : null;
+    const boxInViewport = !viewRect || childViewRect !== null;
+    const canXRay = effectiveXRay && !isEmulated && !!childView && withinDepth && lodAllowsXRay && boxInViewport;
+
     const sx = comp.flipX ? -1 : 1;
     const sy = comp.flipY ? -1 : 1;
 
@@ -2402,6 +2597,14 @@ function drawModuleInstance(ctx, comp, opts) {
                 ? '#a78bfa'
                 : '#64748b';
     ctx.lineWidth = isSelected ? 2.2 : 1.5;
+
+    if (xrayAutoLod && screenMax < 6) {
+        if (ctx.fillStyle !== 'rgba(0, 0, 0, 0)') ctx.fillRect(0, 0, bw, bh);
+        ctx.strokeRect(0, 0, bw, bh);
+        ctx.restore();
+        return;
+    }
+
     ctx.beginPath();
     ctx.roundRect(0, 0, bw, bh, 5);
     if (ctx.fillStyle !== 'rgba(0, 0, 0, 0)') ctx.fill();
@@ -2416,6 +2619,7 @@ function drawModuleInstance(ctx, comp, opts) {
         ctx.scale(metrics.scale, metrics.scale);
         ctx.translate(-metrics.originX * gs, -metrics.originY * gs);
 
+        if (visitingModIds) visitingModIds.add(mod.id);
         drawSchematicContent(ctx, {
             moduleDef: mod,
             project,
@@ -2424,8 +2628,13 @@ function drawModuleInstance(ctx, comp, opts) {
             instancePath: childPath,
             gridSize: gs,
             effectiveGridPx: effectiveGridPx * metrics.scale,
+            viewRect: childViewRect,
+            metricsCache,
+            visitingModIds,
             selection: null,
             showInternals: effectiveXRay,
+            xrayMaxDepth,
+            xrayAutoLod,
             showModuleLabels,
             moduleLabelPos,
             moduleLabelPlacement,
@@ -2447,6 +2656,7 @@ function drawModuleInstance(ctx, comp, opts) {
             standalonePortStates: null,
             depth: depth + 1,
         });
+        if (visitingModIds) visitingModIds.delete(mod.id);
         ctx.restore();
     }
 
@@ -2496,27 +2706,32 @@ function drawModuleInstance(ctx, comp, opts) {
         }
     }
 
-    for (const pin of metrics.pins) {
-        const [rx, ry] = transformOffset(pin.dx, pin.dy, comp.rotation, comp.flipX, comp.flipY);
-        const info = getPointNetInfo(view, compilation, comp.x + rx, comp.y + ry);
+    if (!xrayAutoLod || effectiveGridPx >= 2.2) {
+        const drawPinStroke = !xrayAutoLod || effectiveGridPx >= 4;
+        for (const pin of metrics.pins) {
+            const [rx, ry] = transformOffset(pin.dx, pin.dy, comp.rotation, comp.flipX, comp.flipY);
+            const info = getPointNetInfo(view, compilation, comp.x + rx, comp.y + ry);
 
-        ctx.fillStyle = info.color;
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 1.1;
-        ctx.beginPath();
-        ctx.arc(pin.dx * gs, pin.dy * gs, 3.0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+            ctx.fillStyle = info.color;
+            ctx.beginPath();
+            ctx.arc(pin.dx * gs, pin.dy * gs, 3.0, 0, Math.PI * 2);
+            ctx.fill();
+            if (drawPinStroke) {
+                ctx.strokeStyle = '#0f172a';
+                ctx.lineWidth = 1.1;
+                ctx.stroke();
+            }
 
-        if (!canXRay && effectiveGridPx >= 4) {
-            ctx.fillStyle = '#cbd5e1';
-            ctx.font = `bold ${Math.max(8, Math.round(gs * 1.1))}px monospace`;
-            const onRight = pin.dx >= metrics.width;
-            const onLeft = pin.dx <= 0;
-            const align = onRight ? 'right' : onLeft ? 'left' : 'center';
-            const padX = onRight ? -6 : onLeft ? 6 : 0;
-            const padY = !onLeft && !onRight ? (pin.dy <= 0 ? 10 : -10) : 0;
-            drawUprightText(ctx, pin.name, pin.dx * gs + padX, pin.dy * gs + padY, sx, sy, align, 'middle');
+            if (!canXRay && effectiveGridPx >= 4) {
+                ctx.fillStyle = '#cbd5e1';
+                ctx.font = `bold ${Math.max(8, Math.round(gs * 1.1))}px monospace`;
+                const onRight = pin.dx >= metrics.width;
+                const onLeft = pin.dx <= 0;
+                const align = onRight ? 'right' : onLeft ? 'left' : 'center';
+                const padX = onRight ? -6 : onLeft ? 6 : 0;
+                const padY = !onLeft && !onRight ? (pin.dy <= 0 ? 10 : -10) : 0;
+                drawUprightText(ctx, pin.name, pin.dx * gs + padX, pin.dy * gs + padY, sx, sy, align, 'middle');
+            }
         }
     }
 

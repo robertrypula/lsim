@@ -79,6 +79,8 @@ export class SimulatorController {
         this.snapPreview = null;
         this.wireFlipCorner = false;
         this.showInternals = false;
+        this.xrayMaxDepth = 0; // 0 = All (unlimited, guarded safely at 64)
+        this.xrayAutoLod = true;
         this.showModuleLabels = true;
         this.moduleLabelPos = 'auto';
         this.moduleLabelPlacement = 'inside';
@@ -219,6 +221,8 @@ export class SimulatorController {
             busLanes: this.busLanes,
             busPitch: this.busPitch,
             showInternals: !!this.showInternals,
+            xrayMaxDepth: this.xrayMaxDepth,
+            xrayAutoLod: !!this.xrayAutoLod,
             showModuleBg: !!this.showModuleBg,
             showSwitchInternals: !!this.showSwitchInternals,
             showInputBg: !!this.showInputBg,
@@ -262,6 +266,10 @@ export class SimulatorController {
             this.busPitch = Math.round(Number(s.busPitch));
         }
         if (typeof s.showInternals === 'boolean') this.showInternals = s.showInternals;
+        if (Number.isFinite(Number(s.xrayMaxDepth))) {
+            this.xrayMaxDepth = Math.max(0, Math.min(64, Math.round(Number(s.xrayMaxDepth))));
+        }
+        if (typeof s.xrayAutoLod === 'boolean') this.xrayAutoLod = s.xrayAutoLod;
         if (typeof s.showModuleBg === 'boolean') this.showModuleBg = s.showModuleBg;
         if (typeof s.showSwitchInternals === 'boolean') this.showSwitchInternals = s.showSwitchInternals;
         if (typeof s.showInputBg === 'boolean') this.showInputBg = s.showInputBg;
@@ -1476,6 +1484,20 @@ export class SimulatorController {
 
     toggleShowInternals() {
         this.showInternals = !this.showInternals;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    setXrayMaxDepth(val) {
+        const n = Math.round(Number(val));
+        if (!Number.isFinite(n)) return;
+        this.xrayMaxDepth = Math.max(0, Math.min(64, n));
+        this._saveProject();
+        this._emitUi();
+    }
+
+    toggleXrayAutoLod() {
+        this.xrayAutoLod = !this.xrayAutoLod;
         this._saveProject();
         this._emitUi();
     }
@@ -2746,6 +2768,8 @@ export class SimulatorController {
                 marquee: this.marquee,
                 ghost: this.ghost,
                 showInternals: this.showInternals,
+                xrayMaxDepth: this.xrayMaxDepth,
+                xrayAutoLod: this.xrayAutoLod,
                 showModuleLabels: this.showModuleLabels,
                 moduleLabelPos: this.moduleLabelPos,
                 moduleLabelPlacement: this.moduleLabelPlacement,
@@ -2957,6 +2981,8 @@ export class SimulatorController {
             clockCount: this.compilation?.clocks?.length || 0,
             hotkeyOverrides,
             showInternals: this.showInternals,
+            xrayMaxDepth: this.xrayMaxDepth,
+            xrayAutoLod: this.xrayAutoLod,
             showModuleLabels: this.showModuleLabels,
             moduleLabelPos: this.moduleLabelPos,
             moduleLabelPlacement: this.moduleLabelPlacement,

@@ -2,6 +2,19 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.18] - 2026-12-31
+
+### Added
+- **Configurable X-Ray Max Depth & Auto LOD (`src/core/renderer.js`, `src/core/controller.js`, `src/ui/Toolbar.vue`, `src/ui/App.vue`):**
+  - Removed the hardcoded 8-level X-Ray cap. X-Ray depth now defaults to **`All`** (unlimited, guarded internally against cycles and capped safely at 64 levels) so deeply nested `1x` modules never turn opaque unexpectedly.
+  - Upgraded `View → X-Ray → [Modules | BG]` to **`[Modules | BG | ▾]`** with a teleported **`Module X-Ray`** popover offering **`Max Depth`** (`All`, presets `1–16`, and custom `1–64` stepper) plus an **`Auto LOD`** toggle (`On` by default), persisted in project settings.
+- **Hierarchical Frustum Culling, Screen-Space LOD & Wire Batching (`src/core/geometry.js`, `src/core/renderer.js`):**
+  - Added exact per-level **frustum culling** across arbitrary nesting depths, rotations (`0°–270°`), flips, and power-of-2 scales—transforming and clipping the active viewport rectangle into each child module's local coordinates to skip all off-screen modules, components, wires, and junction dots.
+  - Added **screen-space LOD** (purely driven by rendered pixel size, never nesting depth): tiny zoomed-out modules skip sub-pixel X-Ray internals, sub-pixel pin/junction dots are culled, and tiny diodes/inverters switch to clean simplified silhouettes.
+  - Batched non-selected wires by state color (`LOW` / `HIGH` / `ERROR`) per module and added per-frame `getModuleMetrics` memoization to cut canvas draw calls and geometry recomputation dramatically on large CPUs.
+
+---
+
 ## [0.10.17] - 2026-12-31
 
 ### Added

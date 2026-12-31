@@ -357,6 +357,8 @@ function handleImport(text) {
             @set-clock-hz="(v) => controller.setClockHz(v)"
             @reset-states="controller.resetSimulationStates()"
             @toggle-show-internals="controller.toggleShowInternals()"
+            @set-xray-max-depth="(d) => controller.setXrayMaxDepth(d)"
+            @toggle-xray-auto-lod="controller.toggleXrayAutoLod()"
             @toggle-show-module-labels="controller.toggleShowModuleLabels()"
             @set-module-label-pos="(p) => controller.setModuleLabelPos(p)"
             @set-module-label-placement="(p) => controller.setModuleLabelPlacement(p)"

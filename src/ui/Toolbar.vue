@@ -32,6 +32,8 @@ const emit = defineEmits([
     'setClockHz',
     'resetStates',
     'toggleShowInternals',
+    'setXrayMaxDepth',
+    'toggleXrayAutoLod',
     'toggleShowModuleLabels',
     'setModuleLabelPos',
     'setModuleLabelPlacement',
@@ -169,9 +171,21 @@ const COMP_LABEL_SIDES = [
     { id: 'right', label: 'Right' },
 ];
 
+const XRAY_DEPTH_PRESETS = [
+    { value: 1, label: '1' },
+    { value: 2, label: '2' },
+    { value: 3, label: '3' },
+    { value: 4, label: '4' },
+    { value: 6, label: '6' },
+    { value: 8, label: '8' },
+    { value: 12, label: '12' },
+    { value: 16, label: '16' },
+];
+
 const stepMenuOpen = ref(false);
-const openPopover = ref(null); // 'modLabels' | 'compLabels' | null
+const openPopover = ref(null); // 'xrayModules' | 'modLabels' | 'compLabels' | null
 const popoverPos = ref({ top: 0, left: 0 });
+const xrayModSplitRef = ref(null);
 const modLabelSplitRef = ref(null);
 const compLabelSplitRef = ref(null);
 const popoverElRef = ref(null);
@@ -262,13 +276,34 @@ function toggleLabelPopover(kind) {
         return;
     }
     stepMenuOpen.value = false;
-    const anchorEl = kind === 'modLabels' ? modLabelSplitRef.value : compLabelSplitRef.value;
+    const anchorEl =
+        kind === 'xrayModules'
+            ? xrayModSplitRef.value
+            : kind === 'modLabels'
+                ? modLabelSplitRef.value
+                : compLabelSplitRef.value;
     if (!anchorEl) return;
     const rect = anchorEl.getBoundingClientRect();
-    const popW = kind === 'modLabels' ? 234 : 226;
+    const popW = kind === 'xrayModules' ? 238 : kind === 'modLabels' ? 234 : 226;
     const left = Math.max(8, Math.min(window.innerWidth - popW - 8, rect.left));
     popoverPos.value = { top: Math.round(rect.bottom + 5), left: Math.round(left) };
     openPopover.value = kind;
+}
+
+function stepXrayDepth(delta) {
+    const cur = props.ui.xrayMaxDepth || 0;
+    if (cur === 0) {
+        emit('setXrayMaxDepth', delta < 0 ? 16 : 1);
+        return;
+    }
+    const next = cur + delta;
+    if (next < 1) {
+        emit('setXrayMaxDepth', 1);
+    } else if (next > 64) {
+        emit('setXrayMaxDepth', 0);
+    } else {
+        emit('setXrayMaxDepth', next);
+    }
 }
 
 function stepGlobalModLabelSize(delta) {
@@ -290,10 +325,11 @@ function handleDocPointerDown(e) {
         stepMenuOpen.value = false;
     }
     if (openPopover.value) {
+        const inXray = xrayModSplitRef.value?.contains(e.target);
         const inMod = modLabelSplitRef.value?.contains(e.target);
         const inComp = compLabelSplitRef.value?.contains(e.target);
         const inPop = popoverElRef.value?.contains(e.target);
-        if (!inMod && !inComp && !inPop) {
+        if (!inXray && !inMod && !inComp && !inPop) {
             openPopover.value = null;
         }
     }
@@ -791,7 +827,7 @@ function handleFile(e) {
                     <template v-else-if="activeTab === 'view'">
                         <div class="rgroup">
                             <span class="rgroup-lbl">X-Ray</span>
-                            <div class="split-pair">
+                            <div ref="xrayModSplitRef" class="split-pair">
                                 <button
                                     class="btn rbtn pair-left"
                                     :class="{ active: ui.showInternals }"
@@ -801,13 +837,25 @@ function handleFile(e) {
                                     Modules
                                 </button>
                                 <button
-                                    class="btn rbtn pair-right"
+                                    class="btn rbtn pair-mid"
                                     :class="{ active: ui.showInternals && ui.showModuleBg }"
                                     :disabled="!ui.showInternals"
                                     title="Background fill inside X-Rayed submodules (active when Modules X-Ray is on)"
                                     @click="emit('toggleShowModuleBg')"
                                 >
                                     BG
+                                </button>
+                                <button
+                                    class="btn rbtn pair-caret"
+                                    :class="{
+                                        active: openPopover === 'xrayModules',
+                                        'has-cap': ui.xrayMaxDepth > 0 || !ui.xrayAutoLod,
+                                    }"
+                                    :title="`Module X-Ray depth (${ui.xrayMaxDepth === 0 ? 'All' : ui.xrayMaxDepth}) & Auto LOD (${ui.xrayAutoLod ? 'On' : 'Off'})`"
+                                    aria-label="Module X-Ray depth and LOD settings"
+                                    @click.stop="toggleLabelPopover('xrayModules')"
+                                >
+                                    ▾
                                 </button>
                             </div>
 
@@ -945,6 +993,86 @@ function handleFile(e) {
         <input ref="fileInput" type="file" accept=".json" style="display: none" @change="handleFile" />
 
         <Teleport to="body">
+            <div
+                v-if="openPopover === 'xrayModules'"
+                ref="popoverElRef"
+                class="label-popover"
+                :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '238px' }"
+            >
+                <div class="pop-head">
+                    <span class="pop-title">Module X-Ray</span>
+                    <button
+                        v-if="ui.xrayMaxDepth !== 0 || !ui.xrayAutoLod"
+                        class="pop-reset"
+                        @click="
+                            emit('setXrayMaxDepth', 0);
+                            if (!ui.xrayAutoLod) emit('toggleXrayAutoLod');
+                        "
+                    >
+                        Reset
+                    </button>
+                </div>
+
+                <div class="pop-section">
+                    <span class="pop-lbl">Max Nesting Depth</span>
+                    <button
+                        class="btn pop-auto-btn"
+                        :class="{ active: ui.xrayMaxDepth === 0 }"
+                        title="Draw all nested X-Ray levels (guarded by frustum culling & LOD)"
+                        @click="emit('setXrayMaxDepth', 0)"
+                    >
+                        All Levels (Unlimited)
+                    </button>
+                    <div class="pop-quad">
+                        <button
+                            v-for="d in XRAY_DEPTH_PRESETS"
+                            :key="d.value"
+                            class="btn"
+                            :class="{ active: ui.xrayMaxDepth === d.value }"
+                            @click="emit('setXrayMaxDepth', d.value)"
+                        >
+                            {{ d.label }}
+                        </button>
+                    </div>
+                    <div class="pop-stepper">
+                        <button
+                            class="pop-step-btn"
+                            :disabled="ui.xrayMaxDepth === 1"
+                            title="Decrease max depth"
+                            @click="stepXrayDepth(-1)"
+                        >
+                            −
+                        </button>
+                        <span class="pop-step-val">
+                            {{ ui.xrayMaxDepth === 0 ? 'All' : `${ui.xrayMaxDepth} level${ui.xrayMaxDepth === 1 ? '' : 's'}` }}
+                        </span>
+                        <button
+                            class="pop-step-btn"
+                            :disabled="ui.xrayMaxDepth === 0"
+                            title="Increase max depth"
+                            @click="stepXrayDepth(1)"
+                        >
+                            +
+                        </button>
+                    </div>
+                </div>
+
+                <div class="pop-section">
+                    <span class="pop-lbl">Screen-Space Detail</span>
+                    <button
+                        class="btn pop-auto-btn"
+                        :class="{ active: ui.xrayAutoLod }"
+                        title="Skip sub-pixel X-Ray interiors and simplify tiny zoomed-out gates for smooth 60 FPS"
+                        @click="emit('toggleXrayAutoLod')"
+                    >
+                        Auto LOD: {{ ui.xrayAutoLod ? 'On' : 'Off' }}
+                    </button>
+                    <span class="pop-note">
+                        Frustum culling is always on. Auto LOD simplifies tiny zoomed-out modules &amp; gates.
+                    </span>
+                </div>
+            </div>
+
             <div
                 v-if="openPopover === 'modLabels'"
                 ref="popoverElRef"
@@ -1469,6 +1597,12 @@ function handleFile(e) {
     position: relative;
     z-index: 1;
 }
+.pair-mid {
+    border-radius: 0;
+    margin-left: -1px;
+    padding: 0 6px;
+    font-size: 11px;
+}
 .pair-right,
 .pair-caret {
     border-top-left-radius: 0;
@@ -1485,12 +1619,17 @@ function handleFile(e) {
     font-size: 11px;
     color: var(--muted);
 }
+.pair-caret.has-cap:not(.active) {
+    color: var(--accent);
+}
+.pair-mid.active,
 .pair-right.active,
 .pair-caret.active {
     position: relative;
     z-index: 2;
 }
 .pair-left:hover:not(:disabled),
+.pair-mid:hover:not(:disabled),
 .pair-right:hover:not(:disabled),
 .pair-caret:hover:not(:disabled) {
     position: relative;
@@ -1736,5 +1875,10 @@ function handleFile(e) {
     font-family: 'JetBrains Mono', monospace;
     font-size: 11.5px;
     color: var(--text);
+}
+.pop-note {
+    font-size: 10.5px;
+    line-height: 1.35;
+    color: var(--muted);
 }
 </style>

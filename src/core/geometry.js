@@ -80,7 +80,7 @@ export function transformOffset(dx, dy, rotation, flipX = false, flipY = false) 
     return rotateOffset(dx * sx, dy * sy, rotation);
 }
 
-function inverseTransformOffset(dx, dy, rotation, flipX = false, flipY = false) {
+export function inverseTransformOffset(dx, dy, rotation, flipX = false, flipY = false) {
     const sx = flipX ? -1 : 1;
     const sy = flipY ? -1 : 1;
     const [ux, uy] = inverseRotateOffset(dx, dy, rotation);
@@ -231,8 +231,13 @@ export function formatScaleMultiplier(scale) {
     return `${Number(n.toFixed(6))}x`;
 }
 
-export function getModuleMetrics(moduleDef, project, scaleShiftOverride, standardModules = null, _visiting = new Set()) {
+export function getModuleMetrics(moduleDef, project, scaleShiftOverride, standardModules = null, _visiting = new Set(), metricsCache = null) {
     const shift = clampModuleScaleShift(scaleShiftOverride ?? moduleDef.defaultScaleShift ?? 0);
+    const cacheKey = metricsCache ? `${moduleDef.id}:${shift}` : null;
+    if (cacheKey && metricsCache.has(cacheKey)) {
+        return metricsCache.get(cacheKey);
+    }
+
     const div = Math.pow(2, shift);
     const scale = Math.pow(2, -shift);
 
@@ -294,7 +299,7 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, standar
         } else {
             const childMod = resolveModuleDef(project, comp.moduleId, standardModules);
             if (childMod) {
-                const cm = getModuleMetrics(childMod, project, comp.scaleShift, standardModules, _visiting);
+                const cm = getModuleMetrics(childMod, project, comp.scaleShift, standardModules, _visiting, metricsCache);
                 const corners = [
                     [0, 0], [cm.width, 0],
                     [0, cm.height], [cm.width, cm.height],
@@ -383,7 +388,9 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, standar
         };
     });
 
-    return { shift, div, scale, originX, originY, width, height, pins, hasPinCollision };
+    const result = { shift, div, scale, originX, originY, width, height, pins, hasPinCollision };
+    if (cacheKey) metricsCache.set(cacheKey, result);
+    return result;
 }
 
 export function getComponentWorldPins(comp, project, standardModules = null) {
@@ -426,17 +433,17 @@ export function getComponentWorldPins(comp, project, standardModules = null) {
     });
 }
 
-function getComponentLocalHitBox(comp, project, standardModules = null) {
+function getComponentLocalHitBox(comp, project, standardModules = null, metricsCache = null) {
     if (isPrimitive(comp.moduleId)) {
         return getPrimitiveLayout(comp).hitBox;
     }
     const mod = resolveModuleDef(project, comp.moduleId, standardModules);
     if (!mod) return { minX: 0, minY: 0, maxX: 8, maxY: 8 };
-    const m = getModuleMetrics(mod, project, comp.scaleShift, standardModules);
+    const m = getModuleMetrics(mod, project, comp.scaleShift, standardModules, new Set(), metricsCache);
     return { minX: -0.5, minY: -0.5, maxX: m.width + 0.5, maxY: m.height + 0.5 };
 }
 
-export function getComponentWorldBounds(comp, project, standardModules = null) {
+export function getComponentWorldBounds(comp, project, standardModules = null, metricsCache = null) {
     if (isFreeEndpointComp(comp)) {
         const len = Math.hypot(comp.x2 - comp.x, comp.y2 - comp.y);
         const pad = Math.max(0.6, Math.min(1.8, len * 0.25));
@@ -448,7 +455,7 @@ export function getComponentWorldBounds(comp, project, standardModules = null) {
         };
     }
 
-    const b = getComponentLocalHitBox(comp, project, standardModules);
+    const b = getComponentLocalHitBox(comp, project, standardModules, metricsCache);
     const corners = [
         [b.minX, b.minY], [b.maxX, b.minY],
         [b.minX, b.maxY], [b.maxX, b.maxY],
