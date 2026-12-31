@@ -36,7 +36,9 @@ watch(
                         <line x1="8" y1="6.2" x2="8" y2="9.4" />
                         <circle cx="8" cy="11.5" r="0.6" fill="currentColor" stroke="none" />
                     </svg>
-                    <span class="erc-title">ERC Errors ({{ ercErrors.length }}) — Clamped to LOW</span>
+                    <span class="erc-title">
+                        ERC Errors ({{ ercErrors.length }}) — clamped to <span class="sig-token">LOW</span>
+                    </span>
                 </span>
                 <span class="erc-chevron">{{ ercCollapsed ? '▸' : '▾' }}</span>
             </button>
@@ -121,11 +123,23 @@ watch(
     min-width: 0;
 }
 .erc-title {
-    font-size: 11px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.15px;
     white-space: nowrap;
+}
+.sig-token {
+    display: inline-block;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    color: #fff;
+    background: rgba(239, 68, 68, 0.28);
+    border: 1px solid rgba(248, 113, 113, 0.5);
+    border-radius: 3px;
+    padding: 0 4px;
+    line-height: 15px;
 }
 .erc-chevron {
     font-size: 10px;

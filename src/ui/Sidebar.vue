@@ -378,15 +378,12 @@ defineExpose({ focusSearch });
                                 </svg>
                             </button>
                             <button
-                                class="icon-btn"
+                                class="icon-btn gear-btn"
                                 title="Module settings"
                                 aria-label="Module settings"
                                 @click="emit('editModule', m)"
                             >
-                                <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <circle cx="8" cy="8" r="2.2" />
-                                    <path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1" />
-                                </svg>
+                                ⚙
                             </button>
                         </div>
                         <div v-if="filteredCustomModules.length === 0" class="empty-hint">
@@ -780,6 +777,10 @@ defineExpose({ focusSearch });
     color: var(--text);
     border-color: #475569;
     background: #253349;
+}
+.gear-btn {
+    font-size: 13px;
+    line-height: 1;
 }
 .btn.tiny {
     padding: 2px 7px;

@@ -2,6 +2,15 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.24] - 2026-12-31
+
+### Fixed
+- **Module Delete Confirmation Flashing Away (`src/ui/ModuleModal.vue`):** Changed the modal reset watcher from `props.moduleData` (new object reference on every 250ms stats tick) to `props.moduleData?.id`, fixing both the disappearing in-use delete confirmation box and form input resets while editing module settings.
+- **Settings Gear Icon (`src/ui/Sidebar.vue`):** Restored the crisp `⚙` settings glyph on `My Modules` rows (replacing the sun-like circle+rays SVG) while keeping SVG icons for Edit, View, and Fork.
+- **`HIGH` / `LOW` Readability (`src/ui/CanvasNotifications.vue`, `src/ui/Inspector.vue`):** Removed `text-transform: uppercase` from the ERC overlay title so **`clamped to LOW`** displays in mixed case with a highlighted `LOW` signal token, and aligned `Active-LOW` casing in Push Button polarity options.
+
+---
+
 ## [0.10.23] - 2026-12-31
 
 ### Added

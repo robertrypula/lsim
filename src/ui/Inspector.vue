@@ -355,7 +355,7 @@ function resetDims() {
                         @change="emit('updateComp', { props: { activeHigh: $event.target.value === 'high' } })"
                     >
                         <option value="high">Pulse HIGH (rests LOW)</option>
-                        <option value="low">Pulse LOW (rests HIGH / Active-Low)</option>
+                        <option value="low">Pulse LOW (rests HIGH / Active-LOW)</option>
                     </select>
                 </div>
 
