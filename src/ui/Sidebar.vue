@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, watch, nextTick } from 'vue';
 import { PRIMITIVE_LIST } from '../core/model.js';
+import { moduleScaleFromShift, formatScaleMultiplier } from '../core/geometry.js';
 import { useScrollFade } from './use-scroll-fade.js';
 import { getHotkeyOverride, formatHotkeyOverrideTitle } from './hotkey-helpers.js';
 
@@ -351,7 +352,7 @@ defineExpose({ focusSearch });
                                     </svg>
                                 </span>
                                 <span class="label">{{ m.name }}</span>
-                                <span v-if="m.defaultScaleShift > 0" class="scale-tag">{{ 1 / (1 << m.defaultScaleShift) }}x</span>
+                                <span v-if="m.defaultScaleShift !== 0" class="scale-tag">{{ formatScaleMultiplier(moduleScaleFromShift(m.defaultScaleShift)) }}</span>
                             </button>
                             <button class="icon-btn" title="Open schematic" @click="emit('openModule', m.id)">Edit</button>
                             <button class="icon-btn" title="Module settings" @click="emit('editModule', m)">⚙</button>

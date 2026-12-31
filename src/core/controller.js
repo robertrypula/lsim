@@ -25,6 +25,7 @@ import {
     splitWiresAtPoint,
     cleanWires,
     wouldCreateCycle,
+    clampModuleScaleShift,
 } from './geometry.js';
 import { compileProject } from './compiler.js';
 import { renderCanvas } from './renderer.js';
@@ -901,7 +902,7 @@ export class SimulatorController {
 
     createModule(name, defaultScaleShift = 0, emulatorId = '', autoPorts = true) {
         this._pushUndo(this._snapshot());
-        const mod = createEmptyModule(name.trim() || 'MODULE', { defaultScaleShift, emulatorId });
+        const mod = createEmptyModule(name.trim() || 'MODULE', { defaultScaleShift: clampModuleScaleShift(defaultScaleShift), emulatorId });
         if (autoPorts && emulatorId && EMULATORS[emulatorId]) {
             this._populateEmulatorPorts(mod, EMULATORS[emulatorId]);
         }
@@ -964,7 +965,7 @@ export class SimulatorController {
         if (!mod) return;
         this._pushUndo(this._snapshot());
         if (name !== undefined && name.trim()) mod.name = name.trim();
-        if (defaultScaleShift !== undefined) mod.defaultScaleShift = Number(defaultScaleShift);
+        if (defaultScaleShift !== undefined) mod.defaultScaleShift = clampModuleScaleShift(defaultScaleShift);
         if (emulatorId !== undefined) mod.emulatorId = emulatorId;
         this.recompile();
     }
@@ -995,7 +996,7 @@ export class SimulatorController {
         if (patch.rotation !== undefined) comp.rotation = patch.rotation & 3;
         if (patch.flipX !== undefined) comp.flipX = !!patch.flipX;
         if (patch.flipY !== undefined) comp.flipY = !!patch.flipY;
-        if (patch.scaleShift !== undefined) comp.scaleShift = patch.scaleShift;
+        if (patch.scaleShift !== undefined) comp.scaleShift = clampModuleScaleShift(patch.scaleShift);
         if (patch.useEmulation !== undefined) comp.useEmulation = !!patch.useEmulation;
         if (patch.xrayMode !== undefined) comp.xrayMode = patch.xrayMode;
         if (patch.labelMode !== undefined) comp.labelMode = patch.labelMode;
@@ -1384,7 +1385,7 @@ export class SimulatorController {
         const worldH = Math.max(8, (maxY - minY) * this.camera.gridSize);
         const availW = Math.max(100, rect.width - padPx * 2);
         const availH = Math.max(100, rect.height - padPx * 2);
-        const nextZoom = Math.max(0.1, Math.min(4.0, Math.min(availW / worldW, availH / worldH)));
+        const nextZoom = Math.max(0.05, Math.min(4.0, Math.min(availW / worldW, availH / worldH)));
 
         this.camera.zoom = nextZoom;
         const cx = ((minX + maxX) / 2) * this.camera.gridSize * nextZoom;
@@ -2582,6 +2583,7 @@ export class SimulatorController {
                             lead: primLayout.lead ?? null,
                             radiusUnits: primLayout.radiusUnits ?? null,
                             scale: primLayout.scale ?? null,
+                            isCustomBox: !!primLayout.isCustomBox,
                         }
                         : null,
                     worldPins: getComponentWorldPins(c, this.project, STANDARD_MODULES).map((p) => ({
@@ -2594,7 +2596,7 @@ export class SimulatorController {
                     selectedModuleDef = resolveModuleDef(this.project, c.moduleId, STANDARD_MODULES);
                     if (selectedModuleDef) {
                         const m = getModuleMetrics(selectedModuleDef, this.project, c.scaleShift, STANDARD_MODULES);
-                        selectedModuleSize = { width: m.width, height: m.height, div: m.div };
+                        selectedModuleSize = { width: m.width, height: m.height, div: m.div, scale: m.scale, shift: m.shift };
                     }
                 }
             }

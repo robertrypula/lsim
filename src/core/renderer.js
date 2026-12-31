@@ -1,5 +1,5 @@
 import { isPrimitive, getPrimitiveLayout, getDisplayColor } from './model.js';
-import { resolveModuleDef, getModuleMetrics, getComponentWorldPins, isFreeEndpointComp, transformOffset, buildBusWireSegments } from './geometry.js';
+import { resolveModuleDef, getModuleMetrics, getComponentWorldPins, isFreeEndpointComp, transformOffset, buildBusWireSegments, formatScaleMultiplier } from './geometry.js';
 import { formatWord, clampDataBits } from './memory-format.js';
 import { STANDARD_MODULES } from '../library/index.js';
 import { EMULATORS } from '../emulators/index.js';
@@ -1766,7 +1766,7 @@ function drawPrimitive(ctx, comp, opts) {
 
         case 'TEXT': {
             const text = String(comp.props?.text || 'LABEL');
-            const fontSize = Math.max(10, Math.min(48, Number(comp.props?.fontSize) || 16));
+            const fontSize = Math.max(8, Math.min(512, Number(comp.props?.fontSize) || 16));
             ctx.fillStyle = '#cbd5e1';
             ctx.font = `700 ${fontSize}px sans-serif`;
             drawUprightText(ctx, text, 0, 2, sx, sy, 'left', 'top');
@@ -1861,7 +1861,7 @@ function drawModuleInstance(ctx, comp, opts) {
         ctx.roundRect(1, 1, bw - 2, bh - 2, 4);
         ctx.clip();
 
-        ctx.scale(1 / metrics.div, 1 / metrics.div);
+        ctx.scale(metrics.scale, metrics.scale);
         ctx.translate(-metrics.originX * gs, -metrics.originY * gs);
 
         drawSchematicContent(ctx, {
@@ -1871,7 +1871,7 @@ function drawModuleInstance(ctx, comp, opts) {
             view: childView,
             instancePath: childPath,
             gridSize: gs,
-            effectiveGridPx: effectiveGridPx / metrics.div,
+            effectiveGridPx: effectiveGridPx * metrics.scale,
             selection: null,
             showInternals: effectiveXRay,
             showModuleLabels,
@@ -1892,9 +1892,10 @@ function drawModuleInstance(ctx, comp, opts) {
     if (effectiveGridPx >= 3) {
         if (effectiveShowLabel) {
             const title = comp.props?.label ? `${mod.name} (${comp.props.label})` : mod.name;
-            const scaleTag = metrics.div > 1 ? ` ${1 / metrics.div}x` : '';
+            const scaleTag = metrics.shift !== 0 ? ` ${formatScaleMultiplier(metrics.scale)}` : '';
+            const titleBoost = metrics.scale > 1 ? Math.min(2.0, Math.sqrt(metrics.scale)) : 1;
             ctx.fillStyle = canXRay ? 'rgba(226, 232, 240, 0.78)' : '#f8fafc';
-            ctx.font = `bold ${Math.max(9, Math.min(13, Math.round(gs * 1.45)))}px sans-serif`;
+            ctx.font = `bold ${Math.max(9, Math.min(22, Math.round(gs * 1.45 * titleBoost)))}px sans-serif`;
             const titleY = canXRay ? (sy === -1 ? bh - 4 : 4) : bh / 2 - (isEmulated ? 7 * sy : 0);
             const titleBase = canXRay ? (sy === -1 ? 'bottom' : 'top') : 'middle';
             drawUprightText(ctx, title + scaleTag, bw / 2, titleY, sx, sy, 'center', titleBase);

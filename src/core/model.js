@@ -219,7 +219,18 @@ export function isPrimitive(moduleId) {
 function normalizePitch(p, fallback = 2) {
     const n = Math.round(Number(p));
     if (!Number.isFinite(n) || n < 1) return fallback;
-    return Math.max(1, Math.min(8, n));
+    return Math.max(1, Math.min(32, n));
+}
+
+export const MIN_PRIM_SCALE = 0.25;
+export const MAX_PRIM_SCALE = 64;
+
+export function normalizePrimScale(raw) {
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n <= 0) return 1;
+    const exp = Math.round(Math.log2(n));
+    const clampedExp = Math.max(-2, Math.min(6, exp));
+    return Math.pow(2, clampedExp);
 }
 
 function formatPinName(prefix, index, totalCount) {
@@ -275,23 +286,23 @@ export function getPrimitiveLayout(comp) {
     const props = comp.props || {};
 
     if (comp.moduleId === 'DIODE') {
-        const allowed = [0.25, 0.5, 1, 2];
-        const scale = allowed.includes(Number(props.scale)) ? Number(props.scale) : 1;
+        const scale = normalizePrimScale(props.scale);
         const hasCustomW = Number(props.customWidth) > 0;
         const hasCustomH = Number(props.customHeight) > 0;
         const rawW = hasCustomW ? Number(props.customWidth) : Math.max(2, Math.round(8 * scale));
-        const width = Math.max(2, Math.min(24, Math.round(rawW / 2) * 2));
+        const width = Math.max(2, Math.min(512, Math.round(rawW / 2) * 2));
         const halfX = width / 2;
         const height = hasCustomH
-            ? Math.max(1, Math.min(16, Math.round(Number(props.customHeight))))
-            : Math.max(1, Math.round(4 * scale));
-        const halfY = hasCustomH ? height / 2 : Math.max(0.5, 2 * scale);
+            ? Math.max(1, Math.min(512, Math.round(Number(props.customHeight))))
+            : Math.max(1, Math.min(512, Math.round(4 * scale)));
+        const halfY = hasCustomH ? height / 2 : Math.max(0.5, Math.min(256, 2 * scale));
         return {
             pins: [
                 { name: 'in', dx: -halfX, dy: 0, role: PinRole.SIGNAL_LOAD },
                 { name: 'out', dx: halfX, dy: 0, role: PinRole.BASE_DRIVER },
             ],
-            scale: (!hasCustomW && !hasCustomH) ? scale : null,
+            scale,
+            isCustomBox: hasCustomW || hasCustomH,
             width,
             height,
             halfX,
@@ -304,26 +315,26 @@ export function getPrimitiveLayout(comp) {
     }
 
     if (comp.moduleId === 'INVERTER') {
-        const allowed = [0.25, 0.5, 1, 2];
-        const scale = allowed.includes(Number(props.scale)) ? Number(props.scale) : 1;
+        const scale = normalizePrimScale(props.scale);
         const hasCustomW = Number(props.customWidth) > 0;
         const hasCustomH = Number(props.customHeight) > 0;
         const rawW = hasCustomW ? Number(props.customWidth) : Math.max(2, Math.round(8 * scale));
-        const width = Math.max(2, Math.min(24, Math.round(rawW / 2) * 2));
+        const width = Math.max(2, Math.min(512, Math.round(rawW / 2) * 2));
         const halfX = width / 2;
         // Preserve exact 4.4 * scale default vertical bounds so Standard ICs & starter demo stay bit-identical
         const halfY = hasCustomH
-            ? Math.max(1, Math.min(12, Number(props.customHeight) / 2))
-            : 4.4 * scale;
+            ? Math.max(1, Math.min(256, Number(props.customHeight) / 2))
+            : Math.min(256, 4.4 * scale);
         const height = hasCustomH
-            ? Math.max(2, Math.min(24, Math.round(Number(props.customHeight))))
-            : Math.max(2, Math.round(halfY * 2));
+            ? Math.max(2, Math.min(512, Math.round(Number(props.customHeight))))
+            : Math.max(2, Math.min(512, Math.round(halfY * 2)));
         return {
             pins: [
                 { name: 'in', dx: -halfX, dy: 0, role: PinRole.BASE_LOAD },
                 { name: 'out', dx: halfX, dy: 0, role: PinRole.SIGNAL_DRIVER },
             ],
-            scale: (!hasCustomW && !hasCustomH) ? scale : null,
+            scale,
+            isCustomBox: hasCustomW || hasCustomH,
             width,
             height,
             halfX,
@@ -336,7 +347,7 @@ export function getPrimitiveLayout(comp) {
     }
 
     if (comp.moduleId === 'INPUT_SWITCH' || comp.moduleId === 'BUTTON' || comp.moduleId === 'CLOCK') {
-        const lead = Math.max(0, Math.min(8, props.lead ?? 1));
+        const lead = Math.max(0, Math.min(64, props.lead ?? 1));
         const minW = 2;
         const minH = 2;
         const boxW = Math.max(minW, Number(props.customWidth) || 6);
@@ -358,10 +369,10 @@ export function getPrimitiveLayout(comp) {
     }
 
     if (comp.moduleId === 'LED_PROBE') {
-        const lead = Math.max(0, Math.min(8, props.lead ?? 1));
+        const lead = Math.max(0, Math.min(64, props.lead ?? 1));
         let radiusUnits;
         if (props.radius !== undefined && Number.isFinite(Number(props.radius))) {
-            radiusUnits = Math.max(0.5, Math.min(6, Number(props.radius)));
+            radiusUnits = Math.max(0.5, Math.min(64, Number(props.radius)));
         } else {
             const sizeKey = props.size || 'md';
             radiusUnits = sizeKey === 'sm' ? 1.0 : sizeKey === 'lg' ? 2.0 : 1.5;
@@ -586,7 +597,7 @@ export function getPrimitiveLayout(comp) {
 
     if (comp.moduleId === 'TEXT') {
         const text = String(props.text || 'NOTE');
-        const fontSize = Math.max(10, Math.min(48, Number(props.fontSize) || 16));
+        const fontSize = Math.max(8, Math.min(512, Number(props.fontSize) || 16));
         const width = Math.max(4, Math.ceil((text.length * fontSize * 0.65) / 8));
         const height = Math.max(2, Math.ceil((fontSize * 1.4) / 8));
         return {

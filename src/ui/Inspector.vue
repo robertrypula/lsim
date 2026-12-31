@@ -1,6 +1,13 @@
 <script setup>
 import { ref, computed } from 'vue';
-import { DISPLAY_COLOR_LIST } from '../core/model.js';
+import { DISPLAY_COLOR_LIST, MIN_PRIM_SCALE, MAX_PRIM_SCALE, normalizePrimScale } from '../core/model.js';
+import {
+    MIN_MODULE_SCALE_SHIFT,
+    MAX_MODULE_SCALE_SHIFT,
+    clampModuleScaleShift,
+    moduleScaleFromShift,
+    formatScaleMultiplier,
+} from '../core/geometry.js';
 import { useScrollFade } from './use-scroll-fade.js';
 import { getHotkeyOverride, formatHotkeyOverrideTitle } from './hotkey-helpers.js';
 
@@ -14,13 +21,6 @@ const emit = defineEmits(['updateComp', 'rotate', 'flip', 'reverseDiode', 'dupli
 
 const scrollRef = ref(null);
 const { fadeStart, fadeEnd } = useScrollFade(scrollRef, 'y');
-
-const SCALE_OPTIONS = [
-    { shift: 0, label: '1x' },
-    { shift: 1, label: '0.5x' },
-    { shift: 2, label: '0.25x' },
-    { shift: 3, label: '0.125x' },
-];
 
 const OVERRIDE_MODES = [
     { value: 'inherit', label: 'Inherit' },
@@ -39,7 +39,7 @@ function stepPitch(delta) {
     const c = props.ui.selectedComponent;
     if (!c) return;
     const cur = c.layoutSize?.pinPitch ?? c.props?.pinPitch ?? (c.moduleId === 'BUS_DISPLAY' ? 1 : 2);
-    const next = Math.max(1, Math.min(8, cur + delta));
+    const next = Math.max(1, Math.min(32, cur + delta));
     emit('updateComp', { props: { pinPitch: next } });
 }
 
@@ -51,13 +51,6 @@ const hotkeyOverridesTool = computed(() => {
     const k = props.ui.selectedComponent?.props?.hotkey?.toLowerCase();
     return !!k && RESERVED_KEYS.has(k);
 });
-
-const PRIM_SCALES = [
-    { value: 0.25, label: '0.25x' },
-    { value: 0.5, label: '0.5x' },
-    { value: 1, label: '1x' },
-    { value: 2, label: '2x' },
-];
 
 const isPinSpacedPrim = computed(() => {
     const id = props.ui.selectedComponent?.moduleId;
@@ -76,11 +69,50 @@ const isCenteredSymPrim = computed(() => {
     return id === 'DIODE' || id === 'INVERTER';
 });
 
+const selectedPrimScale = computed(() => {
+    const c = props.ui.selectedComponent;
+    if (!c) return 1;
+    return normalizePrimScale(c.layoutSize?.scale ?? c.props?.scale ?? 1);
+});
+
+const selectedModuleShift = computed(() => {
+    const c = props.ui.selectedComponent;
+    if (!c || c.isPrimitive) return 0;
+    return clampModuleScaleShift(c.scaleShift ?? props.ui.selectedModuleDef?.defaultScaleShift ?? 0);
+});
+
+const selectedModuleScaleLabel = computed(() =>
+    formatScaleMultiplier(moduleScaleFromShift(selectedModuleShift.value))
+);
+
+const selectedTextSizeUnits = computed(() => {
+    const px = Number(props.ui.selectedComponent?.props?.fontSize) || 16;
+    return Number((px / 8).toFixed(2));
+});
+
+function stepPrimScale(dir) {
+    const cur = selectedPrimScale.value;
+    const next = normalizePrimScale(dir > 0 ? cur * 2 : cur / 2);
+    emit('updateComp', { props: { scale: next, customWidth: 0, customHeight: 0 } });
+}
+
+function stepModuleScale(dir) {
+    // dir = +1 doubles scale (shift - 1), dir = -1 halves scale (shift + 1)
+    const nextShift = clampModuleScaleShift(selectedModuleShift.value - dir);
+    emit('updateComp', { scaleShift: nextShift });
+}
+
+function stepTextSize(deltaUnits) {
+    const curPx = Number(props.ui.selectedComponent?.props?.fontSize) || 16;
+    const nextUnits = Math.max(1, Math.min(64, Math.round((curPx / 8 + deltaUnits) * 2) / 2));
+    emit('updateComp', { props: { fontSize: Math.round(nextUnits * 8) } });
+}
+
 function stepLead(delta) {
     const c = props.ui.selectedComponent;
     if (!c) return;
     const cur = c.layoutSize?.lead ?? c.props?.lead ?? 1;
-    const next = Math.max(0, Math.min(8, cur + delta));
+    const next = Math.max(0, Math.min(64, cur + delta));
     emit('updateComp', { props: { lead: next } });
 }
 
@@ -88,7 +120,7 @@ function stepLedRadius(delta) {
     const c = props.ui.selectedComponent;
     if (!c) return;
     const cur = c.layoutSize?.radiusUnits ?? c.props?.radius ?? 1.5;
-    const next = Math.max(0.5, Math.min(6, Math.round((cur + delta) * 2) / 2));
+    const next = Math.max(0.5, Math.min(64, Math.round((cur + delta) * 2) / 2));
     emit('updateComp', { props: { radius: next } });
 }
 
@@ -100,8 +132,7 @@ function stepDim(axis, delta) {
     const key = axis === 'w' ? 'customWidth' : 'customHeight';
     const cur = axis === 'w' ? c.layoutSize.width : c.layoutSize.height;
     const min = axis === 'w' ? c.layoutSize.minW : c.layoutSize.minH;
-    const max = isSym ? 24 : 128;
-    const next = Math.max(min, Math.min(max, cur + step));
+    const next = Math.max(min, Math.min(512, cur + step));
     emit('updateComp', { props: { [key]: next } });
 }
 
@@ -139,7 +170,7 @@ function formatHz(hz) {
                 </div>
 
                 <div v-if="ui.selectedComponent.isFreeEndpoint && ui.selectedComponent.diodeSpan" class="meta-grid">
-                    <div><span>Len</span><code>{{ ui.selectedComponent.diodeSpan.length }}u</code></div>
+                    <div><span>Len</span><code>{{ ui.selectedComponent.diodeSpan.length }}</code></div>
                     <div><span>Angle</span><code>{{ ui.selectedComponent.diodeSpan.angleDeg }}°</code></div>
                 </div>
                 <div v-else class="meta-grid">
@@ -176,17 +207,21 @@ function formatHz(hz) {
                         />
                     </div>
                     <div class="field">
-                        <label>Font Size</label>
-                        <select
-                            class="select"
-                            :value="ui.selectedComponent.props?.fontSize || 16"
-                            @change="emit('updateComp', { props: { fontSize: Number($event.target.value) } })"
-                        >
-                            <option :value="12">Small (12px)</option>
-                            <option :value="16">Medium (16px)</option>
-                            <option :value="24">Large (24px)</option>
-                            <option :value="36">Title (36px)</option>
-                        </select>
+                        <div class="dim-head">
+                            <label>Text Size</label>
+                            <button
+                                v-if="selectedTextSizeUnits !== 2"
+                                class="link-btn"
+                                @click="emit('updateComp', { props: { fontSize: 16 } })"
+                            >
+                                Reset
+                            </button>
+                        </div>
+                        <div class="stepper">
+                            <button class="step-btn" :disabled="selectedTextSizeUnits <= 1" @click="stepTextSize(-0.5)">−</button>
+                            <span class="step-val">{{ selectedTextSizeUnits }}</span>
+                            <button class="step-btn" :disabled="selectedTextSizeUnits >= 64" @click="stepTextSize(0.5)">+</button>
+                        </div>
                     </div>
                 </template>
 
@@ -203,32 +238,52 @@ function formatHz(hz) {
                     />
                 </div>
 
-                <!-- DIODE & INVERTER scale (0.25x..2x) -->
+                <!-- DIODE & INVERTER power-of-2 scale (0.25x..64x) -->
                 <div v-if="['DIODE', 'INVERTER'].includes(ui.selectedComponent.moduleId)" class="field">
-                    <label>Symbol Size (Pin Span)</label>
-                    <div class="scale-grid-4">
+                    <div class="dim-head">
+                        <label>{{ ui.selectedComponent.isFreeEndpoint ? 'Symbol Scale' : 'Scale' }}</label>
                         <button
-                            v-for="opt in PRIM_SCALES"
-                            :key="opt.value"
-                            class="btn"
-                            :class="{ active: ui.selectedComponent.layoutSize?.scale === opt.value }"
-                            @click="emit('updateComp', { props: { scale: opt.value, customWidth: 0, customHeight: 0 } })"
+                            v-if="selectedPrimScale !== 1 || ui.selectedComponent.layoutSize?.isCustomBox"
+                            class="link-btn"
+                            @click="emit('updateComp', { props: { scale: 1, customWidth: 0, customHeight: 0 } })"
                         >
-                            {{ opt.label }}
+                            Reset 1x
+                        </button>
+                    </div>
+                    <div class="stepper">
+                        <button
+                            class="step-btn"
+                            :disabled="selectedPrimScale <= MIN_PRIM_SCALE && !ui.selectedComponent.layoutSize?.isCustomBox"
+                            title="Halve scale"
+                            @click="stepPrimScale(-1)"
+                        >
+                            −
+                        </button>
+                        <span class="step-val">
+                            {{ formatScaleMultiplier(selectedPrimScale) }}
+                            <span v-if="ui.selectedComponent.layoutSize?.isCustomBox" class="custom-tag">custom W×H</span>
+                        </span>
+                        <button
+                            class="step-btn"
+                            :disabled="selectedPrimScale >= MAX_PRIM_SCALE && !ui.selectedComponent.layoutSize?.isCustomBox"
+                            title="Double scale"
+                            @click="stepPrimScale(1)"
+                        >
+                            +
                         </button>
                     </div>
                 </div>
 
                 <!-- Switch / Button / Clock / LED lead distance stepper -->
                 <div v-if="['INPUT_SWITCH', 'BUTTON', 'CLOCK', 'LED_PROBE'].includes(ui.selectedComponent.moduleId)" class="field">
-                    <label>Pin Lead (0u = Flush)</label>
+                    <div class="dim-head">
+                        <label>Pin Lead</label>
+                        <span class="tiny-hint">0 = flush</span>
+                    </div>
                     <div class="stepper">
-                        <button class="step-btn" @click="stepLead(-1)">−</button>
-                        <span class="step-val">
-                            {{ ui.selectedComponent.layoutSize?.lead ?? 1 }}u
-                            ({{ (ui.selectedComponent.layoutSize?.lead ?? 1) * 8 }}px)
-                        </span>
-                        <button class="step-btn" @click="stepLead(1)">+</button>
+                        <button class="step-btn" :disabled="(ui.selectedComponent.layoutSize?.lead ?? 1) <= 0" @click="stepLead(-1)">−</button>
+                        <span class="step-val">{{ ui.selectedComponent.layoutSize?.lead ?? 1 }}</span>
+                        <button class="step-btn" :disabled="(ui.selectedComponent.layoutSize?.lead ?? 1) >= 64" @click="stepLead(1)">+</button>
                     </div>
                 </div>
 
@@ -296,22 +351,22 @@ function formatHz(hz) {
                 <!-- LED_PROBE continuous radius stepper -->
                 <div v-if="ui.selectedComponent.moduleId === 'LED_PROBE'" class="field">
                     <div class="dim-head">
-                        <label>LED Radius (0.5u–6u)</label>
+                        <label>LED Radius</label>
                         <button
                             v-if="(ui.selectedComponent.layoutSize?.radiusUnits ?? 1.5) !== 1.5"
                             class="link-btn"
                             @click="emit('updateComp', { props: { radius: 1.5 } })"
                         >
-                            Auto
+                            Reset
                         </button>
                     </div>
                     <div class="stepper">
-                        <button class="step-btn" @click="stepLedRadius(-0.5)">−</button>
+                        <button class="step-btn" :disabled="(ui.selectedComponent.layoutSize?.radiusUnits ?? 1.5) <= 0.5" @click="stepLedRadius(-0.5)">−</button>
                         <span class="step-val">
-                            {{ ui.selectedComponent.layoutSize?.radiusUnits ?? 1.5 }}u
-                            ({{ Math.round((ui.selectedComponent.layoutSize?.radiusUnits ?? 1.5) * 16) }}px Ø)
+                            {{ ui.selectedComponent.layoutSize?.radiusUnits ?? 1.5 }}
+                            (Ø {{ (ui.selectedComponent.layoutSize?.radiusUnits ?? 1.5) * 2 }})
                         </span>
-                        <button class="step-btn" @click="stepLedRadius(0.5)">+</button>
+                        <button class="step-btn" :disabled="(ui.selectedComponent.layoutSize?.radiusUnits ?? 1.5) >= 64" @click="stepLedRadius(0.5)">+</button>
                     </div>
                 </div>
 
@@ -409,14 +464,11 @@ function formatHz(hz) {
 
                 <!-- Pin Pitch stepper for multi-pin boxes -->
                 <div v-if="isPinSpacedPrim" class="field">
-                    <label>Pin Pitch (1u–8u)</label>
+                    <label>Pin Pitch</label>
                     <div class="stepper">
-                        <button class="step-btn" @click="stepPitch(-1)">−</button>
-                        <span class="step-val">
-                            {{ ui.selectedComponent.layoutSize?.pinPitch ?? 2 }}u
-                            ({{ (ui.selectedComponent.layoutSize?.pinPitch ?? 2) * 8 }}px)
-                        </span>
-                        <button class="step-btn" @click="stepPitch(1)">+</button>
+                        <button class="step-btn" :disabled="(ui.selectedComponent.layoutSize?.pinPitch ?? 2) <= 1" @click="stepPitch(-1)">−</button>
+                        <span class="step-val">{{ ui.selectedComponent.layoutSize?.pinPitch ?? 2 }}</span>
+                        <button class="step-btn" :disabled="(ui.selectedComponent.layoutSize?.pinPitch ?? 2) >= 32" @click="stepPitch(1)">+</button>
                     </div>
                 </div>
 
@@ -455,16 +507,33 @@ function formatHz(hz) {
                 <!-- User Module Instance Controls -->
                 <template v-if="!ui.selectedComponent.isPrimitive">
                     <div class="field">
-                        <label>Power-of-2 Scale</label>
-                        <div class="scale-grid-4">
+                        <div class="dim-head">
+                            <label>Scale</label>
                             <button
-                                v-for="opt in SCALE_OPTIONS"
-                                :key="opt.shift"
-                                class="btn"
-                                :class="{ active: (ui.selectedComponent.scaleShift ?? 0) === opt.shift }"
-                                @click="emit('updateComp', { scaleShift: opt.shift })"
+                                v-if="selectedModuleShift !== 0"
+                                class="link-btn"
+                                @click="emit('updateComp', { scaleShift: 0 })"
                             >
-                                {{ opt.label }}
+                                Reset 1x
+                            </button>
+                        </div>
+                        <div class="stepper">
+                            <button
+                                class="step-btn"
+                                :disabled="selectedModuleShift >= MAX_MODULE_SCALE_SHIFT"
+                                title="Halve module scale"
+                                @click="stepModuleScale(-1)"
+                            >
+                                −
+                            </button>
+                            <span class="step-val">{{ selectedModuleScaleLabel }}</span>
+                            <button
+                                class="step-btn"
+                                :disabled="selectedModuleShift <= MIN_MODULE_SCALE_SHIFT"
+                                title="Double module scale"
+                                @click="stepModuleScale(1)"
+                            >
+                                +
                             </button>
                         </div>
                     </div>
@@ -876,8 +945,18 @@ function formatHz(hz) {
     cursor: pointer;
     font-weight: 700;
 }
-.step-btn:hover {
+.step-btn:hover:not(:disabled) {
     background: #334155;
+}
+.step-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+.custom-tag {
+    font-size: 9.5px;
+    color: var(--muted);
+    margin-left: 4px;
+    font-family: Inter, sans-serif;
 }
 .step-val {
     flex: 1;

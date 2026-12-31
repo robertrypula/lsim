@@ -211,13 +211,34 @@ export function buildBusWireSegments(x1, y1, x2, y2, lanes = 1, flipCorner = fal
     return segs;
 }
 
+export const MIN_MODULE_SCALE_SHIFT = -6; // 64x enlargement
+export const MAX_MODULE_SCALE_SHIFT = 4;  // 0.0625x miniaturization
+
+export function clampModuleScaleShift(shift) {
+    const n = Math.round(Number(shift));
+    if (!Number.isFinite(n)) return 0;
+    return Math.max(MIN_MODULE_SCALE_SHIFT, Math.min(MAX_MODULE_SCALE_SHIFT, n));
+}
+
+export function moduleScaleFromShift(shift) {
+    return Math.pow(2, -clampModuleScaleShift(shift));
+}
+
+export function formatScaleMultiplier(scale) {
+    const n = Number(scale);
+    if (!Number.isFinite(n) || n <= 0) return '1x';
+    if (n >= 1) return `${Math.round(n)}x`;
+    return `${Number(n.toFixed(6))}x`;
+}
+
 export function getModuleMetrics(moduleDef, project, scaleShiftOverride, standardModules = null, _visiting = new Set()) {
-    const shift = Math.max(0, Math.min(3, scaleShiftOverride ?? moduleDef.defaultScaleShift ?? 0));
-    const div = 1 << shift;
+    const shift = clampModuleScaleShift(scaleShiftOverride ?? moduleDef.defaultScaleShift ?? 0);
+    const div = Math.pow(2, shift);
+    const scale = Math.pow(2, -shift);
 
     if (_visiting.has(moduleDef.id)) {
         return {
-            shift, div, originX: 0, originY: 0, width: 8, height: 8,
+            shift, div, scale, originX: 0, originY: 0, width: 8, height: 8,
             pins: [], hasPinCollision: false,
         };
     }
@@ -362,7 +383,7 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, standar
         };
     });
 
-    return { shift, div, originX, originY, width, height, pins, hasPinCollision };
+    return { shift, div, scale, originX, originY, width, height, pins, hasPinCollision };
 }
 
 export function getComponentWorldPins(comp, project, standardModules = null) {

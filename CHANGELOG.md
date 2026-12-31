@@ -2,6 +2,22 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.13] - 2026-12-31
+
+### Added
+- **Unrestricted Power-of-2 Module Scaling (`src/core/geometry.js`, `src/core/renderer.js`, `src/ui/Inspector.vue`, `src/ui/ModuleModal.vue`, `src/ui/Sidebar.vue`):**
+  - Extended module `scaleShift` to support both **enlargement** and **miniaturization** (`0.0625x` up to `64x`, `shift -6..+4`) with exact IEEE-754 power-of-2 pin math and live X-Ray magnification.
+  - Replaced the fixed 4-button module scale grid and 4-option modal dropdown with a compact power-of-2 **`Scale`** stepper (`−` | `1x` | `+`) + quick `1x` reset.
+  - Sidebar module badges now display both miniaturized (`0.5x`, `0.25x`) and enlarged (`2x`, `4x`, `8x`) default placement scales.
+
+### Changed
+- **Unified Primitive Scaling & Higher Freedom Ceilings (`src/core/model.js`, `src/core/renderer.js`, `src/ui/Inspector.vue`, `src/core/controller.js`):**
+  - Kept both **`Scale`** (now a `0.25x–64x` power-of-2 stepper matching modules) and independent **`Box Size (W × H)`** on **Diode** and **Inverter**, while diagonal free-endpoint diodes use **`Symbol Scale`** (`0.25x–64x`) to size the diode triangle freely along any span.
+  - Raised sizing caps across all primitives (`Box Size W × H` up to `512`, `Pin Lead` up to `64`, `Pin Pitch` up to `32`, `LED Radius` up to `64`, `Text Size` up to `64` grid units) and lowered `fitView()` minimum zoom to `0.05` so large enlarged layouts fit cleanly.
+  - Removed all remaining `px` and `u` unit suffixes from `Inspector.vue` (`Pin Lead`, `Pin Pitch`, `LED Radius`, `Len`, and `Text Size` now consistently use pure grid units).
+
+---
+
 ## [0.10.12] - 2026-12-31
 
 ### Added
