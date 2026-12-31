@@ -2,6 +2,23 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.17] - 2026-12-31
+
+### Added
+- **Sticky & Collapsible Engine Stats Dock (`src/ui/Inspector.vue`):**
+  - Pinned **`Engine Stats`** to a docked footer at the bottom of the right Inspector so it never scrolls out of view when editing components with long property lists.
+  - Added a collapsible toggle header (persisted in `lsim_inspector_state_v1`) that displays a compact live state & speed summary (`STABLE` / `PROPAGATING` / `OSCILLATING` + `Δ/s`) when collapsed.
+- **Automatic Netlify Deployment Detection (`vite.config.js`, `src/ui/deploy-env.js`, `src/ui/Inspector.vue`, `src/ui/App.vue`):**
+  - Injected build-time `__IS_NETLIFY__` (`process.env.NETLIFY === 'true'`) with a runtime `*.netlify.app` / `*.netlify.live` fallback.
+  - Bottom clearance for the Netlify badge is now applied **only** on Netlify deployments (both in the Inspector footer and on the floating zoom bar when the Inspector is hidden), removing wasted bottom padding during local development.
+
+### Fixed
+- **Dedicated Hover States for Active Buttons (`src/style.css`, `Toolbar.vue`, `Sidebar.vue`, `Inspector.vue`, `App.vue`):**
+  - Fixed CSS specificity clash where `.btn:hover:not(:disabled)` overrode `.btn.active`, `.btn.warn`, `.btn.inherited`, `.palette-item.active`, and `.step-menu-item.selected`, causing active blue buttons (such as `X-Ray` `Modules | BG`) to flash neutral gray on hover.
+  - Added dedicated brighter hover states across all active, warning, running, primary, danger, inherited, palette, and tab controls.
+
+---
+
 ## [0.10.16] - 2026-12-31
 
 ### Added

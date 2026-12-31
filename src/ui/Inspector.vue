@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { DISPLAY_COLOR_LIST, MIN_PRIM_SCALE, MAX_PRIM_SCALE, normalizePrimScale } from '../core/model.js';
 import {
     MIN_MODULE_SCALE_SHIFT,
@@ -10,6 +10,7 @@ import {
 } from '../core/geometry.js';
 import { useScrollFade } from './use-scroll-fade.js';
 import { getHotkeyOverride, formatHotkeyOverrideTitle } from './hotkey-helpers.js';
+import { isNetlifyDeploy } from './deploy-env.js';
 
 const props = defineProps({
     ui: { type: Object, required: true },
@@ -18,6 +19,35 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['updateComp', 'rotate', 'flip', 'reverseDiode', 'duplicate', 'delete', 'openModule', 'openMemory', 'forkStandard', 'focusHotkey']);
+
+const INSPECTOR_STATE_KEY = 'lsim_inspector_state_v1';
+const netlifyDeploy = isNetlifyDeploy();
+
+function loadStatsCollapsed() {
+    try {
+        const raw = localStorage.getItem(INSPECTOR_STATE_KEY);
+        if (raw) return !!JSON.parse(raw).statsCollapsed;
+    } catch {
+        // Ignore storage read errors
+    }
+    return false;
+}
+
+const statsCollapsed = ref(loadStatsCollapsed());
+watch(statsCollapsed, (val) => {
+    try {
+        localStorage.setItem(INSPECTOR_STATE_KEY, JSON.stringify({ statsCollapsed: !!val }));
+    } catch {
+        // Ignore storage quota errors
+    }
+});
+
+const compactSpeedLabel = computed(() => {
+    const n = props.ui.stats?.deltasPerSec || 0;
+    if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M Δ/s`;
+    if (n >= 1000) return `${Math.round(n / 1000)}k Δ/s`;
+    return `${n} Δ/s`;
+});
 
 const scrollRef = ref(null);
 const { fadeStart, fadeEnd } = useScrollFade(scrollRef, 'y');
@@ -256,12 +286,12 @@ function formatHz(hz) {
 </script>
 
 <template>
-    <aside
-        class="inspector-shell scroll-wrap-y"
-        :class="{ 'fade-y-top': fadeStart, 'fade-y-bottom': fadeEnd }"
-        :style="{ width: `${width}px` }"
-    >
-        <div ref="scrollRef" class="inspector">
+    <aside class="inspector-shell" :style="{ width: `${width}px` }">
+        <div
+            class="inspector-scroll-wrap scroll-wrap-y"
+            :class="{ 'fade-y-top': fadeStart, 'fade-y-bottom': fadeEnd }"
+        >
+            <div ref="scrollRef" class="inspector">
             <div class="inspector-head">
                 <span class="section-title">Inspector</span>
                 <span class="cursor-pill" :title="`Grid coordinates under cursor (snap: ${ui.gridSnap}, hold Alt for 1)`">
@@ -1031,8 +1061,30 @@ function formatHz(hz) {
                 </div>
             </div>
 
-            <div class="stats-box">
-                <div class="section-title">Engine Stats</div>
+            </div>
+        </div>
+
+        <div class="stats-dock" :class="{ 'netlify-pad': netlifyDeploy, collapsed: statsCollapsed }">
+            <button
+                class="stats-toggle"
+                :aria-expanded="!statsCollapsed"
+                :title="statsCollapsed ? 'Expand Engine Stats' : 'Collapse Engine Stats'"
+                @click="statsCollapsed = !statsCollapsed"
+            >
+                <span class="stats-head-left">
+                    <span class="chevron">{{ statsCollapsed ? '▸' : '▾' }}</span>
+                    <span class="section-title">Engine Stats</span>
+                </span>
+                <span v-if="statsCollapsed" class="stats-summary">
+                    <span
+                        class="stats-state-dot"
+                        :class="ui.stats.isOscillating ? 'dot-warn' : ui.stats.isPropagating ? 'dot-info' : 'dot-ok'"
+                    ></span>
+                    <span class="stats-summary-val">{{ compactSpeedLabel }}</span>
+                </span>
+            </button>
+
+            <div v-if="!statsCollapsed" class="stats-body">
                 <div class="stat-row"><span>Wires</span><strong>{{ ui.stats.wires }}</strong></div>
                 <div class="stat-row"><span>Diodes</span><strong>{{ ui.stats.diodes }}</strong></div>
                 <div class="stat-row"><span>Inverters</span><strong>{{ ui.stats.inverters }}</strong></div>
@@ -1063,11 +1115,19 @@ function formatHz(hz) {
     min-height: 0;
     display: flex;
     flex-direction: column;
+    overflow: hidden;
+}
+.inspector-scroll-wrap {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
 }
 .inspector {
     flex: 1;
     min-height: 0;
-    padding: 10px 10px 64px;
+    padding: 10px 10px 14px;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -1202,6 +1262,10 @@ function formatHz(hz) {
     border-color: var(--accent);
     background: var(--accent-dim);
 }
+.swatch-btn.active:hover {
+    border-color: #7dd3fc;
+    background: rgba(56, 189, 248, 0.28);
+}
 .swatch-dot {
     width: 13px;
     height: 13px;
@@ -1258,6 +1322,11 @@ function formatHz(hz) {
     background: rgba(148, 163, 184, 0.14);
     border-color: rgba(148, 163, 184, 0.5);
     color: #e2e8f0;
+}
+.btn.inherited:hover:not(:disabled) {
+    background: rgba(148, 163, 184, 0.24);
+    border-color: rgba(148, 163, 184, 0.78);
+    color: #f8fafc;
 }
 .auto-pos-btn {
     height: 24px;
@@ -1365,12 +1434,73 @@ function formatHz(hz) {
     color: #f87171;
     font-weight: 700;
 }
-.stats-box {
-    margin-top: auto;
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 9px 10px;
+.stats-dock {
+    flex-shrink: 0;
+    background: #131c2e;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+}
+.stats-dock.netlify-pad {
+    padding-bottom: 54px;
+}
+.stats-toggle {
+    width: 100%;
+    height: 30px;
+    padding: 0 10px;
+    background: transparent;
+    border: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+    color: var(--muted);
+    transition: background 0.12s, color 0.12s;
+}
+.stats-toggle:hover {
+    background: rgba(30, 41, 59, 0.65);
+    color: var(--text);
+}
+.stats-head-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.chevron {
+    font-size: 10px;
+    width: 10px;
+    text-align: center;
+    color: #64748b;
+}
+.stats-summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    color: var(--text);
+}
+.stats-state-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    flex-shrink: 0;
+}
+.dot-ok {
+    background: #4ade80;
+    box-shadow: 0 0 6px rgba(74, 222, 128, 0.55);
+}
+.dot-info {
+    background: #38bdf8;
+    box-shadow: 0 0 6px rgba(56, 189, 248, 0.55);
+}
+.dot-warn {
+    background: #fbbf24;
+    box-shadow: 0 0 6px rgba(251, 191, 36, 0.55);
+}
+.stats-body {
+    padding: 2px 10px 9px;
     display: flex;
     flex-direction: column;
     gap: 4px;

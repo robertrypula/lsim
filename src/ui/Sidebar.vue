@@ -620,6 +620,11 @@ defineExpose({ focusSearch });
     border-color: var(--accent);
     color: #bae6fd;
 }
+.cat-chip.active:hover {
+    background: rgba(56, 189, 248, 0.28);
+    border-color: #7dd3fc;
+    color: #e0f2fe;
+}
 .palette-list {
     display: flex;
     flex-direction: column;
@@ -644,6 +649,10 @@ defineExpose({ focusSearch });
 .palette-item.active {
     border-color: var(--accent);
     background: var(--accent-dim);
+}
+.palette-item.active:hover:not(:disabled) {
+    border-color: #7dd3fc;
+    background: rgba(56, 189, 248, 0.26);
 }
 .palette-item:disabled {
     opacity: 0.45;

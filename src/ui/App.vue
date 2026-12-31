@@ -4,6 +4,7 @@ import { PRIMITIVES } from '../core/model.js';
 import { SimulatorController } from '../core/controller.js';
 import { useScrollFade } from './use-scroll-fade.js';
 import { getHotkeyOverride, formatHotkeyOverrideTitle } from './hotkey-helpers.js';
+import { isNetlifyDeploy } from './deploy-env.js';
 import Toolbar from './Toolbar.vue';
 import Sidebar from './Sidebar.vue';
 import Inspector from './Inspector.vue';
@@ -36,6 +37,7 @@ const activeRibbonTab = ref(['file', 'build', 'sim', 'view'].includes(savedLayou
 const ribbonCollapsed = ref(!!savedLayout.ribbonCollapsed);
 const showSidebar = ref(savedLayout.showSidebar !== false);
 const showInspector = ref(savedLayout.showInspector !== false);
+const netlifyDeploy = isNetlifyDeploy();
 const showHints = ref(savedLayout.showHints !== false);
 const isFullscreen = ref(false);
 const sidebarWidth = ref(Math.max(170, Math.min(360, Number(savedLayout.sidebarWidth) || 232)));
@@ -592,7 +594,7 @@ function handleImport(text) {
                     </div>
 
                     <!-- Floating Zoom, Fit & Fullscreen Pill (always accessible on every Ribbon tab) -->
-                    <div class="canvas-float-bar zoom-float">
+                    <div class="canvas-float-bar zoom-float" :class="{ 'netlify-lift': netlifyDeploy && !showInspector }">
                         <button class="btn float-btn zoom-step" title="Zoom Out" @click="controller.zoomOut()">−</button>
                         <button class="btn float-btn zoom-readout" title="Reset zoom to 100%" @click="controller.resetView()">
                             {{ zoomPercent }}%
@@ -734,6 +736,10 @@ function handleImport(text) {
 .panel-toggle-btn.active {
     color: var(--accent);
 }
+.panel-toggle-btn.active:hover {
+    color: #7dd3fc;
+    background: rgba(56, 189, 248, 0.12);
+}
 .tabs-scroll-wrap {
     flex: 1;
     min-width: 0;
@@ -770,6 +776,10 @@ function handleImport(text) {
     color: var(--text);
     border-bottom-color: var(--accent);
     background: rgba(56, 189, 248, 0.08);
+}
+.tab.active:hover {
+    color: #f8fafc;
+    background: rgba(56, 189, 248, 0.15);
 }
 .add-tab {
     font-weight: 700;
@@ -839,6 +849,10 @@ function handleImport(text) {
 .zoom-float {
     right: 12px;
     bottom: 12px;
+    transition: bottom 0.15s ease;
+}
+.zoom-float.netlify-lift {
+    bottom: 58px;
 }
 .hints-float {
     left: 12px;
