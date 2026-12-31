@@ -87,9 +87,9 @@ const CLOCK_PRESETS = [
     { value: -1, label: 'MAX (Uncapped)' },
 ];
 
-const topBarRef = ref(null);
+const tabRowRef = ref(null);
 const stripRef = ref(null);
-const topFade = useScrollFade(topBarRef, 'x');
+const tabFade = useScrollFade(tabRowRef, 'x');
 const stripFade = useScrollFade(stripRef, 'x');
 const fileInput = ref(null);
 
@@ -125,13 +125,10 @@ function handleFile(e) {
 </script>
 
 <template>
-    <header class="ribbon-shell">
-        <!-- Row 1: Brand + Standard Tab Order (File | Build | Sim | View) + Live Status -->
-        <div
-            class="top-row-wrap scroll-wrap-x"
-            :class="{ 'fade-x-left': topFade.fadeStart.value, 'fade-x-right': topFade.fadeEnd.value }"
-        >
-            <div ref="topBarRef" class="top-row no-scrollbar">
+    <header class="ribbon-shell" :class="{ collapsed: ribbonCollapsed }">
+        <!-- Left Column: Always-Pinned Control Deck (Brand + Undo/Redo on Row 1; Select/Wire/Run/Step on Row 2) -->
+        <div class="pinned-deck">
+            <div class="deck-top">
                 <div class="group">
                     <a
                         class="brand"
@@ -159,316 +156,328 @@ function handleFile(e) {
                     </a>
                 </div>
 
-                <div class="sep"></div>
-
-                <nav class="ribbon-tabs" aria-label="Ribbon Tabs">
+                <div class="group history-group">
                     <button
-                        v-for="tab in RIBBON_TABS"
-                        :key="tab.id"
-                        class="rtab"
-                        :class="{ active: !ribbonCollapsed && activeTab === tab.id }"
-                        @click="selectTab(tab.id)"
-                    >
-                        <span>{{ tab.label }}</span>
-                        <span
-                            v-if="tab.id === 'build' && ui.wireIssuesCount > 0"
-                            class="tab-badge"
-                            :title="`${ui.wireIssuesCount} wire hygiene issue(s)`"
-                        >
-                            {{ ui.wireIssuesCount }}
-                        </span>
-                    </button>
-                </nav>
-
-                <div class="spacer"></div>
-
-                <div class="group status-bar">
-                    <span v-if="ui.stats.isOscillating" class="pill warn" title="Circuit has not stabilized">
-                        OSCILLATING
-                    </span>
-                    <span v-else-if="ui.stats.isPropagating" class="pill info" title="Wave propagating in slow motion">
-                        WAVE
-                    </span>
-                    <span v-if="ui.ercErrors.length > 0" class="pill err" title="Illegal DTL wiring clamped to 0">
-                        ERC: {{ ui.ercErrors.length }}
-                    </span>
-                    <button
-                        class="btn collapse-btn"
-                        :title="ribbonCollapsed ? 'Expand Ribbon strip' : 'Collapse Ribbon strip'"
-                        @click="emit('toggleRibbon')"
-                    >
-                        {{ ribbonCollapsed ? '▾' : '▴' }}
-                    </button>
-                </div>
-            </div>
-        </div>
-
-        <!-- Row 2: Pinned Primary Dock (far left, always visible) + Active Tab Strip -->
-        <div
-            v-if="!ribbonCollapsed"
-            class="strip-wrap scroll-wrap-x"
-            :class="{ 'fade-x-left': stripFade.fadeStart.value, 'fade-x-right': stripFade.fadeEnd.value }"
-        >
-            <div ref="stripRef" class="ribbon-strip no-scrollbar">
-                <!-- Pinned Primary Dock -->
-                <div class="rgroup primary-dock">
-                    <button
-                        class="btn rbtn"
-                        :class="{ active: ui.tool === 'select' }"
-                        title="Select / Box-Select / Drag / Toggle Switch (V)"
-                        @click="emit('setTool', 'select')"
-                    >
-                        <span>Select</span>
-                        <kbd>V</kbd>
-                    </button>
-                    <button
-                        class="btn rbtn"
-                        :class="{ active: ui.tool === 'wire' }"
-                        title="Draw Wires or Parallel Buses (W, press R to flip corner)"
-                        @click="emit('setTool', 'wire')"
-                    >
-                        <span>Wire</span>
-                        <kbd>W</kbd>
-                    </button>
-
-                    <div class="mini-sep"></div>
-
-                    <button
-                        class="btn rbtn icon-only"
+                        class="btn history-btn"
                         :disabled="!ui.canUndo"
                         title="Undo (Ctrl+Z)"
                         aria-label="Undo"
                         @click="emit('undo')"
                     >
-                        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M4 6.5H10.5a3.5 3.5 0 1 1 0 7H8" />
                             <path d="M6.5 4L4 6.5L6.5 9" />
                         </svg>
                     </button>
                     <button
-                        class="btn rbtn icon-only"
+                        class="btn history-btn"
                         :disabled="!ui.canRedo"
                         title="Redo (Ctrl+Y)"
                         aria-label="Redo"
                         @click="emit('redo')"
                     >
-                        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M12 6.5H5.5a3.5 3.5 0 1 0 0 7H8" />
                             <path d="M9.5 4L12 6.5L9.5 9" />
                         </svg>
                     </button>
-
-                    <div class="mini-sep"></div>
-
-                    <button
-                        class="btn rbtn run-btn"
-                        :class="ui.running ? 'is-running' : 'primary'"
-                        :title="ui.running ? 'Pause simulation' : 'Run simulation'"
-                        @click="emit('toggleRun')"
-                    >
-                        <span class="play-glyph">{{ ui.running ? '❚❚' : '▶' }}</span>
-                        <span>{{ ui.running ? 'Pause' : 'Run' }}</span>
-                    </button>
-                    <button class="btn rbtn" title="Advance one delta-cycle" @click="emit('stepDelta')">
-                        Step Δ
-                    </button>
                 </div>
+            </div>
 
-                <div class="dock-sep"></div>
+            <div v-if="!ribbonCollapsed" class="deck-bottom">
+                <button
+                    class="btn rbtn"
+                    :class="{ active: ui.tool === 'select' }"
+                    title="Select / Box-Select / Drag / Toggle Switch (V)"
+                    @click="emit('setTool', 'select')"
+                >
+                    <svg class="tool-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                        <rect x="2" y="2.5" width="12" height="11" rx="1.4" stroke-dasharray="2.6 1.8" />
+                    </svg>
+                    <span>Select</span>
+                    <kbd>V</kbd>
+                </button>
+                <button
+                    class="btn rbtn"
+                    :class="{ active: ui.tool === 'wire' }"
+                    title="Draw Wires or Parallel Buses (W, press R to flip corner)"
+                    @click="emit('setTool', 'wire')"
+                >
+                    <svg class="tool-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+                        <line x1="3.2" y1="12.8" x2="12.8" y2="3.2" />
+                        <circle cx="3.2" cy="12.8" r="1.9" fill="currentColor" stroke="none" />
+                        <circle cx="12.8" cy="3.2" r="1.9" fill="currentColor" stroke="none" />
+                    </svg>
+                    <span>Wire</span>
+                    <kbd>W</kbd>
+                </button>
 
-                <!-- FILE TAB -->
-                <template v-if="activeTab === 'file'">
-                    <div class="rgroup">
-                        <span class="rgroup-lbl">Project</span>
-                        <button class="btn rbtn" title="Start a blank circuit (Ctrl+Z to undo)" @click="emit('newCircuit')">
-                            New Circuit
-                        </button>
-                        <button class="btn rbtn danger" title="Restore starter NAND2 demo" @click="emit('resetDemo')">
-                            Load Demo
-                        </button>
-                    </div>
+                <div class="mini-sep"></div>
 
-                    <div class="sep"></div>
+                <button
+                    class="btn rbtn run-btn"
+                    :class="ui.running ? 'is-running' : 'primary'"
+                    :title="ui.running ? 'Pause simulation' : 'Run simulation'"
+                    @click="emit('toggleRun')"
+                >
+                    <span class="play-glyph">{{ ui.running ? '❚❚' : '▶' }}</span>
+                    <span>{{ ui.running ? 'Pause' : 'Run' }}</span>
+                </button>
+                <button class="btn rbtn" title="Advance one delta-cycle" @click="emit('stepDelta')">
+                    Step Δ
+                </button>
+            </div>
+        </div>
 
-                    <div class="rgroup">
-                        <span class="rgroup-lbl">JSON</span>
-                        <button class="btn rbtn" @click="emit('exportJson')">Export .lsim.json</button>
-                        <button class="btn rbtn" @click="triggerImport">Import .json</button>
-                    </div>
-                </template>
-
-                <!-- BUILD TAB (Global tool settings only — selection actions live in Inspector) -->
-                <template v-else-if="activeTab === 'build'">
-                    <div class="rgroup">
-                        <span class="rgroup-lbl">Routing</span>
-                        <select
-                            class="tb-select"
-                            title="Parallel bus lanes drawn per drag (8px spacing)"
-                            :value="ui.busLanes"
-                            @change="emit('setBusLanes', Number($event.target.value))"
+        <!-- Right Column: Tab Bar Directly Flush Above Its Own Tab Content -->
+        <div class="ribbon-area">
+            <div
+                class="tab-row-wrap scroll-wrap-x"
+                :class="{ 'fade-x-left': tabFade.fadeStart.value, 'fade-x-right': tabFade.fadeEnd.value }"
+            >
+                <div ref="tabRowRef" class="tab-row no-scrollbar">
+                    <nav class="ribbon-tabs" aria-label="Ribbon Tabs">
+                        <button
+                            v-for="tab in RIBBON_TABS"
+                            :key="tab.id"
+                            class="rtab"
+                            :class="{ active: !ribbonCollapsed && activeTab === tab.id }"
+                            @click="selectTab(tab.id)"
                         >
-                            <option v-for="l in LANE_PRESETS" :key="l.value" :value="l.value">
-                                {{ l.label }}
-                            </option>
-                        </select>
-                        <label class="inline-field" title="Grid step for Arrow keys and Ctrl+D duplicate">
-                            <span>Step</span>
+                            <span>{{ tab.label }}</span>
+                            <span
+                                v-if="tab.id === 'build' && ui.wireIssuesCount > 0"
+                                class="tab-badge"
+                                :title="`${ui.wireIssuesCount} wire hygiene issue(s)`"
+                            >
+                                {{ ui.wireIssuesCount }}
+                            </span>
+                        </button>
+                    </nav>
+
+                    <div class="spacer"></div>
+
+                    <div class="group status-bar">
+                        <span v-if="ui.stats.isOscillating" class="pill warn" title="Circuit has not stabilized">
+                            OSCILLATING
+                        </span>
+                        <span v-else-if="ui.stats.isPropagating" class="pill info" title="Wave propagating in slow motion">
+                            WAVE
+                        </span>
+                        <span v-if="ui.ercErrors.length > 0" class="pill err" title="Illegal DTL wiring clamped to 0">
+                            ERC: {{ ui.ercErrors.length }}
+                        </span>
+                        <button
+                            class="btn collapse-btn"
+                            :title="ribbonCollapsed ? 'Expand Ribbon strip' : 'Collapse Ribbon strip'"
+                            @click="emit('toggleRibbon')"
+                        >
+                            {{ ribbonCollapsed ? '▾' : '▴' }}
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div
+                v-if="!ribbonCollapsed"
+                class="strip-wrap scroll-wrap-x"
+                :class="{ 'fade-x-left': stripFade.fadeStart.value, 'fade-x-right': stripFade.fadeEnd.value }"
+            >
+                <div ref="stripRef" class="ribbon-strip no-scrollbar">
+                    <!-- FILE TAB -->
+                    <template v-if="activeTab === 'file'">
+                        <div class="rgroup">
+                            <span class="rgroup-lbl">Project</span>
+                            <button class="btn rbtn" title="Start a blank circuit (Ctrl+Z to undo)" @click="emit('newCircuit')">
+                                New Circuit
+                            </button>
+                            <button class="btn rbtn danger" title="Restore starter NAND2 demo" @click="emit('resetDemo')">
+                                Load Demo
+                            </button>
+                        </div>
+
+                        <div class="sep"></div>
+
+                        <div class="rgroup">
+                            <span class="rgroup-lbl">JSON</span>
+                            <button class="btn rbtn" @click="emit('exportJson')">Export .lsim.json</button>
+                            <button class="btn rbtn" @click="triggerImport">Import .json</button>
+                        </div>
+                    </template>
+
+                    <!-- BUILD TAB (Global tool settings only — selection actions live in Inspector) -->
+                    <template v-else-if="activeTab === 'build'">
+                        <div class="rgroup">
+                            <span class="rgroup-lbl">Routing</span>
                             <select
                                 class="tb-select"
-                                :value="ui.arrowStep"
-                                @change="emit('setArrowStep', Number($event.target.value))"
+                                title="Parallel bus lanes drawn per drag (8px spacing)"
+                                :value="ui.busLanes"
+                                @change="emit('setBusLanes', Number($event.target.value))"
                             >
-                                <option v-for="a in ARROW_PRESETS" :key="a.value" :value="a.value">
-                                    {{ a.label }}
+                                <option v-for="l in LANE_PRESETS" :key="l.value" :value="l.value">
+                                    {{ l.label }}
                                 </option>
                             </select>
-                        </label>
-                    </div>
+                            <label class="inline-field" title="Grid step for Arrow keys and Ctrl+D duplicate">
+                                <span>Step</span>
+                                <select
+                                    class="tb-select"
+                                    :value="ui.arrowStep"
+                                    @change="emit('setArrowStep', Number($event.target.value))"
+                                >
+                                    <option v-for="a in ARROW_PRESETS" :key="a.value" :value="a.value">
+                                        {{ a.label }}
+                                    </option>
+                                </select>
+                            </label>
+                        </div>
 
-                    <div class="sep"></div>
+                        <div class="sep"></div>
 
-                    <div class="rgroup">
-                        <span class="rgroup-lbl">Hygiene</span>
-                        <button
-                            class="btn rbtn"
-                            :class="{ warn: ui.wireIssuesCount > 0 }"
-                            :disabled="ui.isReadOnlyView"
-                            :title="ui.wireIssuesCount > 0
-                                ? `Merge ${ui.wireOverlapsCount} overlap(s) and ${ui.wireSplitsCount} redundant inline split(s)`
-                                : 'Merge overlapping or fragmented straight wires'"
-                            @click="emit('cleanWires')"
-                        >
-                            <span>Clean Wires</span>
-                            <span v-if="ui.wireIssuesCount > 0" class="count-tag">{{ ui.wireIssuesCount }}</span>
-                        </button>
-                    </div>
-                </template>
-
-                <!-- SIM TAB -->
-                <template v-else-if="activeTab === 'sim'">
-                    <div class="rgroup">
-                        <span class="rgroup-lbl">Clock</span>
-                        <button class="btn rbtn" title="Toggle all CLOCK elements" @click="emit('tickClocks')">
-                            Tick CLK
-                        </button>
-                        <label class="inline-field" title="Target clock frequency (interleaved high-speed up to MAX)">
-                            <span>Freq</span>
-                            <select
-                                class="tb-select"
-                                :value="ui.clockHz"
-                                @change="emit('setClockHz', Number($event.target.value))"
+                        <div class="rgroup">
+                            <span class="rgroup-lbl">Hygiene</span>
+                            <button
+                                class="btn rbtn"
+                                :class="{ warn: ui.wireIssuesCount > 0 }"
+                                :disabled="ui.isReadOnlyView"
+                                :title="ui.wireIssuesCount > 0
+                                    ? `Merge ${ui.wireOverlapsCount} overlap(s) and ${ui.wireSplitsCount} redundant inline split(s)`
+                                    : 'Merge overlapping or fragmented straight wires'"
+                                @click="emit('cleanWires')"
                             >
-                                <option v-for="c in CLOCK_PRESETS" :key="c.value" :value="c.value">
-                                    {{ c.label }}
-                                </option>
-                            </select>
-                        </label>
-                    </div>
+                                <span>Clean Wires</span>
+                                <span v-if="ui.wireIssuesCount > 0" class="count-tag">{{ ui.wireIssuesCount }}</span>
+                            </button>
+                        </div>
+                    </template>
 
-                    <div class="sep"></div>
+                    <!-- SIM TAB -->
+                    <template v-else-if="activeTab === 'sim'">
+                        <div class="rgroup">
+                            <span class="rgroup-lbl">Clock</span>
+                            <button class="btn rbtn" title="Toggle all CLOCK elements" @click="emit('tickClocks')">
+                                Tick CLK
+                            </button>
+                            <label class="inline-field" title="Target clock frequency (interleaved high-speed up to MAX)">
+                                <span>Freq</span>
+                                <select
+                                    class="tb-select"
+                                    :value="ui.clockHz"
+                                    @change="emit('setClockHz', Number($event.target.value))"
+                                >
+                                    <option v-for="c in CLOCK_PRESETS" :key="c.value" :value="c.value">
+                                        {{ c.label }}
+                                    </option>
+                                </select>
+                            </label>
+                        </div>
 
-                    <div class="rgroup">
-                        <span class="rgroup-lbl">Propagation</span>
-                        <label class="inline-field" title="Propagation speed (use 0.5-5 Δ/s for slow-motion wave stepping)">
-                            <span>Speed</span>
-                            <select
-                                class="tb-select"
-                                :value="ui.simRate"
-                                @change="emit('setSimRate', Number($event.target.value))"
+                        <div class="sep"></div>
+
+                        <div class="rgroup">
+                            <span class="rgroup-lbl">Propagation</span>
+                            <label class="inline-field" title="Propagation speed (use 0.5-5 Δ/s for slow-motion wave stepping)">
+                                <span>Speed</span>
+                                <select
+                                    class="tb-select"
+                                    :value="ui.simRate"
+                                    @change="emit('setSimRate', Number($event.target.value))"
+                                >
+                                    <option v-for="p in SPEED_PRESETS" :key="p.value" :value="p.value">
+                                        {{ p.label }}
+                                    </option>
+                                </select>
+                            </label>
+                        </div>
+
+                        <div class="sep"></div>
+
+                        <div class="rgroup">
+                            <span class="rgroup-lbl">State</span>
+                            <button
+                                class="btn rbtn"
+                                title="Cold-reset latches, flip-flops, and RAM/emulated runtime states"
+                                @click="emit('resetStates')"
                             >
-                                <option v-for="p in SPEED_PRESETS" :key="p.value" :value="p.value">
-                                    {{ p.label }}
-                                </option>
-                            </select>
-                        </label>
-                    </div>
+                                Reset States
+                            </button>
+                        </div>
+                    </template>
 
-                    <div class="sep"></div>
-
-                    <div class="rgroup">
-                        <span class="rgroup-lbl">State</span>
-                        <button
-                            class="btn rbtn"
-                            title="Cold-reset latches, flip-flops, and RAM/emulated runtime states"
-                            @click="emit('resetStates')"
-                        >
-                            Reset States
-                        </button>
-                    </div>
-                </template>
-
-                <!-- VIEW TAB (Zoom lives cleanly in bottom-right canvas pill) -->
-                <template v-else-if="activeTab === 'view'">
-                    <div class="rgroup">
-                        <span class="rgroup-lbl">Display</span>
-                        <button
-                            class="btn rbtn"
-                            :class="{ active: ui.showInternals }"
-                            title="Global X-Ray Internals toggle (can be overridden per module instance)"
-                            @click="emit('toggleShowInternals')"
-                        >
-                            X-Ray
-                        </button>
-                        <button
-                            class="btn rbtn"
-                            :class="{ active: ui.showModuleBg }"
-                            title="Toggle dark background fill inside X-Rayed submodule boxes"
-                            @click="emit('toggleShowModuleBg')"
-                        >
-                            Box BG
-                        </button>
-                        <button
-                            class="btn rbtn"
-                            :class="{ active: ui.showSwitchInternals }"
-                            title="Show internal pull-up resistor & switch-to-GND schematic inside switches and push buttons"
-                            @click="emit('toggleShowSwitchInternals')"
-                        >
-                            SW X-Ray
-                        </button>
-                        <button
-                            class="btn rbtn"
-                            :class="{ active: ui.showModuleLabels }"
-                            title="Toggle labels on switches, buttons, LEDs, bus displays, and modules"
-                            @click="emit('toggleShowModuleLabels')"
-                        >
-                            Labels
-                        </button>
-                        <label class="inline-field" title="Diode & transistor conduction visual style (UI-only)">
-                            <span>FX</span>
-                            <select
-                                class="tb-select"
-                                :value="ui.transistorFx"
-                                @change="emit('setTransistorFx', $event.target.value)"
+                    <!-- VIEW TAB -->
+                    <template v-else-if="activeTab === 'view'">
+                        <div class="rgroup">
+                            <span class="rgroup-lbl">Display</span>
+                            <button
+                                class="btn rbtn"
+                                :class="{ active: ui.showInternals }"
+                                title="Global X-Ray Internals toggle (can be overridden per module instance)"
+                                @click="emit('toggleShowInternals')"
                             >
-                                <option value="off">Minimal</option>
-                                <option value="conduction">Conduction</option>
-                                <option value="pulse">Switch Pulse</option>
-                            </select>
-                        </label>
-                    </div>
+                                X-Ray
+                            </button>
+                            <button
+                                class="btn rbtn"
+                                :class="{ active: ui.showModuleBg }"
+                                title="Toggle dark background fill inside X-Rayed submodule boxes"
+                                @click="emit('toggleShowModuleBg')"
+                            >
+                                Box BG
+                            </button>
+                            <button
+                                class="btn rbtn"
+                                :class="{ active: ui.showSwitchInternals }"
+                                title="Show internal pull-up resistor & switch-to-GND schematic inside switches and push buttons"
+                                @click="emit('toggleShowSwitchInternals')"
+                            >
+                                SW X-Ray
+                            </button>
+                            <button
+                                class="btn rbtn"
+                                :class="{ active: ui.showModuleLabels }"
+                                title="Toggle labels on switches, buttons, LEDs, bus displays, and modules"
+                                @click="emit('toggleShowModuleLabels')"
+                            >
+                                Labels
+                            </button>
+                            <label class="inline-field" title="Diode & transistor conduction visual style (UI-only)">
+                                <span>FX</span>
+                                <select
+                                    class="tb-select"
+                                    :value="ui.transistorFx"
+                                    @change="emit('setTransistorFx', $event.target.value)"
+                                >
+                                    <option value="off">Minimal</option>
+                                    <option value="conduction">Conduction</option>
+                                    <option value="pulse">Switch Pulse</option>
+                                </select>
+                            </label>
+                        </div>
 
-                    <div class="sep"></div>
+                        <div class="sep"></div>
 
-                    <div class="rgroup">
-                        <span class="rgroup-lbl">Panels</span>
-                        <button
-                            class="btn rbtn"
-                            :class="{ active: showSidebar }"
-                            title="Show or hide left Components Sidebar"
-                            @click="emit('toggleSidebar')"
-                        >
-                            Sidebar
-                        </button>
-                        <button
-                            class="btn rbtn"
-                            :class="{ active: showInspector }"
-                            title="Show or hide right Inspector panel"
-                            @click="emit('toggleInspector')"
-                        >
-                            Inspector
-                        </button>
-                    </div>
-                </template>
+                        <div class="rgroup">
+                            <span class="rgroup-lbl">Panels</span>
+                            <button
+                                class="btn rbtn"
+                                :class="{ active: showSidebar }"
+                                title="Show or hide left Components Sidebar"
+                                @click="emit('toggleSidebar')"
+                            >
+                                Sidebar
+                            </button>
+                            <button
+                                class="btn rbtn"
+                                :class="{ active: showInspector }"
+                                title="Show or hide right Inspector panel"
+                                @click="emit('toggleInspector')"
+                            >
+                                Inspector
+                            </button>
+                        </div>
+                    </template>
+                </div>
             </div>
         </div>
 
@@ -482,22 +491,36 @@ function handleFile(e) {
     border-bottom: 1px solid var(--border);
     flex-shrink: 0;
     display: flex;
+    align-items: stretch;
+}
+
+/* Left Fixed Column: Pinned Control Deck */
+.pinned-deck {
+    flex-shrink: 0;
+    display: flex;
     flex-direction: column;
+    background: #141f35;
+    border-right: 1px solid rgba(56, 189, 248, 0.25);
 }
-.top-row-wrap {
+.deck-top {
     height: 34px;
-    background: #111a2e;
-    border-bottom: 1px solid rgba(51, 65, 85, 0.7);
-    overflow: hidden;
-}
-.top-row {
-    height: 100%;
+    padding: 0 10px;
     display: flex;
     align-items: center;
-    gap: 8px;
+    justify-content: space-between;
+    gap: 10px;
+    background: #10192b;
+    border-bottom: 1px solid rgba(51, 65, 85, 0.6);
+}
+.ribbon-shell.collapsed .deck-top {
+    border-bottom: none;
+}
+.deck-bottom {
+    height: 40px;
     padding: 0 10px;
-    overflow-x: auto;
-    overflow-y: hidden;
+    display: flex;
+    align-items: center;
+    gap: 5px;
 }
 .brand {
     font-family: 'Space Grotesk', 'JetBrains Mono', Inter, sans-serif;
@@ -542,6 +565,48 @@ function handleFile(e) {
     color: #f8fafc;
     background: rgba(56, 189, 248, 0.14);
 }
+.history-group {
+    gap: 3px;
+}
+.history-btn {
+    width: 24px;
+    height: 22px;
+    padding: 0;
+    background: rgba(30, 41, 59, 0.85);
+}
+.tool-icon {
+    flex-shrink: 0;
+    color: #94a3b8;
+}
+.btn.active .tool-icon {
+    color: var(--accent);
+}
+
+/* Right Column: Aligned Tab Header + Tab Content Strip */
+.ribbon-area {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+.tab-row-wrap {
+    height: 34px;
+    background: #111a2e;
+    border-bottom: 1px solid var(--border);
+    overflow: hidden;
+}
+.ribbon-shell.collapsed .tab-row-wrap {
+    border-bottom: none;
+}
+.tab-row {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px;
+    overflow-x: auto;
+    overflow-y: hidden;
+}
 .ribbon-tabs {
     height: 100%;
     display: flex;
@@ -563,6 +628,7 @@ function handleFile(e) {
     display: inline-flex;
     align-items: center;
     gap: 5px;
+    position: relative;
     transition: color 0.12s, background 0.12s;
 }
 .rtab:hover {
@@ -574,6 +640,9 @@ function handleFile(e) {
     color: #f8fafc;
     border-color: var(--border);
     box-shadow: inset 0 2px 0 var(--accent);
+    margin-bottom: -1px;
+    height: 29px;
+    z-index: 2;
 }
 .tab-badge {
     font-family: monospace;
@@ -612,7 +681,7 @@ function handleFile(e) {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 0 10px;
+    padding: 0 12px;
     overflow-x: auto;
     overflow-y: hidden;
 }
@@ -621,9 +690,6 @@ function handleFile(e) {
     align-items: center;
     gap: 5px;
     flex-shrink: 0;
-}
-.primary-dock {
-    gap: 4px;
 }
 .rgroup-lbl {
     font-size: 10px;
@@ -636,12 +702,8 @@ function handleFile(e) {
 }
 .rbtn {
     height: 26px;
-    padding: 0 9px;
+    padding: 0 8px;
     font-size: 12px;
-}
-.icon-only {
-    width: 26px;
-    padding: 0;
 }
 .run-btn {
     min-width: 72px;
@@ -661,26 +723,6 @@ function handleFile(e) {
     display: inline-flex;
     align-items: center;
 }
-kbd {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: 15px;
-    min-width: 15px;
-    padding: 0 4px;
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 9px;
-    font-weight: 700;
-    line-height: 1;
-    color: var(--muted);
-    background: rgba(15, 23, 42, 0.78);
-    border: 1px solid rgba(71, 85, 105, 0.75);
-    border-radius: 3px;
-}
-.btn.active kbd {
-    color: #bae6fd;
-    border-color: rgba(56, 189, 248, 0.55);
-}
 .sep {
     width: 1px;
     height: 20px;
@@ -690,15 +732,8 @@ kbd {
 .mini-sep {
     width: 1px;
     height: 16px;
-    background: rgba(51, 65, 85, 0.7);
+    background: rgba(51, 65, 85, 0.85);
     margin: 0 2px;
-    flex-shrink: 0;
-}
-.dock-sep {
-    width: 2px;
-    height: 22px;
-    background: rgba(56, 189, 248, 0.28);
-    border-radius: 1px;
     flex-shrink: 0;
 }
 .inline-field {

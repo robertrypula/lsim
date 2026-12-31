@@ -45,7 +45,7 @@ function itemsInGroup(groupId) {
                     >
                         <span class="badge" :class="p.group">{{ p.short }}</span>
                         <span class="label">{{ p.name }}</span>
-                        <span class="key">{{ p.shortcut.toUpperCase() }}</span>
+                        <kbd>{{ p.shortcut.toUpperCase() }}</kbd>
                     </button>
                 </div>
             </div>
@@ -129,9 +129,9 @@ function itemsInGroup(groupId) {
                 <div>• Click-drag <strong>Diode</strong> for diagonal placement</div>
                 <div>• Double-click <strong>ROM/RAM</strong> for live editor</div>
                 <div>• Uncheck <strong>Fast Emulator</strong> to X-Ray ICs</div>
-                <div>• <code>Ctrl+C/V/D</code> copy, paste, duplicate</div>
-                <div>• <code>R</code> rotate, <code>X</code> / <code>Y</code> flip X/Y</div>
-                <div>• Box-drag bus ends + <code>Arrows</code></div>
+                <div>• <kbd>Ctrl+C</kbd> <kbd>V</kbd> <kbd>D</kbd> copy, paste, duplicate</div>
+                <div>• <kbd>R</kbd> rotate, <kbd>X</kbd> / <kbd>Y</kbd> flip X/Y</div>
+                <div>• Box-drag bus ends + <kbd>Arrows</kbd></div>
                 <div v-if="ui.isSubmoduleView" class="sub-tip">
                     Submodule view: click any <strong>PORT</strong> diamond to toggle a test input.
                 </div>

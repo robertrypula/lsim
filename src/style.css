@@ -227,3 +227,28 @@ button, input, select {
 .input:focus, .select:focus {
     border-color: var(--accent);
 }
+
+kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 16px;
+    min-width: 16px;
+    padding: 0 4px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9.5px;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--muted);
+    background: #0f172a;
+    border: 1px solid rgba(71, 85, 105, 0.8);
+    border-radius: 3px;
+    flex-shrink: 0;
+}
+
+.btn.active kbd,
+.palette-item.active kbd {
+    color: #bae6fd;
+    border-color: rgba(56, 189, 248, 0.55);
+    background: rgba(15, 23, 42, 0.9);
+}

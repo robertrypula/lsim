@@ -2,6 +2,19 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.6] - 2026-12-30
+
+### Changed
+- **2-Column Aligned Ribbon Header (`src/ui/Toolbar.vue`):**
+  - Separated the header into a fixed-width **Pinned Control Deck** on the left (Brand + version + GitHub + `Undo`/`Redo` on Row 1; `Select`, `Wire`, `Run/Pause`, `Step Δ` on Row 2) and a flush-aligned **Tabbed Ribbon** on the right.
+  - Aligned the **`File` | `Build` | `Sim` | `View`** tabs directly above and seamlessly connected to their content strip so tab scope is immediately clear, with zero horizontal tab jitter during simulation.
+- **Tool Icons for `Select` and `Wire` (`src/ui/Toolbar.vue`):**
+  - Added crisp inline SVG icons: a dashed selection rectangle for **Select** and a diagonal wire segment with endpoint dots for **Wire**.
+- **Consistent Keycap (`<kbd>`) Styling Everywhere (`src/style.css`, `Sidebar.vue`, `Inspector.vue`, `Toolbar.vue`, `App.vue`):**
+  - Unified all keyboard shortcut badges globally in `src/style.css`, upgrading left Sidebar primitive shortcuts (`1`–`0`, `P`, `T`) and Inspector `Rotate` / `Flip X` / `Flip Y` buttons to matching keycap boxes.
+
+---
+
 ## [0.10.5] - 2026-12-30
 
 ### Changed

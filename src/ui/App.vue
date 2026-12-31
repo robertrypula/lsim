@@ -584,22 +584,6 @@ function handleImport(text) {
     font-size: 11px;
     background: rgba(30, 41, 59, 0.9);
 }
-.float-btn kbd {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: 14px;
-    min-width: 14px;
-    padding: 0 3px;
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 9px;
-    font-weight: 700;
-    line-height: 1;
-    color: var(--muted);
-    background: rgba(15, 23, 42, 0.8);
-    border: 1px solid rgba(71, 85, 105, 0.75);
-    border-radius: 3px;
-}
 .zoom-step {
     width: 24px;
     padding: 0;
