@@ -2,6 +2,7 @@
 import { ref, computed, watch, nextTick } from 'vue';
 import { PRIMITIVE_LIST } from '../core/model.js';
 import { useScrollFade } from './use-scroll-fade.js';
+import { getHotkeyOverride, formatHotkeyOverrideTitle } from './hotkey-helpers.js';
 
 const SIDEBAR_STATE_KEY = 'lsim_sidebar_state_v1';
 
@@ -10,7 +11,7 @@ const props = defineProps({
     width: { type: Number, default: 232 },
 });
 
-const emit = defineEmits(['place', 'openModule', 'newModule', 'editModule', 'forkStandard']);
+const emit = defineEmits(['place', 'openModule', 'newModule', 'editModule', 'forkStandard', 'focusHotkey']);
 
 const GROUPS = [
     { id: 'logic', title: 'DTL Logic' },
@@ -189,7 +190,13 @@ defineExpose({ focusSearch });
                 >
                     ×
                 </button>
-                <kbd v-else class="search-kbd" title="Press / to filter">/</kbd>
+                <kbd
+                    v-else
+                    class="search-kbd"
+                    :class="{ overridden: !!getHotkeyOverride(ui, '/') }"
+                    :title="formatHotkeyOverrideTitle(ui, '/', 'Press / to filter')"
+                    @click.stop="getHotkeyOverride(ui, '/') && emit('focusHotkey', '/')"
+                >/</kbd>
             </div>
         </div>
 
@@ -295,7 +302,11 @@ defineExpose({ focusSearch });
                                 </svg>
                             </span>
                             <span class="label">{{ p.name }}</span>
-                            <kbd>{{ p.shortcut.toUpperCase() }}</kbd>
+                            <kbd
+                                :class="{ overridden: !!getHotkeyOverride(ui, p.shortcut) }"
+                                :title="formatHotkeyOverrideTitle(ui, p.shortcut, `Shortcut ${p.shortcut.toUpperCase()}`)"
+                                @click.stop.prevent="getHotkeyOverride(ui, p.shortcut) && emit('focusHotkey', p.shortcut)"
+                            >{{ p.shortcut.toUpperCase() }}</kbd>
                         </button>
                     </div>
                 </div>
@@ -333,7 +344,7 @@ defineExpose({ focusSearch });
                                     </svg>
                                 </span>
                                 <span class="label">{{ m.name }}</span>
-                                <span v-if="m.defaultScaleShift > 0" class="scale-tag">1/{{ 1 << m.defaultScaleShift }}x</span>
+                                <span v-if="m.defaultScaleShift > 0" class="scale-tag">{{ 1 / (1 << m.defaultScaleShift) }}x</span>
                             </button>
                             <button class="icon-btn" title="Open schematic" @click="emit('openModule', m.id)">Edit</button>
                             <button class="icon-btn" title="Module settings" @click="emit('editModule', m)">⚙</button>

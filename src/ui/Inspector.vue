@@ -2,6 +2,7 @@
 import { ref, computed } from 'vue';
 import { DISPLAY_COLOR_LIST } from '../core/model.js';
 import { useScrollFade } from './use-scroll-fade.js';
+import { getHotkeyOverride, formatHotkeyOverrideTitle } from './hotkey-helpers.js';
 
 const props = defineProps({
     ui: { type: Object, required: true },
@@ -9,16 +10,16 @@ const props = defineProps({
     width: { type: Number, default: 266 },
 });
 
-const emit = defineEmits(['updateComp', 'rotate', 'flip', 'reverseDiode', 'duplicate', 'delete', 'openModule', 'openMemory', 'forkStandard']);
+const emit = defineEmits(['updateComp', 'rotate', 'flip', 'reverseDiode', 'duplicate', 'delete', 'openModule', 'openMemory', 'forkStandard', 'focusHotkey']);
 
 const scrollRef = ref(null);
 const { fadeStart, fadeEnd } = useScrollFade(scrollRef, 'y');
 
 const SCALE_OPTIONS = [
     { shift: 0, label: '1x' },
-    { shift: 1, label: '1/2x' },
-    { shift: 2, label: '1/4x' },
-    { shift: 3, label: '1/8x' },
+    { shift: 1, label: '0.5x' },
+    { shift: 2, label: '0.25x' },
+    { shift: 3, label: '0.125x' },
 ];
 
 const OVERRIDE_MODES = [
@@ -52,8 +53,8 @@ const hotkeyOverridesTool = computed(() => {
 });
 
 const PRIM_SCALES = [
-    { value: 0.25, label: '1/4x' },
-    { value: 0.5, label: '1/2x' },
+    { value: 0.25, label: '0.25x' },
+    { value: 0.5, label: '0.5x' },
     { value: 1, label: '1x' },
     { value: 2, label: '2x' },
 ];
@@ -202,7 +203,7 @@ function formatHz(hz) {
                     />
                 </div>
 
-                <!-- DIODE & INVERTER scale (1/4x..2x) -->
+                <!-- DIODE & INVERTER scale (0.25x..2x) -->
                 <div v-if="['DIODE', 'INVERTER'].includes(ui.selectedComponent.moduleId)" class="field">
                     <label>Symbol Size (Pin Span)</label>
                     <div class="scale-grid-4">
@@ -231,7 +232,7 @@ function formatHz(hz) {
                     </div>
                 </div>
 
-                <!-- Switch & Button Hotkey -->
+                <!-- Switch & Button Hotkey (root module only) -->
                 <div v-if="['INPUT_SWITCH', 'BUTTON'].includes(ui.selectedComponent.moduleId)" class="field">
                     <label>{{ ui.selectedComponent.moduleId === 'BUTTON' ? 'Hold Hotkey' : 'Toggle Hotkey' }}</label>
                     <div class="hotkey-row">
@@ -239,19 +240,23 @@ function formatHz(hz) {
                             class="input hotkey-input"
                             maxlength="1"
                             placeholder="Key"
+                            :disabled="ui.isSubmoduleView"
                             :value="(ui.selectedComponent.props?.hotkey || '').toUpperCase()"
                             @input="emit('updateComp', { props: { hotkey: $event.target.value } })"
                         />
                         <button
-                            v-if="ui.selectedComponent.props?.hotkey"
+                            v-if="ui.selectedComponent.props?.hotkey && !ui.isSubmoduleView"
                             class="btn"
                             @click="emit('updateComp', { props: { hotkey: '' } })"
                         >
                             Clear
                         </button>
                     </div>
-                    <span v-if="hotkeyOverridesTool" class="tiny-warn">
-                        Overrides built-in shortcut while in this module.
+                    <span v-if="ui.isSubmoduleView" class="tiny-hint">
+                        Hotkeys are active only in main (root).
+                    </span>
+                    <span v-else-if="hotkeyOverridesTool" class="tiny-warn">
+                        Overrides built-in shortcut while in main.
                     </span>
                 </div>
 
@@ -516,7 +521,11 @@ function formatHz(hz) {
                 <div class="actions">
                     <button class="btn" title="Rotate 90° clockwise (R)" @click="emit('rotate')">
                         <span>Rotate</span>
-                        <kbd>R</kbd>
+                        <kbd
+                            :class="{ overridden: !!getHotkeyOverride(ui, 'r') }"
+                            :title="formatHotkeyOverrideTitle(ui, 'r', 'Shortcut R')"
+                            @click.stop.prevent="getHotkeyOverride(ui, 'r') && emit('focusHotkey', 'r')"
+                        >R</kbd>
                     </button>
                     <button
                         class="btn"
@@ -525,7 +534,11 @@ function formatHz(hz) {
                         @click="emit('flip', 'x')"
                     >
                         <span>Flip X</span>
-                        <kbd>X</kbd>
+                        <kbd
+                            :class="{ overridden: !!getHotkeyOverride(ui, 'x') }"
+                            :title="formatHotkeyOverrideTitle(ui, 'x', 'Shortcut X')"
+                            @click.stop.prevent="getHotkeyOverride(ui, 'x') && emit('focusHotkey', 'x')"
+                        >X</kbd>
                     </button>
                     <button
                         class="btn"
@@ -534,7 +547,11 @@ function formatHz(hz) {
                         @click="emit('flip', 'y')"
                     >
                         <span>Flip Y</span>
-                        <kbd>Y</kbd>
+                        <kbd
+                            :class="{ overridden: !!getHotkeyOverride(ui, 'y') }"
+                            :title="formatHotkeyOverrideTitle(ui, 'y', 'Shortcut Y')"
+                            @click.stop.prevent="getHotkeyOverride(ui, 'y') && emit('focusHotkey', 'y')"
+                        >Y</kbd>
                     </button>
                     <button
                         v-if="ui.selectedComponent.moduleId === 'DIODE'"
@@ -604,15 +621,27 @@ function formatHz(hz) {
                 <div class="actions">
                     <button v-if="ui.selectionSummary.components > 0" class="btn" @click="emit('rotate')">
                         <span>Rotate</span>
-                        <kbd>R</kbd>
+                        <kbd
+                            :class="{ overridden: !!getHotkeyOverride(ui, 'r') }"
+                            :title="formatHotkeyOverrideTitle(ui, 'r', 'Shortcut R')"
+                            @click.stop.prevent="getHotkeyOverride(ui, 'r') && emit('focusHotkey', 'r')"
+                        >R</kbd>
                     </button>
                     <button v-if="ui.selectionSummary.components > 0" class="btn" title="Mirror horizontally (X)" @click="emit('flip', 'x')">
                         <span>Flip X</span>
-                        <kbd>X</kbd>
+                        <kbd
+                            :class="{ overridden: !!getHotkeyOverride(ui, 'x') }"
+                            :title="formatHotkeyOverrideTitle(ui, 'x', 'Shortcut X')"
+                            @click.stop.prevent="getHotkeyOverride(ui, 'x') && emit('focusHotkey', 'x')"
+                        >X</kbd>
                     </button>
                     <button v-if="ui.selectionSummary.components > 0" class="btn" title="Mirror vertically (Y)" @click="emit('flip', 'y')">
                         <span>Flip Y</span>
-                        <kbd>Y</kbd>
+                        <kbd
+                            :class="{ overridden: !!getHotkeyOverride(ui, 'y') }"
+                            :title="formatHotkeyOverrideTitle(ui, 'y', 'Shortcut Y')"
+                            @click.stop.prevent="getHotkeyOverride(ui, 'y') && emit('focusHotkey', 'y')"
+                        >Y</kbd>
                     </button>
                     <button
                         v-if="ui.selectionSummary.components > 0 || ui.selectionSummary.wires > 0"

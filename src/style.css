@@ -282,3 +282,18 @@ kbd {
     border-color: rgba(56, 189, 248, 0.55);
     background: rgba(15, 23, 42, 0.9);
 }
+
+kbd.overridden {
+    background: rgba(245, 158, 11, 0.22);
+    border-color: rgba(245, 158, 11, 0.75);
+    color: #fde68a;
+    text-decoration: line-through;
+    cursor: pointer;
+    transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+
+kbd.overridden:hover {
+    background: rgba(245, 158, 11, 0.36);
+    border-color: #fbbf24;
+    color: #fef3c7;
+}

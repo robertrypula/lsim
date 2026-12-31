@@ -61,9 +61,9 @@ function submit() {
                 <label>Default Placement Scale</label>
                 <select v-model="defaultScaleShift" class="select">
                     <option :value="0">1x (Same size as internals)</option>
-                    <option :value="1">1/2x (2x smaller)</option>
-                    <option :value="2">1/4x (4x smaller)</option>
-                    <option :value="3">1/8x (8x smaller)</option>
+                    <option :value="1">0.5x (2x smaller)</option>
+                    <option :value="2">0.25x (4x smaller)</option>
+                    <option :value="3">0.125x (8x smaller)</option>
                 </select>
             </div>
 

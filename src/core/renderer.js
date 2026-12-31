@@ -1857,7 +1857,7 @@ function drawModuleInstance(ctx, comp, opts) {
     if (effectiveGridPx >= 3) {
         if (effectiveShowLabel) {
             const title = comp.props?.label ? `${mod.name} (${comp.props.label})` : mod.name;
-            const scaleTag = metrics.div > 1 ? ` 1/${metrics.div}x` : '';
+            const scaleTag = metrics.div > 1 ? ` ${1 / metrics.div}x` : '';
             ctx.fillStyle = canXRay ? 'rgba(226, 232, 240, 0.78)' : '#f8fafc';
             ctx.font = `bold ${Math.max(9, Math.min(13, Math.round(gs * 1.45)))}px sans-serif`;
             const titleY = canXRay ? (sy === -1 ? bh - 4 : 4) : bh / 2 - (isEmulated ? 7 * sy : 0);

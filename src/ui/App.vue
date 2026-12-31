@@ -3,6 +3,7 @@ import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { PRIMITIVES } from '../core/model.js';
 import { SimulatorController } from '../core/controller.js';
 import { useScrollFade } from './use-scroll-fade.js';
+import { getHotkeyOverride, formatHotkeyOverrideTitle } from './hotkey-helpers.js';
 import Toolbar from './Toolbar.vue';
 import Sidebar from './Sidebar.vue';
 import Inspector from './Inspector.vue';
@@ -32,6 +33,7 @@ const zoomPercent = ref(100);
 const memorySnapshot = ref(null);
 
 const activeRibbonTab = ref(['file', 'build', 'sim', 'view'].includes(savedLayout.activeRibbonTab) ? savedLayout.activeRibbonTab : 'build');
+const stepMode = ref(['delta', 'half-clock', 'full-clock'].includes(savedLayout.stepMode) ? savedLayout.stepMode : 'delta');
 const ribbonCollapsed = ref(!!savedLayout.ribbonCollapsed);
 const showSidebar = ref(savedLayout.showSidebar !== false);
 const showInspector = ref(savedLayout.showInspector !== false);
@@ -41,13 +43,14 @@ const sidebarWidth = ref(Math.max(170, Math.min(360, Number(savedLayout.sidebarW
 const inspectorWidth = ref(Math.max(210, Math.min(420, Number(savedLayout.inspectorWidth) || 266)));
 
 watch(
-    [activeRibbonTab, ribbonCollapsed, showSidebar, showInspector, showHints, sidebarWidth, inspectorWidth],
+    [activeRibbonTab, stepMode, ribbonCollapsed, showSidebar, showInspector, showHints, sidebarWidth, inspectorWidth],
     () => {
         try {
             localStorage.setItem(
                 LAYOUT_STORAGE_KEY,
                 JSON.stringify({
                     activeRibbonTab: activeRibbonTab.value,
+                    stepMode: stepMode.value,
                     ribbonCollapsed: ribbonCollapsed.value,
                     showSidebar: showSidebar.value,
                     showInspector: showInspector.value,
@@ -133,7 +136,7 @@ const activeHint = computed(() => {
             items: [
                 { text: 'Click to place' },
                 { key: 'R', text: 'rotate' },
-                { key: 'X/Y', text: 'flip' },
+                { keys: ['X', 'Y'], text: 'flip' },
                 { key: 'Esc', text: 'done' },
             ],
         };
@@ -146,7 +149,7 @@ const activeHint = computed(() => {
                 items: [
                     { text: 'Drag blue pins to angle' },
                     { key: 'R', text: 'rotate' },
-                    { key: 'X/Y', text: 'flip' },
+                    { keys: ['X', 'Y'], text: 'flip' },
                     { key: 'Arrows', text: `move (${u.arrowStep}u)` },
                     { key: 'Del', text: 'delete' },
                 ],
@@ -167,7 +170,7 @@ const activeHint = computed(() => {
             items: [
                 { key: 'Arrows', text: `move (${u.arrowStep}u)` },
                 { key: 'R', text: 'rotate' },
-                { key: 'X/Y', text: 'flip' },
+                { keys: ['X', 'Y'], text: 'flip' },
                 { key: 'Ctrl+D', text: 'duplicate' },
                 { key: 'Del', text: 'delete' },
             ],
@@ -200,6 +203,7 @@ function handleGlobalShortcut(e) {
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (getHotkeyOverride(ui.value, '/')) return;
         e.preventDefault();
         if (!showSidebar.value) showSidebar.value = true;
         nextTick(() => sidebarRef.value?.focusSearch());
@@ -330,10 +334,12 @@ function handleImport(text) {
         <Toolbar
             :ui="ui"
             :active-tab="activeRibbonTab"
+            :step-mode="stepMode"
             :ribbon-collapsed="ribbonCollapsed"
             :show-sidebar="showSidebar"
             :show-inspector="showInspector"
             @update:active-tab="(t) => (activeRibbonTab = t)"
+            @update:step-mode="(m) => (stepMode = m)"
             @toggle-ribbon="ribbonCollapsed = !ribbonCollapsed"
             @toggle-sidebar="showSidebar = !showSidebar"
             @toggle-inspector="showInspector = !showInspector"
@@ -343,7 +349,8 @@ function handleImport(text) {
             @clean-wires="controller.cleanActiveWires()"
             @toggle-run="controller.toggleRun()"
             @step-delta="controller.stepDelta()"
-            @tick-clocks="controller.tickClocks()"
+            @step-half-clock="controller.stepHalfClock()"
+            @step-full-clock="controller.stepFullClock()"
             @set-sim-rate="(v) => controller.setSimRate(v)"
             @set-clock-hz="(v) => controller.setClockHz(v)"
             @reset-states="controller.resetSimulationStates()"
@@ -358,6 +365,7 @@ function handleImport(text) {
             @reset-demo="controller.resetDemoProject()"
             @export-json="handleExport"
             @import-json="handleImport"
+            @focus-hotkey="(k) => controller.focusHotkeyOverride(k)"
         />
 
         <div class="workspace">
@@ -371,6 +379,7 @@ function handleImport(text) {
                     @new-module="openCreateModal"
                     @edit-module="openEditModal"
                     @fork-standard="(id) => controller.forkStandardModule(id)"
+                    @focus-hotkey="(k) => controller.focusHotkeyOverride(k)"
                 />
                 <div
                     class="v-resizer"
@@ -483,7 +492,11 @@ function handleImport(text) {
                             @click="controller.rotateAction()"
                         >
                             <span>Rotate</span>
-                            <kbd>R</kbd>
+                            <kbd
+                                :class="{ overridden: !!getHotkeyOverride(ui, 'r') }"
+                                :title="formatHotkeyOverrideTitle(ui, 'r', 'Shortcut R')"
+                                @click.stop.prevent="getHotkeyOverride(ui, 'r') && controller.focusHotkeyOverride('r')"
+                            >R</kbd>
                         </button>
                         <button
                             v-if="ui.selectionSummary.components > 0"
@@ -492,7 +505,11 @@ function handleImport(text) {
                             @click="controller.flipAction('x')"
                         >
                             <span>Flip X</span>
-                            <kbd>X</kbd>
+                            <kbd
+                                :class="{ overridden: !!getHotkeyOverride(ui, 'x') }"
+                                :title="formatHotkeyOverrideTitle(ui, 'x', 'Shortcut X')"
+                                @click.stop.prevent="getHotkeyOverride(ui, 'x') && controller.focusHotkeyOverride('x')"
+                            >X</kbd>
                         </button>
                         <button
                             v-if="ui.selectionSummary.components > 0"
@@ -501,7 +518,11 @@ function handleImport(text) {
                             @click="controller.flipAction('y')"
                         >
                             <span>Flip Y</span>
-                            <kbd>Y</kbd>
+                            <kbd
+                                :class="{ overridden: !!getHotkeyOverride(ui, 'y') }"
+                                :title="formatHotkeyOverrideTitle(ui, 'y', 'Shortcut Y')"
+                                @click.stop.prevent="getHotkeyOverride(ui, 'y') && controller.focusHotkeyOverride('y')"
+                            >Y</kbd>
                         </button>
                         <button
                             v-if="ui.selectionSummary.components > 0 || ui.selectionSummary.wires > 0"
@@ -541,7 +562,21 @@ function handleImport(text) {
                                     :key="idx"
                                     class="hint-item"
                                 >
-                                    <kbd v-if="item.key">{{ item.key }}</kbd>
+                                    <template v-if="item.keys">
+                                        <kbd
+                                            v-for="k in item.keys"
+                                            :key="k"
+                                            :class="{ overridden: k.length === 1 && !!getHotkeyOverride(ui, k) }"
+                                            :title="k.length === 1 ? formatHotkeyOverrideTitle(ui, k, '') : ''"
+                                            @click.stop="k.length === 1 && getHotkeyOverride(ui, k) && controller.focusHotkeyOverride(k)"
+                                        >{{ k }}</kbd>
+                                    </template>
+                                    <kbd
+                                        v-else-if="item.key"
+                                        :class="{ overridden: item.key.length === 1 && !!getHotkeyOverride(ui, item.key) }"
+                                        :title="item.key.length === 1 ? formatHotkeyOverrideTitle(ui, item.key, '') : ''"
+                                        @click.stop="item.key.length === 1 && getHotkeyOverride(ui, item.key) && controller.focusHotkeyOverride(item.key)"
+                                    >{{ item.key }}</kbd>
                                     <span class="hint-text">{{ item.text }}</span>
                                 </span>
                             </div>
@@ -610,6 +645,7 @@ function handleImport(text) {
                     @open-module="(id) => controller.openModule(id)"
                     @open-memory="(id) => controller.openMemoryDrawer(id)"
                     @fork-standard="(id) => controller.forkStandardModule(id)"
+                    @focus-hotkey="(k) => controller.focusHotkeyOverride(k)"
                 />
             </template>
         </div>

@@ -1076,15 +1076,78 @@ export class SimulatorController {
         }
     }
 
-    tickClocks() {
+    stepHalfClock() {
         if (!this.compilation?.clocks?.length) return;
+        const slowManualWave = this.clockHz === 0 && this.running && this.simRate <= 60;
+        if (!slowManualWave) {
+            this.running = false;
+        }
         this._toggleClocksFast();
         this._syncClockPropsToModel();
-        if (!this.running) {
+        if (!slowManualWave) {
             this.compilation.engine.propagate(256);
         }
         this._emitUi();
         this._emitMemorySnapshot();
+    }
+
+    stepFullClock() {
+        if (!this.compilation?.clocks?.length) return;
+        this.running = false;
+        this._toggleClocksFast();
+        this.compilation.engine.propagate(256);
+        this._toggleClocksFast();
+        this.compilation.engine.propagate(256);
+        this._syncClockPropsToModel();
+        this._emitUi();
+        this._emitMemorySnapshot();
+    }
+
+    tickClocks() {
+        this.stepHalfClock();
+    }
+
+    focusHotkeyOverride(key) {
+        if (this.activeModuleId !== this.project.rootModuleId) return;
+        const k = String(key || '').toLowerCase();
+        if (k.length !== 1) return;
+        const mod = this.getActiveModule();
+        if (!mod) return;
+        const matches = mod.components.filter(
+            (c) =>
+                (c.moduleId === 'INPUT_SWITCH' || c.moduleId === 'BUTTON') &&
+                c.props?.hotkey &&
+                c.props.hotkey.toLowerCase() === k
+        );
+        if (matches.length === 0) return;
+
+        let idx = 0;
+        if (this.selection.components.size === 1) {
+            const [curId] = this.selection.components;
+            const foundIdx = matches.findIndex((c) => c.id === curId);
+            if (foundIdx >= 0) idx = (foundIdx + 1) % matches.length;
+        }
+        const target = matches[idx];
+
+        this.tool = 'select';
+        this.placeModuleId = null;
+        this.ghost = null;
+        this.wireDraft = null;
+        this.clearSelection();
+        this.selection.components.add(target.id);
+
+        if (this.canvas) {
+            const b = getComponentWorldBounds(target, this.project, STANDARD_MODULES);
+            const rect = this.canvas.getBoundingClientRect();
+            const nextZoom = Math.max(0.8, this.camera.zoom);
+            this.camera.zoom = nextZoom;
+            const cx = ((b.minX + b.maxX) / 2) * this.camera.gridSize * nextZoom;
+            const cy = ((b.minY + b.maxY) / 2) * this.camera.gridSize * nextZoom;
+            this.camera.offsetX = rect.width / 2 - cx;
+            this.camera.offsetY = rect.height / 2 - cy;
+            this._emitZoom();
+        }
+        this._emitUi();
     }
 
     setSimRate(val) {
@@ -1934,8 +1997,8 @@ export class SimulatorController {
             return;
         }
 
-        // User-bound INPUT_SWITCH & BUTTON hotkeys
-        if (!e.altKey && k.length === 1) {
+        // User-bound INPUT_SWITCH & BUTTON hotkeys (active only in root module)
+        if (!e.altKey && k.length === 1 && this.activeModuleId === this.project.rootModuleId) {
             const mod = this.getActiveModule();
             const boundSwitches = mod.components.filter(
                 (c) => c.moduleId === 'INPUT_SWITCH' && c.props?.hotkey && c.props.hotkey.toLowerCase() === k
@@ -1977,7 +2040,7 @@ export class SimulatorController {
             return;
         }
         const k = e.key.toLowerCase();
-        if (k.length === 1) {
+        if (k.length === 1 && this.activeModuleId === this.project.rootModuleId) {
             const mod = this.getActiveModule();
             if (!mod) return;
             for (const btn of mod.components) {
@@ -2299,6 +2362,22 @@ export class SimulatorController {
 
         const engine = this.compilation?.engine;
         const hygiene = this.compilation?.wireHygiene || { overlaps: [], redundantSplits: [] };
+        const hotkeyOverrides = {};
+        if (this.activeModuleId === this.project.rootModuleId && activeMod) {
+            for (const c of activeMod.components) {
+                if ((c.moduleId === 'INPUT_SWITCH' || c.moduleId === 'BUTTON') && c.props?.hotkey) {
+                    const hk = String(c.props.hotkey).toLowerCase();
+                    if (hk.length === 1) {
+                        if (!hotkeyOverrides[hk]) hotkeyOverrides[hk] = [];
+                        hotkeyOverrides[hk].push({
+                            id: c.id,
+                            label: c.props?.label || '',
+                            moduleId: c.moduleId,
+                        });
+                    }
+                }
+            }
+        }
 
         return {
             modules,
@@ -2314,6 +2393,8 @@ export class SimulatorController {
             simRate: this.simRate,
             arrowStep: this.arrowStep,
             clockHz: this.clockHz,
+            clockCount: this.compilation?.clocks?.length || 0,
+            hotkeyOverrides,
             showInternals: this.showInternals,
             showModuleLabels: this.showModuleLabels,
             showModuleBg: this.showModuleBg,

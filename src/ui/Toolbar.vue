@@ -1,11 +1,13 @@
 <script setup>
-import { ref, watch, nextTick } from 'vue';
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { useScrollFade } from './use-scroll-fade.js';
+import { getHotkeyOverride, formatHotkeyOverrideTitle } from './hotkey-helpers.js';
 import { APP_VERSION } from '../version.js';
 
 const props = defineProps({
     ui: { type: Object, required: true },
     activeTab: { type: String, default: 'build' },
+    stepMode: { type: String, default: 'delta' },
     ribbonCollapsed: { type: Boolean, default: false },
     showSidebar: { type: Boolean, default: true },
     showInspector: { type: Boolean, default: true },
@@ -13,6 +15,7 @@ const props = defineProps({
 
 const emit = defineEmits([
     'update:activeTab',
+    'update:stepMode',
     'toggleRibbon',
     'toggleSidebar',
     'toggleInspector',
@@ -22,7 +25,8 @@ const emit = defineEmits([
     'cleanWires',
     'toggleRun',
     'stepDelta',
-    'tickClocks',
+    'stepHalfClock',
+    'stepFullClock',
     'setSimRate',
     'setClockHz',
     'resetStates',
@@ -37,6 +41,7 @@ const emit = defineEmits([
     'resetDemo',
     'exportJson',
     'importJson',
+    'focusHotkey',
 ]);
 
 const RIBBON_TABS = [
@@ -44,6 +49,30 @@ const RIBBON_TABS = [
     { id: 'build', label: 'Build' },
     { id: 'sim', label: 'Sim' },
     { id: 'view', label: 'View' },
+];
+
+const STEP_MODES = [
+    {
+        id: 'delta',
+        short: '1 Δ',
+        label: 'Delta Cycle',
+        desc: 'Advance 1 gate / diode delta',
+        needsClock: false,
+    },
+    {
+        id: 'half-clock',
+        short: '0.5 CLK',
+        label: 'Half Clock',
+        desc: 'Toggle CLOCK once (1 edge)',
+        needsClock: true,
+    },
+    {
+        id: 'full-clock',
+        short: '1 CLK',
+        label: 'Full Clock',
+        desc: 'Toggle CLOCK twice (full cycle)',
+        needsClock: true,
+    },
 ];
 
 const LANE_PRESETS = [
@@ -98,9 +127,34 @@ const CLOCK_PRESETS = [
 
 const tabRowRef = ref(null);
 const stripRef = ref(null);
+const stepSplitRef = ref(null);
 const tabFade = useScrollFade(tabRowRef, 'x');
 const stripFade = useScrollFade(stripRef, 'x');
 const fileInput = ref(null);
+
+const stepMenuOpen = ref(false);
+const pulseClockFreq = ref(false);
+let pulseTimer = null;
+
+const hasClock = computed(() => (props.ui.clockCount || 0) > 0);
+
+const effectiveStepMode = computed(() => {
+    const requested = STEP_MODES.find((m) => m.id === props.stepMode) || STEP_MODES[0];
+    if (requested.needsClock && !hasClock.value) {
+        return STEP_MODES[0];
+    }
+    return requested;
+});
+
+const clockPillLabel = computed(() => {
+    const hz = props.ui.clockHz;
+    if (hz === 0) return 'CLK: Manual';
+    if (hz === -1) return 'CLK: MAX';
+    if (hz >= 1000) return `CLK: ${hz / 1000} kHz`;
+    return `CLK: ${hz} Hz`;
+});
+
+const clockPillLive = computed(() => props.ui.running && props.ui.clockHz !== 0);
 
 watch(
     () => props.activeTab,
@@ -118,6 +172,61 @@ function selectTab(tabId) {
         emit('toggleRibbon');
     }
 }
+
+function executeStep() {
+    stepMenuOpen.value = false;
+    const mode = effectiveStepMode.value.id;
+    if (mode === 'half-clock') emit('stepHalfClock');
+    else if (mode === 'full-clock') emit('stepFullClock');
+    else emit('stepDelta');
+}
+
+function chooseStepMode(modeId) {
+    const target = STEP_MODES.find((m) => m.id === modeId);
+    if (!target || (target.needsClock && !hasClock.value)) return;
+    emit('update:stepMode', modeId);
+    stepMenuOpen.value = false;
+}
+
+function jumpToClockFreq() {
+    emit('update:activeTab', 'sim');
+    if (props.ribbonCollapsed) {
+        emit('toggleRibbon');
+    }
+    if (pulseTimer) clearTimeout(pulseTimer);
+    pulseClockFreq.value = false;
+    nextTick(() => {
+        pulseClockFreq.value = true;
+        pulseTimer = setTimeout(() => {
+            pulseClockFreq.value = false;
+            pulseTimer = null;
+        }, 1200);
+    });
+}
+
+function handleDocPointerDown(e) {
+    if (!stepMenuOpen.value) return;
+    if (stepSplitRef.value && !stepSplitRef.value.contains(e.target)) {
+        stepMenuOpen.value = false;
+    }
+}
+
+function handleDocKeyDown(e) {
+    if (stepMenuOpen.value && e.key === 'Escape') {
+        stepMenuOpen.value = false;
+    }
+}
+
+onMounted(() => {
+    window.addEventListener('pointerdown', handleDocPointerDown);
+    window.addEventListener('keydown', handleDocKeyDown);
+});
+
+onBeforeUnmount(() => {
+    window.removeEventListener('pointerdown', handleDocPointerDown);
+    window.removeEventListener('keydown', handleDocKeyDown);
+    if (pulseTimer) clearTimeout(pulseTimer);
+});
 
 function triggerImport() {
     fileInput.value?.click();
@@ -204,7 +313,11 @@ function handleFile(e) {
                         <rect x="2" y="2.5" width="12" height="11" rx="1.4" stroke-dasharray="2.6 1.8" />
                     </svg>
                     <span>Select</span>
-                    <kbd>V</kbd>
+                    <kbd
+                        :class="{ overridden: !!getHotkeyOverride(ui, 'v') }"
+                        :title="formatHotkeyOverrideTitle(ui, 'v', 'Shortcut V')"
+                        @click.stop.prevent="getHotkeyOverride(ui, 'v') && emit('focusHotkey', 'v')"
+                    >V</kbd>
                 </button>
                 <button
                     class="btn rbtn"
@@ -218,7 +331,11 @@ function handleFile(e) {
                         <circle cx="12.8" cy="3.2" r="1.9" fill="currentColor" stroke="none" />
                     </svg>
                     <span>Wire</span>
-                    <kbd>W</kbd>
+                    <kbd
+                        :class="{ overridden: !!getHotkeyOverride(ui, 'w') }"
+                        :title="formatHotkeyOverrideTitle(ui, 'w', 'Shortcut W')"
+                        @click.stop.prevent="getHotkeyOverride(ui, 'w') && emit('focusHotkey', 'w')"
+                    >W</kbd>
                 </button>
 
                 <div class="mini-sep"></div>
@@ -232,12 +349,54 @@ function handleFile(e) {
                     <span class="play-glyph">{{ ui.running ? '❚❚' : '▶' }}</span>
                     <span>{{ ui.running ? 'Pause' : 'Run' }}</span>
                 </button>
-                <button class="btn rbtn" title="Advance one delta-cycle" @click="emit('stepDelta')">
-                    Step Δ
-                </button>
-                <button class="btn rbtn" title="Toggle all CLOCK elements (manual clock edge)" @click="emit('tickClocks')">
-                    Tick CLK
-                </button>
+
+                <!-- Unified Step Split-Button (1 Δ / 0.5 CLK / 1 CLK) -->
+                <div ref="stepSplitRef" class="step-split">
+                    <button
+                        class="btn rbtn step-main"
+                        :title="`${effectiveStepMode.label} — ${effectiveStepMode.desc}`"
+                        @click="executeStep"
+                    >
+                        <svg class="step-icon" viewBox="0 0 14 14" width="12" height="12" fill="currentColor" aria-hidden="true">
+                            <rect x="1.5" y="2.5" width="2" height="9" rx="0.6" />
+                            <polygon points="5.2,2.5 12.5,7 5.2,11.5" />
+                        </svg>
+                        <span>{{ effectiveStepMode.short }}</span>
+                    </button>
+                    <button
+                        class="btn rbtn step-caret"
+                        :class="{ active: stepMenuOpen }"
+                        title="Choose step granularity (1 Δ, 0.5 CLK, 1 CLK)"
+                        aria-label="Choose step granularity"
+                        @click.stop="stepMenuOpen = !stepMenuOpen"
+                    >
+                        ▾
+                    </button>
+
+                    <div v-if="stepMenuOpen" class="step-menu" role="menu">
+                        <button
+                            v-for="m in STEP_MODES"
+                            :key="m.id"
+                            class="step-menu-item"
+                            :class="{ selected: effectiveStepMode.id === m.id }"
+                            :disabled="m.needsClock && !hasClock"
+                            role="menuitemradio"
+                            :aria-checked="effectiveStepMode.id === m.id"
+                            @click="chooseStepMode(m.id)"
+                        >
+                            <span class="step-check">{{ effectiveStepMode.id === m.id ? '✓' : '' }}</span>
+                            <span class="step-item-main">
+                                <span class="step-item-title">
+                                    <span>{{ m.label }}</span>
+                                    <span class="step-item-code">{{ m.short }}</span>
+                                </span>
+                                <span class="step-item-desc">
+                                    {{ m.needsClock && !hasClock ? 'Requires a CLOCK component' : m.desc }}
+                                </span>
+                            </span>
+                        </button>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -279,6 +438,15 @@ function handleFile(e) {
                     <div class="spacer"></div>
 
                     <div class="group status-bar">
+                        <button
+                            v-if="hasClock"
+                            class="pill clk-pill"
+                            :class="clockPillLive ? 'clk-live' : 'clk-idle'"
+                            title="Current clock frequency — click to adjust in Sim tab"
+                            @click="jumpToClockFreq"
+                        >
+                            {{ clockPillLabel }}
+                        </button>
                         <span v-if="ui.stats.isOscillating" class="pill warn" title="Circuit has not stabilized">
                             OSCILLATING
                         </span>
@@ -411,6 +579,7 @@ function handleFile(e) {
                                 <span>Freq</span>
                                 <select
                                     class="tb-select"
+                                    :class="{ 'pulse-ring': pulseClockFreq }"
                                     :value="ui.clockHz"
                                     @change="emit('setClockHz', Number($event.target.value))"
                                 >
@@ -553,6 +722,8 @@ function handleFile(e) {
     flex-shrink: 0;
     display: flex;
     align-items: stretch;
+    position: relative;
+    z-index: 30;
 }
 
 /* Left Fixed Column: Pinned Control Deck */
@@ -641,6 +812,112 @@ function handleFile(e) {
 }
 .btn.active .tool-icon {
     color: var(--accent);
+}
+
+/* Unified Step Split-Button */
+.step-split {
+    position: relative;
+    display: inline-flex;
+    align-items: stretch;
+}
+.step-main {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+    min-width: 68px;
+    gap: 5px;
+    font-family: 'JetBrains Mono', Inter, sans-serif;
+    font-weight: 600;
+}
+.step-icon {
+    color: #22c55e;
+    flex-shrink: 0;
+}
+.step-caret {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+    border-left: none;
+    width: 20px;
+    padding: 0;
+    font-size: 11px;
+    color: var(--muted);
+}
+.step-menu {
+    position: absolute;
+    top: calc(100% + 5px);
+    right: 0;
+    min-width: 226px;
+    padding: 4px;
+    background: #0f172a;
+    border: 1px solid #475569;
+    border-radius: 7px;
+    box-shadow: 0 12px 28px rgba(2, 6, 23, 0.72);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    z-index: 80;
+}
+.step-menu-item {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    padding: 6px 8px;
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    text-align: left;
+    cursor: pointer;
+    color: var(--text);
+    transition: background 0.12s, border-color 0.12s;
+}
+.step-menu-item:hover:not(:disabled) {
+    background: #1e293b;
+    border-color: #334155;
+}
+.step-menu-item.selected {
+    background: rgba(56, 189, 248, 0.12);
+    border-color: rgba(56, 189, 248, 0.45);
+}
+.step-menu-item:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+.step-check {
+    width: 12px;
+    color: var(--accent);
+    font-weight: 700;
+    font-size: 12px;
+    line-height: 1.2;
+    flex-shrink: 0;
+}
+.step-item-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+.step-item-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 600;
+}
+.step-item-code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: #94a3b8;
+    background: rgba(30, 41, 59, 0.9);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 1px 4px;
+    line-height: 1.1;
+}
+.step-item-desc {
+    font-size: 10.5px;
+    color: var(--muted);
+    line-height: 1.25;
 }
 
 /* Right Column: Aligned Tab Header + Tab Content Strip */
@@ -816,6 +1093,23 @@ function handleFile(e) {
     outline: none;
     border-color: var(--accent);
 }
+@keyframes clockFreqPulse {
+    0% {
+        box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.85);
+        border-color: var(--accent);
+    }
+    55% {
+        box-shadow: 0 0 0 5px rgba(56, 189, 248, 0.22);
+        border-color: var(--accent);
+    }
+    100% {
+        box-shadow: 0 0 0 0 rgba(56, 189, 248, 0);
+        border-color: var(--border);
+    }
+}
+.tb-select.pulse-ring {
+    animation: clockFreqPulse 1.15s ease-out;
+}
 .btn.warn {
     border-color: rgba(245, 158, 11, 0.7);
     background: rgba(245, 158, 11, 0.14);
@@ -837,6 +1131,27 @@ function handleFile(e) {
     padding: 2px 7px;
     border-radius: 999px;
     letter-spacing: 0.4px;
+}
+.clk-pill {
+    cursor: pointer;
+    transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+.clk-pill.clk-live {
+    background: rgba(34, 197, 94, 0.16);
+    border: 1px solid rgba(34, 197, 94, 0.55);
+    color: #bbf7d0;
+}
+.clk-pill.clk-live:hover {
+    background: rgba(34, 197, 94, 0.26);
+}
+.clk-pill.clk-idle {
+    background: rgba(148, 163, 184, 0.12);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    color: var(--muted);
+}
+.clk-pill.clk-idle:hover {
+    border-color: var(--accent);
+    color: #e2e8f0;
 }
 .pill.warn {
     background: rgba(245, 158, 11, 0.18);

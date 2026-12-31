@@ -2,6 +2,22 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.9] - 2026-12-31
+
+### Added
+- **Unified Step Split-Button (`src/ui/Toolbar.vue`, `src/core/controller.js`):**
+  - Combined `Step Δ` and `Tick CLK` into a single Digital Works–style split button in the pinned left deck with selectable step granularity: **Delta Cycle (`1 Δ`)**, **Half Clock (`0.5 CLK`)**, and **Full Clock (`1 CLK`)** (persisted in `lsim_ui_layout_v1`).
+  - Added a quiet clickable **`CLK`** readout pill in Row 1 (shown whenever the active circuit contains a `CLOCK`) that jumps to `Sim` and briefly highlights the clock `Freq` selector on click.
+- **Overridden Shortcut Indicators & Click-to-Locate (`src/ui/hotkey-helpers.js`, `src/style.css`, `Toolbar.vue`, `Sidebar.vue`, `Inspector.vue`, `App.vue`):**
+  - Tool `<kbd>` badges overridden by a root-module `INPUT_SWITCH` or `BUTTON` hotkey now display an amber strikethrough state matching the `Clean Wires` warning style.
+  - Hovering an overridden `<kbd>` shows which switch/button claimed that key; clicking the `<kbd>` directly selects and centers the camera on that element (cycling if multiple share the key).
+
+### Changed
+- **Decimal Scale & Clock Notation Everywhere:** Replaced fractional labels (`1/2x`, `1/4x`, `1/8x`) with decimal metric-friendly labels (**`0.5x`**, **`0.25x`**, **`0.125x`**) across `Inspector.vue`, `ModuleModal.vue`, `Sidebar.vue`, and canvas module headers (`renderer.js`), plus **`0.5 CLK`** / **`1 CLK`** in the Step menu.
+- **Root-Only Switch & Button Hotkeys (`src/core/controller.js`, `src/ui/Inspector.vue`):** Switch and button keyboard hotkeys now trigger only in the root (`main`) module so reusable submodules cannot hijack global editor shortcuts; the Inspector notes this when editing a switch inside a submodule.
+
+---
+
 ## [0.10.8] - 2026-12-31
 
 ### Added
