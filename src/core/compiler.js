@@ -7,8 +7,7 @@ import {
     analyzeWireHygiene,
 } from './geometry.js';
 import { clampDataBits, bigIntToLoHi } from './memory-format.js';
-import { STANDARD_MODULES } from '../library/index.js';
-import { EMULATORS } from '../emulators/index.js';
+import { STANDARD_MODULES, EMULATORS } from '../ics/index.js';
 
 const ERC_SIGNAL_DRIVER = 1 << 0;
 const ERC_SIGNAL_LOAD = 1 << 1;

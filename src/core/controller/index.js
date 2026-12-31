@@ -1,0 +1,407 @@
+import { isPrimitive } from '../model.js';
+import { resolveModuleDef, wouldCreateCycle } from '../geometry.js';
+import { compileProject } from '../compiler.js';
+import { STANDARD_MODULES, isStandardModule } from '../../ics/index.js';
+import { persistenceMethods } from './persistence.js';
+import { clipboardMethods } from './clipboard.js';
+import { createEmptySelection, selectionMethods } from './selection.js';
+import { moduleMethods } from './modules.js';
+import { memoryMethods } from './memory.js';
+import { simulationMethods } from './simulation.js';
+import { cameraMethods } from './camera.js';
+import { pointerMethods } from './pointer.js';
+import { keyboardMethods } from './keyboard.js';
+import { uiSnapshotMethods } from './ui-snapshot.js';
+
+export class SimulatorController {
+    constructor(onUiChange, onCursorChange = null, onMemoryTick = null, onZoomChange = null) {
+        this.onUiChange = onUiChange;
+        this.onCursorChange = onCursorChange;
+        this.onMemoryTick = onMemoryTick;
+        this.onZoomChange = onZoomChange;
+        this.canvas = null;
+        this.ctx = null;
+
+        const loaded = this._loadInitialProjectBundle();
+        this.project = loaded.project;
+        this.activeModuleId = this.project.rootModuleId;
+
+        // Ultra-dense power-of-2 grid: 8px = 1 unit at 100% zoom (64px = 8 units = 1 gate)
+        this.camera = {
+            gridSize: 8,
+            zoom: 1.0,
+            offsetX: 96,
+            offsetY: 80,
+        };
+
+        this.tool = 'select';
+        this.placeModuleId = null;
+        this.placeRotation = 0;
+        this.placeFlipX = false;
+        this.placeFlipY = false;
+        this.selection = createEmptySelection();
+        this.gridSnap = 2;
+        this.busLanes = 1;
+        this.busPitch = 1;
+        this.snapPreview = null;
+        this.wireFlipCorner = false;
+        this.showInternals = false;
+        this.xrayMaxDepth = 0; // 0 = All (unlimited, guarded safely at 64)
+        this.xrayAutoLod = true;
+        this.showModuleLabels = true;
+        this.moduleLabelPos = 'auto';
+        this.moduleLabelPlacement = 'inside';
+        this.moduleLabelSize = 1.5;
+        this.showCompLabels = true;
+        this.compLabelSide = 'top';
+        this.compLabelSize = 1.5;
+        this.showModuleBg = true;
+        this.showSwitchInternals = false;
+        this.showInputBg = true;
+        this.showScaleTags = true;
+        this.transistorFx = 'pulse'; // 'off' | 'conduction' | 'pulse'
+        this.transistorTracker = new Map();
+        this.statusMessage = '';
+
+        // Docked bottom Memory Drawer target (compId in activeModuleId)
+        this.openMemoryCompId = null;
+        this._memTickTimer = 0;
+
+        // Momentary pressed BUTTON ids (pointer or keyboard)
+        this.pressedButtons = new Set();
+        this._pointerPressedButtonId = null;
+
+        this.clipboard = null;
+        this._pasteBump = 0;
+        this.cursorGrid = { x: 0, y: 0, inside: false };
+
+        // High-speed simulation & interleaved clock state
+        this.running = true;
+        this.stepMode = 'delta';
+        this.simRate = 100000; // Default fast; supports 0.5 Δ/s slow-motion up to MAX
+        this._deltaAccum = 0;
+        this.clockHz = 2;      // 0 = Manual, >0 = target Hz, -1 = MAX (uncapped!)
+        this._clockAccum = 0;
+        this._clockVisualAngle = 0;
+        this._lastFrameTs = 0;
+        this._statsTimer = 0;
+        this._deltasSinceStat = 0;
+        this._halfEdgesSinceStat = 0;
+        this.deltasPerSec = 0;
+        this.clockActualHz = 0;
+
+        this.behavioralStates = new Map();
+        this.standalonePortStates = new Map();
+
+        if (loaded.settings) {
+            this._applyProjectSettings(loaded.settings);
+        }
+        const restoredWireStates = loaded.simState
+            ? this._restoreSimState(loaded.simState)
+            : null;
+
+        this.undoStack = [];
+        this.redoStack = [];
+
+        this._pointer = {
+            mode: null,
+            startScreenX: 0,
+            startScreenY: 0,
+            lastScreenX: 0,
+            lastScreenY: 0,
+            lastSnapGx: 0,
+            lastSnapGy: 0,
+            moved: false,
+            clickedComp: null,
+            beforeSnapshot: null,
+            marqueeAdditive: false,
+            marqueeBaseSelection: null,
+        };
+        this.wireDraft = null;
+        this.diodeDraft = null;
+        this.marquee = null;
+        this.ghost = null;
+        this._spaceDown = false;
+        this._rafId = null;
+
+        this.compilation = null;
+        this.recompile({ warmRestart: false, prevWireStateOverride: restoredWireStates });
+    }
+
+    mount(canvas) {
+        this.canvas = canvas;
+        this.ctx = canvas.getContext('2d');
+        this._resizeObserver = new ResizeObserver(() => this._resizeCanvas());
+        this._resizeObserver.observe(canvas.parentElement);
+        this._resizeCanvas();
+
+        this._bindEvents();
+        this._lastFrameTs = performance.now();
+        this._rafId = requestAnimationFrame((ts) => this._tick(ts));
+        this._emitUi();
+    }
+
+    unmount() {
+        if (this._rafId) cancelAnimationFrame(this._rafId);
+        if (this._resizeObserver) this._resizeObserver.disconnect();
+        this._unbindEvents();
+    }
+
+    _resizeCanvas() {
+        if (!this.canvas || !this.canvas.parentElement) return;
+        const rect = this.canvas.parentElement.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        this.canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+        this.canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+        this.canvas.style.width = `${rect.width}px`;
+        this.canvas.style.height = `${rect.height}px`;
+    }
+
+    getActiveModule() {
+        return resolveModuleDef(this.project, this.activeModuleId, STANDARD_MODULES);
+    }
+
+    isReadOnlyView() {
+        return isStandardModule(this.activeModuleId);
+    }
+
+    _gridTol(pxRadius) {
+        return Math.max(0.55, pxRadius / (this.camera.gridSize * this.camera.zoom));
+    }
+
+    _captureWireStatesByPos() {
+        if (!this.compilation?.engine?.wireState) return null;
+        const map = new Map();
+        const wireState = this.compilation.engine.wireState;
+        for (const [path, view] of this.compilation.instanceViews) {
+            for (const [ptKey, wid] of view.pointToEngineId) {
+                if (wid >= 0 && wid < wireState.length) {
+                    map.set(`${path}|${ptKey}`, wireState[wid]);
+                }
+            }
+        }
+        return map;
+    }
+
+    recompile({ warmRestart = true, prevWireStateOverride = null } = {}) {
+        this._releaseAllButtons();
+        const prevWireStateByPos = prevWireStateOverride || (warmRestart ? this._captureWireStatesByPos() : null);
+        this.compilation = compileProject(this.project, this.activeModuleId, {
+            behavioralStates: this.behavioralStates,
+            portTestStates: this.standalonePortStates,
+            prevWireStateByPos,
+        });
+
+        if (this.standalonePortStates.size > 0 && this.compilation?.standaloneInputPorts) {
+            for (const pid of this.standalonePortStates.keys()) {
+                if (!this.compilation.standaloneInputPorts.has(pid)) {
+                    this.standalonePortStates.delete(pid);
+                }
+            }
+        }
+
+        // Close memory drawer if its component was deleted
+        if (this.openMemoryCompId) {
+            const exists = this.getActiveModule()?.components.some((c) => c.id === this.openMemoryCompId);
+            if (!exists) this.openMemoryCompId = null;
+        }
+
+        this._saveProject();
+        this._emitUi();
+        this._emitMemorySnapshot();
+    }
+
+    _snapshot() {
+        return JSON.stringify(this.project);
+    }
+
+    _pushUndo(snap) {
+        this.undoStack.push(snap);
+        if (this.undoStack.length > 60) this.undoStack.shift();
+        this.redoStack.length = 0;
+    }
+
+    undo() {
+        if (this.undoStack.length === 0) return;
+        this.redoStack.push(this._snapshot());
+        this.project = JSON.parse(this.undoStack.pop());
+        if (!this.project.modules[this.activeModuleId]) {
+            this.activeModuleId = this.project.rootModuleId;
+        }
+        this.clearSelection();
+        this.recompile();
+    }
+
+    redo() {
+        if (this.redoStack.length === 0) return;
+        this.undoStack.push(this._snapshot());
+        this.project = JSON.parse(this.redoStack.pop());
+        if (!this.project.modules[this.activeModuleId]) {
+            this.activeModuleId = this.project.rootModuleId;
+        }
+        this.clearSelection();
+        this.recompile();
+    }
+
+    setTool(tool, moduleId = null) {
+        this.statusMessage = '';
+        if (tool === 'place' && moduleId && !isPrimitive(moduleId)) {
+            if (wouldCreateCycle(this.project, this.activeModuleId, moduleId, STANDARD_MODULES)) {
+                this.statusMessage = 'Blocked: placing that module here would create a circular reference.';
+                this._emitUi();
+                return;
+            }
+        }
+        this.tool = tool;
+        this.placeModuleId = tool === 'place' ? moduleId : null;
+        this.wireDraft = null;
+        this.diodeDraft = null;
+        this.marquee = null;
+        this.ghost = null;
+        this._emitUi();
+    }
+
+    setBusLanes(val) {
+        const n = Math.max(1, Math.min(32, Math.round(Number(val) || 1)));
+        this.busLanes = n;
+        if (this.tool !== 'wire') {
+            this.tool = 'wire';
+            this.placeModuleId = null;
+            this.ghost = null;
+        }
+        this._saveProject();
+        this._emitUi();
+    }
+
+    setBusPitch(val) {
+        const n = Math.round(Number(val) || 1);
+        this.busPitch = [1, 2, 4].includes(n) ? n : 1;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    setGridSnap(val) {
+        const n = Math.round(Number(val));
+        if (!Number.isFinite(n) || n < 1) return;
+        this.gridSnap = Math.max(1, Math.min(16, n));
+        this._saveProject();
+        this._emitUi();
+    }
+
+    toggleShowInternals() {
+        this.showInternals = !this.showInternals;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    setXrayMaxDepth(val) {
+        const n = Math.round(Number(val));
+        if (!Number.isFinite(n)) return;
+        this.xrayMaxDepth = Math.max(0, Math.min(64, n));
+        this._saveProject();
+        this._emitUi();
+    }
+
+    toggleXrayAutoLod() {
+        this.xrayAutoLod = !this.xrayAutoLod;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    toggleShowModuleLabels() {
+        this.showModuleLabels = !this.showModuleLabels;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    setModuleLabelPos(pos) {
+        const valid = ['auto', 'center', 'top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'];
+        if (!valid.includes(pos)) return;
+        this.moduleLabelPos = pos;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    setModuleLabelPlacement(placement) {
+        if (!['inside', 'outside'].includes(placement)) return;
+        this.moduleLabelPlacement = placement;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    setModuleLabelSize(val) {
+        const n = Number(val);
+        if (!Number.isFinite(n) || n <= 0) return;
+        this.moduleLabelSize = Math.max(0.5, Math.min(16, Math.round(n * 4) / 4));
+        this._saveProject();
+        this._emitUi();
+    }
+
+    toggleShowCompLabels() {
+        this.showCompLabels = !this.showCompLabels;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    setCompLabelSide(side) {
+        if (!['top', 'bottom', 'left', 'right'].includes(side)) return;
+        this.compLabelSide = side;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    setCompLabelSize(val) {
+        const n = Number(val);
+        if (!Number.isFinite(n) || n <= 0) return;
+        this.compLabelSize = Math.max(0.5, Math.min(16, Math.round(n * 4) / 4));
+        this._saveProject();
+        this._emitUi();
+    }
+
+    toggleShowModuleBg() {
+        this.showModuleBg = !this.showModuleBg;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    toggleShowSwitchInternals() {
+        this.showSwitchInternals = !this.showSwitchInternals;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    toggleShowInputBg() {
+        this.showInputBg = !this.showInputBg;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    toggleShowScaleTags() {
+        this.showScaleTags = !this.showScaleTags;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    setTransistorFx(mode) {
+        if (['off', 'conduction', 'pulse'].includes(mode)) {
+            this.transistorFx = mode;
+            this.transistorTracker.clear();
+            this._saveProject();
+            this._emitUi();
+        }
+    }
+}
+
+Object.assign(
+    SimulatorController.prototype,
+    persistenceMethods,
+    clipboardMethods,
+    selectionMethods,
+    moduleMethods,
+    memoryMethods,
+    simulationMethods,
+    cameraMethods,
+    pointerMethods,
+    keyboardMethods,
+    uiSnapshotMethods
+);

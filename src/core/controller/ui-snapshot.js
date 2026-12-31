@@ -1,0 +1,235 @@
+import { isPrimitive, getPrimitiveLayout } from '../model.js';
+import { resolveModuleDef, getModuleMetrics, getComponentWorldPins, isFreeEndpointComp } from '../geometry.js';
+import { STANDARD_MODULES, STANDARD_MODULE_LIST, isStandardModule } from '../../ics/index.js';
+
+export const uiSnapshotMethods = {
+    _computeSelectionBounds(activeMod) {
+        if (!activeMod || this._selectionCount() === 0) return null;
+        let minX = Infinity;
+        let minY = Infinity;
+        let maxX = -Infinity;
+        let maxY = -Infinity;
+        const inc = (x, y) => {
+            if (x < minX) minX = x;
+            if (y < minY) minY = y;
+            if (x > maxX) maxX = x;
+            if (y > maxY) maxY = y;
+        };
+
+        for (const c of activeMod.components) {
+            if (this.selection.components.has(c.id)) {
+                inc(c.x, c.y);
+                if (isFreeEndpointComp(c)) inc(c.x2, c.y2);
+            } else if (c.moduleId === 'DIODE') {
+                const has0 = this.selection.compEnds.has(`${c.id}:0`);
+                const has1 = this.selection.compEnds.has(`${c.id}:1`);
+                if (has0 || has1) {
+                    const pins = getComponentWorldPins(c, this.project, STANDARD_MODULES);
+                    if (has0 && pins[0]) inc(pins[0].wx, pins[0].wy);
+                    if (has1 && pins[1]) inc(pins[1].wx, pins[1].wy);
+                }
+            }
+        }
+        for (const w of activeMod.wires) {
+            if (this.selection.wires.has(w.id)) {
+                inc(w.x1, w.y1);
+                inc(w.x2, w.y2);
+            } else {
+                if (this.selection.wireEnds.has(`${w.id}:1`)) inc(w.x1, w.y1);
+                if (this.selection.wireEnds.has(`${w.id}:2`)) inc(w.x2, w.y2);
+            }
+        }
+        if (!Number.isFinite(minX)) return null;
+        return { minX, minY, maxX, maxY, width: maxX - minX, height: maxY - minY };
+    },
+
+    getUiSnapshot() {
+        const activeMod = this.getActiveModule();
+        let selectedComponent = null;
+        let selectedModuleDef = null;
+        let selectedModuleSize = null;
+        let selectedWire = null;
+
+        if (
+            this.selection.components.size === 1 &&
+            this.selection.compEnds.size === 0 &&
+            this.selection.wires.size === 0 &&
+            this.selection.wireEnds.size === 0 &&
+            activeMod
+        ) {
+            const [compId] = this.selection.components;
+            const c = activeMod.components.find((item) => item.id === compId);
+            if (c) {
+                const primLayout = isPrimitive(c.moduleId) ? getPrimitiveLayout(c) : null;
+                const freeDiode = isFreeEndpointComp(c);
+                const freeLen = freeDiode ? Math.hypot(c.x2 - c.x, c.y2 - c.y) : null;
+                const freeAngleDeg = freeDiode
+                    ? Math.round((Math.atan2(c.y2 - c.y, c.x2 - c.x) * 180) / Math.PI)
+                    : null;
+                selectedComponent = {
+                    ...c,
+                    props: { ...(c.props || {}) },
+                    isPrimitive: isPrimitive(c.moduleId),
+                    isFreeEndpoint: freeDiode,
+                    diodeSpan: freeDiode
+                        ? {
+                            length: Number(freeLen.toFixed(2)),
+                            angleDeg: freeAngleDeg,
+                        }
+                        : null,
+                    layoutSize: primLayout
+                        ? {
+                            width: primLayout.width,
+                            height: primLayout.height,
+                            minW: primLayout.minW ?? primLayout.width,
+                            minH: primLayout.minH ?? primLayout.height,
+                            pinPitch: primLayout.pinPitch ?? null,
+                            lead: primLayout.lead ?? null,
+                            radiusUnits: primLayout.radiusUnits ?? null,
+                            scale: primLayout.scale ?? null,
+                            isCustomBox: !!primLayout.isCustomBox,
+                        }
+                        : null,
+                    worldPins: getComponentWorldPins(c, this.project, STANDARD_MODULES).map((p) => ({
+                        name: p.name,
+                        x: p.wx,
+                        y: p.wy,
+                    })),
+                };
+                if (!selectedComponent.isPrimitive) {
+                    selectedModuleDef = resolveModuleDef(this.project, c.moduleId, STANDARD_MODULES);
+                    if (selectedModuleDef) {
+                        const m = getModuleMetrics(selectedModuleDef, this.project, c.scaleShift, STANDARD_MODULES);
+                        selectedModuleSize = { width: m.width, height: m.height, div: m.div, scale: m.scale, shift: m.shift };
+                    }
+                }
+            }
+        } else if (
+            this.selection.components.size === 0 &&
+            this.selection.compEnds.size === 0 &&
+            this.selection.wires.size === 1 &&
+            this.selection.wireEnds.size === 0 &&
+            activeMod
+        ) {
+            const [wireId] = this.selection.wires;
+            const w = activeMod.wires.find((item) => item.id === wireId);
+            if (w) {
+                selectedWire = {
+                    ...w,
+                    length: Math.abs(w.x2 - w.x1) + Math.abs(w.y2 - w.y1),
+                };
+            }
+        }
+
+        const modules = Object.values(this.project.modules).map((m) => ({
+            id: m.id,
+            name: m.name,
+            isRoot: m.id === this.project.rootModuleId,
+            isStandard: false,
+            defaultScaleShift: m.defaultScaleShift ?? 0,
+            emulatorId: m.emulatorId || '',
+            componentCount: m.components.length,
+        }));
+
+        const standardModules = STANDARD_MODULE_LIST.map((m) => ({
+            id: m.id,
+            name: m.name,
+            category: m.category,
+            isStandard: true,
+            defaultScaleShift: m.defaultScaleShift ?? 0,
+            emulatorId: m.emulatorId || '',
+        }));
+
+        const activeStandardModule = isStandardModule(this.activeModuleId)
+            ? STANDARD_MODULES[this.activeModuleId]
+            : null;
+
+        const engine = this.compilation?.engine;
+        const hygiene = this.compilation?.wireHygiene || { overlaps: [], redundantSplits: [] };
+        const hotkeyOverrides = {};
+        if (this.activeModuleId === this.project.rootModuleId && activeMod) {
+            for (const c of activeMod.components) {
+                if ((c.moduleId === 'INPUT_SWITCH' || c.moduleId === 'BUTTON') && c.props?.hotkey) {
+                    const hk = String(c.props.hotkey).toLowerCase();
+                    if (hk.length === 1) {
+                        if (!hotkeyOverrides[hk]) hotkeyOverrides[hk] = [];
+                        hotkeyOverrides[hk].push({
+                            id: c.id,
+                            label: c.props?.label || '',
+                            moduleId: c.moduleId,
+                        });
+                    }
+                }
+            }
+        }
+
+        return {
+            modules,
+            standardModules,
+            activeStandardModule,
+            isReadOnlyView: this.isReadOnlyView(),
+            activeModuleId: this.activeModuleId,
+            isSubmoduleView: this.activeModuleId !== this.project.rootModuleId,
+            tool: this.tool,
+            placeModuleId: this.placeModuleId,
+            busLanes: this.busLanes,
+            busPitch: this.busPitch,
+            running: this.running,
+            stepMode: this.stepMode,
+            simRate: this.simRate,
+            gridSnap: this.gridSnap,
+            clockHz: this.clockHz,
+            clockCount: this.compilation?.clocks?.length || 0,
+            hotkeyOverrides,
+            showInternals: this.showInternals,
+            xrayMaxDepth: this.xrayMaxDepth,
+            xrayAutoLod: this.xrayAutoLod,
+            showModuleLabels: this.showModuleLabels,
+            moduleLabelPos: this.moduleLabelPos,
+            moduleLabelPlacement: this.moduleLabelPlacement,
+            moduleLabelSize: this.moduleLabelSize,
+            showCompLabels: this.showCompLabels,
+            compLabelSide: this.compLabelSide,
+            compLabelSize: this.compLabelSize,
+            showModuleBg: this.showModuleBg,
+            showSwitchInternals: this.showSwitchInternals,
+            showInputBg: this.showInputBg,
+            showScaleTags: this.showScaleTags,
+            transistorFx: this.transistorFx,
+            openMemoryCompId: this.openMemoryCompId,
+            canUndo: this.undoStack.length > 0,
+            canRedo: this.redoStack.length > 0,
+            hasClipboard: !!this.clipboard,
+            wireIssuesCount: hygiene.overlaps.length + hygiene.redundantSplits.length,
+            wireOverlapsCount: hygiene.overlaps.length,
+            wireSplitsCount: hygiene.redundantSplits.length,
+            selectionSummary: {
+                total: this._selectionCount(),
+                components: this.selection.components.size,
+                compEnds: this.selection.compEnds.size,
+                wires: this.selection.wires.size,
+                wireEnds: this.selection.wireEnds.size,
+                bounds: this._computeSelectionBounds(activeMod),
+            },
+            selectedComponent,
+            selectedModuleDef,
+            selectedModuleSize,
+            selectedWire,
+            statusMessage: this.statusMessage,
+            ercErrors: this.compilation?.ercErrors || [],
+            stats: {
+                ...(this.compilation?.stats || { wires: 0, diodes: 0, inverters: 0, roms: 0, rams: 0, emulated: 0 }),
+                deltasPerSec: this.deltasPerSec,
+                clockActualHz: this.clockActualHz,
+                activeQueue: engine?.activeCount || 0,
+                isOscillating: !!engine?.isOscillating,
+                isPropagating: (engine?.activeCount || 0) > 0 && !engine?.isOscillating,
+                lastSettleDeltas: engine?.lastSettleDeltas || 0,
+            },
+        };
+    },
+
+    _emitUi() {
+        if (this.onUiChange) this.onUiChange(this.getUiSnapshot());
+    },
+};

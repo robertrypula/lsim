@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, watch } from 'vue';
-import { EMULATORS, listEmulators } from '../emulators/index.js';
+import { EMULATORS, listEmulators } from '../ics/index.js';
 import {
     MIN_MODULE_SCALE_SHIFT,
     MAX_MODULE_SCALE_SHIFT,
@@ -116,7 +116,7 @@ function submit() {
             </div>
 
             <div class="field">
-                <label>Optional Fast Behavioral Emulator (src/emulators/*.js)</label>
+                <label>Optional Fast Behavioral Emulator (src/ics/*/*.js)</label>
                 <select v-model="emulatorId" class="select">
                     <option value="">None (Gate-level flattening only)</option>
                     <option v-for="e in emulators" :key="e.id" :value="e.id">

@@ -1,8 +1,7 @@
 import { isPrimitive, getPrimitiveLayout, getDisplayColor } from './model.js';
 import { resolveModuleDef, getModuleMetrics, getComponentWorldPins, getComponentWorldBounds, isFreeEndpointComp, transformOffset, inverseTransformOffset, buildBusWireSegments, formatScaleMultiplier } from './geometry.js';
 import { formatWord, clampDataBits } from './memory-format.js';
-import { STANDARD_MODULES } from '../library/index.js';
-import { EMULATORS } from '../emulators/index.js';
+import { STANDARD_MODULES, EMULATORS } from '../ics/index.js';
 
 const COLOR_HIGH = '#22c55e';
 const COLOR_LOW = '#475569';

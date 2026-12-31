@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { PRIMITIVES } from '../core/model.js';
-import { SimulatorController } from '../core/controller.js';
+import { SimulatorController } from '../core/controller/index.js';
 import { useScrollFade } from './use-scroll-fade.js';
 import { getHotkeyOverride, formatHotkeyOverrideTitle } from './hotkey-helpers.js';
 import { isNetlifyDeploy } from './deploy-env.js';

@@ -2,6 +2,28 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.19] - 2026-12-31
+
+### Changed (Architecture Refactor — Pass A, Behavior-Identical)
+- **Modularized `SimulatorController` (`src/core/controller/*`):**
+  - Split the 3,034-line `src/core/controller.js` into 10 focused domain modules composed cleanly onto `SimulatorController.prototype`:
+    - `index.js` (core state, lifecycle, undo/redo, recompile, tool/view settings)
+    - `persistence.js` (`localStorage` v10 bundle, settings/simState serialization, JSON import/export)
+    - `clipboard.js` (copy/paste/duplicate, cross-tab `localStorage` clipboard, custom module bundling)
+    - `selection.js` (selection helpers, move/rotate/flip/nudge/delete, geometry finalization, wire hygiene)
+    - `modules.js` (open/create/fork/edit/delete modules, emulator port generation, instance creation)
+    - `memory.js` (live ROM/RAM drawer snapshots, access-heat trail decay, word edit, hex import/clear)
+    - `simulation.js` (interleaved `_tick()` loop, Run/Pause, Delta/Clock stepping, clock phase & stats)
+    - `camera.js` (zoom, reset/fit view, hotkey-override camera focus)
+    - `pointer.js` (canvas pointer/wheel handlers, magnetic pin snap, marquee box selection, drag/wire/diode drafts)
+    - `keyboard.js` (keyboard shortcuts, momentary push-button hold/release, user switch hotkeys)
+    - `ui-snapshot.js` (`getUiSnapshot()`, selection bounds, hotkey-conflict scan)
+- **Unified Standard ICs & Emulators (`src/ics/*`):**
+  - Merged the 1:1 `src/library/*` and `src/emulators/*` directories into a single shallow category layout under `src/ics/{gates,mux,storage,arithmetic}/*` where each IC file exports both its discrete DTL schematic (`create(lib)`) and behavioral `emulator`.
+  - Consolidated `STANDARD_MODULES`, `STANDARD_MODULE_LIST`, `isStandardModule`, `EMULATORS`, and `listEmulators` into `src/ics/index.js`.
+
+---
+
 ## [0.10.18] - 2026-12-31
 
 ### Added
