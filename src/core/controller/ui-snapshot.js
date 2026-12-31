@@ -121,24 +121,62 @@ export const uiSnapshotMethods = {
             }
         }
 
-        const modules = Object.values(this.project.modules).map((m) => ({
-            id: m.id,
-            name: m.name,
-            isRoot: m.id === this.project.rootModuleId,
-            isStandard: false,
-            defaultScaleShift: m.defaultScaleShift ?? 0,
-            emulatorId: m.emulatorId || '',
-            componentCount: m.components.length,
-        }));
+        // Count direct placements of every custom module and Standard IC across all user schematics
+        const usageMap = new Map();
+        for (const owner of Object.values(this.project.modules)) {
+            const perOwner = new Map();
+            for (const c of owner.components) {
+                if (isPrimitive(c.moduleId)) continue;
+                perOwner.set(c.moduleId, (perOwner.get(c.moduleId) || 0) + 1);
+            }
+            for (const [targetId, cnt] of perOwner.entries()) {
+                let entry = usageMap.get(targetId);
+                if (!entry) {
+                    entry = { count: 0, usedBy: [] };
+                    usageMap.set(targetId, entry);
+                }
+                entry.count += cnt;
+                entry.usedBy.push({ id: owner.id, name: owner.name, count: cnt });
+            }
+        }
 
-        const standardModules = STANDARD_MODULE_LIST.map((m) => ({
-            id: m.id,
-            name: m.name,
-            category: m.category,
-            isStandard: true,
-            defaultScaleShift: m.defaultScaleShift ?? 0,
-            emulatorId: m.emulatorId || '',
-        }));
+        const modules = Object.values(this.project.modules).map((m) => {
+            const u = usageMap.get(m.id);
+            return {
+                id: m.id,
+                name: m.name,
+                isRoot: m.id === this.project.rootModuleId,
+                isStandard: false,
+                defaultScaleShift: m.defaultScaleShift ?? 0,
+                emulatorId: m.emulatorId || '',
+                componentCount: m.components.length,
+                usageCount: u ? u.count : 0,
+                usedBy: u ? u.usedBy : [],
+            };
+        });
+
+        const standardModules = STANDARD_MODULE_LIST.map((m) => {
+            const u = usageMap.get(m.id);
+            return {
+                id: m.id,
+                name: m.name,
+                category: m.category,
+                isStandard: true,
+                defaultScaleShift: m.defaultScaleShift ?? 0,
+                emulatorId: m.emulatorId || '',
+                usageCount: u ? u.count : 0,
+                usedBy: u ? u.usedBy : [],
+            };
+        });
+
+        if (selectedModuleDef) {
+            const u = usageMap.get(selectedModuleDef.id);
+            selectedModuleDef = {
+                ...selectedModuleDef,
+                usageCount: u ? u.count : 0,
+                usedBy: u ? u.usedBy : [],
+            };
+        }
 
         const activeStandardModule = isStandardModule(this.activeModuleId)
             ? STANDARD_MODULES[this.activeModuleId]

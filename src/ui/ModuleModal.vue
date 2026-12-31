@@ -22,8 +22,11 @@ const name = ref('');
 const defaultScaleShift = ref(0);
 const emulatorId = ref('');
 const autoPorts = ref(true);
+const confirmDeleteInUse = ref(false);
 
 const selectedEmulator = computed(() => (emulatorId.value ? EMULATORS[emulatorId.value] : null));
+const usageCount = computed(() => props.moduleData?.usageCount || 0);
+const usedByList = computed(() => props.moduleData?.usedBy || []);
 const scaleMultiplier = computed(() => moduleScaleFromShift(defaultScaleShift.value));
 const scaleLabel = computed(() => formatScaleMultiplier(scaleMultiplier.value));
 const scaleDescription = computed(() => {
@@ -37,6 +40,7 @@ watch(
     () => [props.open, props.moduleData, props.mode],
     () => {
         if (!props.open) return;
+        confirmDeleteInUse.value = false;
         if (props.mode === 'edit' && props.moduleData) {
             name.value = props.moduleData.name;
             defaultScaleShift.value = clampModuleScaleShift(props.moduleData.defaultScaleShift ?? 0);
@@ -64,6 +68,15 @@ function submit() {
         emulatorId: emulatorId.value,
         autoPorts: autoPorts.value,
     });
+}
+
+function requestDelete() {
+    if (!props.moduleData?.id) return;
+    if (usageCount.value > 0 && !confirmDeleteInUse.value) {
+        confirmDeleteInUse.value = true;
+        return;
+    }
+    emit('delete', { id: props.moduleData.id, force: true });
 }
 </script>
 
@@ -145,17 +158,51 @@ function submit() {
                 </button>
             </div>
 
+            <!-- Usage summary in Edit mode -->
+            <div v-if="mode === 'edit' && moduleData && !moduleData.isRoot" class="usage-box" :class="{ 'in-use': usageCount > 0 }">
+                <div class="usage-head">
+                    <strong>Usage</strong>
+                    <span class="usage-pill">
+                        {{ usageCount === 0 ? 'Unused' : `${usageCount} instance${usageCount === 1 ? '' : 's'}` }}
+                    </span>
+                </div>
+                <div v-if="usageCount > 0" class="usage-where">
+                    Placed in:
+                    <span v-for="(u, idx) in usedByList" :key="u.id">
+                        <code>{{ u.name }}</code> ({{ u.count }}){{ idx < usedByList.length - 1 ? ', ' : '' }}
+                    </span>
+                </div>
+                <div v-else class="usage-where">
+                    Not currently placed in any schematic — safe to delete.
+                </div>
+            </div>
+
+            <!-- Inline confirmation warning before deleting an in-use module -->
+            <div v-if="confirmDeleteInUse && usageCount > 0" class="delete-warn">
+                <div class="delete-warn-text">
+                    <strong>Module is in use!</strong> Deleting <code>{{ moduleData?.name }}</code> will also remove
+                    <strong>{{ usageCount }}</strong> placed instance{{ usageCount === 1 ? '' : 's' }} from your circuit (Ctrl+Z to undo).
+                </div>
+                <div class="delete-warn-actions">
+                    <button type="button" class="btn" @click="confirmDeleteInUse = false">Keep Module</button>
+                    <button type="button" class="btn danger" @click="requestDelete">
+                        Delete &amp; Remove {{ usageCount }} Instance{{ usageCount === 1 ? '' : 's' }}
+                    </button>
+                </div>
+            </div>
+
             <div class="modal-actions">
                 <button
-                    v-if="mode === 'edit' && moduleData && !moduleData.isRoot"
+                    v-if="mode === 'edit' && moduleData && !moduleData.isRoot && !confirmDeleteInUse"
+                    type="button"
                     class="btn danger"
-                    @click="emit('delete', moduleData.id)"
+                    @click="requestDelete"
                 >
                     Delete Module
                 </button>
                 <div class="spacer"></div>
-                <button class="btn" @click="emit('close')">Cancel</button>
-                <button class="btn primary" @click="submit">
+                <button type="button" class="btn" @click="emit('close')">Cancel</button>
+                <button type="button" class="btn primary" @click="submit">
                     {{ mode === 'edit' ? 'Save Changes' : 'Create Module' }}
                 </button>
             </div>
@@ -278,6 +325,68 @@ function submit() {
     color: var(--text);
     margin-top: 3px;
     cursor: pointer;
+}
+.usage-box {
+    background: #0f172a;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 11px;
+    color: var(--muted);
+}
+.usage-box.in-use {
+    border-color: rgba(56, 189, 248, 0.38);
+}
+.usage-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--text);
+}
+.usage-pill {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.14);
+    color: #cbd5e1;
+}
+.usage-box.in-use .usage-pill {
+    background: rgba(56, 189, 248, 0.16);
+    color: #bae6fd;
+}
+.usage-where {
+    line-height: 1.4;
+}
+.usage-where code {
+    color: #e2e8f0;
+    font-family: 'JetBrains Mono', monospace;
+}
+.delete-warn {
+    background: rgba(239, 68, 68, 0.12);
+    border: 1px solid rgba(239, 68, 68, 0.52);
+    border-radius: 6px;
+    padding: 9px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.delete-warn-text {
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: #fecaca;
+}
+.delete-warn-text code {
+    color: #fff;
+    font-family: 'JetBrains Mono', monospace;
+}
+.delete-warn-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
 }
 .modal-actions {
     display: flex;

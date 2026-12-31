@@ -1,0 +1,190 @@
+<script setup>
+import { ref, watch } from 'vue';
+
+const props = defineProps({
+    statusMessage: { type: String, default: '' },
+    ercErrors: { type: Array, default: () => [] },
+});
+
+const emit = defineEmits(['dismissStatus']);
+
+const ercCollapsed = ref(false);
+
+watch(
+    () => props.ercErrors.length,
+    (next, prev) => {
+        if (next > prev) {
+            ercCollapsed.value = false;
+        }
+    }
+);
+</script>
+
+<template>
+    <div v-if="statusMessage || ercErrors.length > 0" class="canvas-notifs" aria-live="polite">
+        <!-- ERC Errors Panel (red, collapsible, clamped to LOW) -->
+        <div v-if="ercErrors.length > 0" class="notif-card erc-card" :class="{ collapsed: ercCollapsed }">
+            <button
+                class="erc-head"
+                :aria-expanded="!ercCollapsed"
+                :title="ercCollapsed ? 'Expand ERC errors' : 'Collapse ERC errors'"
+                @click="ercCollapsed = !ercCollapsed"
+            >
+                <span class="erc-head-left">
+                    <svg class="notif-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M8 2L14.5 13.5H1.5L8 2z" />
+                        <line x1="8" y1="6.2" x2="8" y2="9.4" />
+                        <circle cx="8" cy="11.5" r="0.6" fill="currentColor" stroke="none" />
+                    </svg>
+                    <span class="erc-title">ERC Errors ({{ ercErrors.length }}) — Clamped to LOW</span>
+                </span>
+                <span class="erc-chevron">{{ ercCollapsed ? '▸' : '▾' }}</span>
+            </button>
+
+            <div v-if="!ercCollapsed" class="erc-list">
+                <div v-for="(err, idx) in ercErrors" :key="idx" class="erc-item">
+                    <span class="erc-scope">[{{ err.scope }}]</span> {{ err.message }}
+                </div>
+            </div>
+        </div>
+
+        <!-- Yellow Status Notification Toast -->
+        <div v-if="statusMessage" class="notif-card status-card">
+            <svg class="notif-icon status-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="8" cy="8" r="6" />
+                <line x1="8" y1="5.2" x2="8" y2="8.4" />
+                <circle cx="8" cy="10.9" r="0.65" fill="currentColor" stroke="none" />
+            </svg>
+            <span class="status-text">{{ statusMessage }}</span>
+            <button
+                class="dismiss-btn"
+                title="Dismiss notification"
+                aria-label="Dismiss notification"
+                @click="emit('dismissStatus')"
+            >
+                ×
+            </button>
+        </div>
+    </div>
+</template>
+
+<style scoped>
+.canvas-notifs {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 16;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    max-width: min(360px, calc(100% - 24px));
+    pointer-events: none;
+}
+.notif-card {
+    pointer-events: auto;
+    width: 100%;
+    border-radius: 7px;
+    box-shadow: 0 8px 24px rgba(2, 6, 23, 0.65);
+    backdrop-filter: blur(8px);
+}
+.notif-icon {
+    flex-shrink: 0;
+    display: block;
+}
+.erc-card {
+    background: rgba(35, 13, 20, 0.92);
+    border: 1px solid rgba(239, 68, 68, 0.58);
+    overflow: hidden;
+}
+.erc-head {
+    width: 100%;
+    background: transparent;
+    border: none;
+    padding: 7px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+    color: #fca5a5;
+    text-align: left;
+    transition: background 0.12s;
+}
+.erc-head:hover {
+    background: rgba(239, 68, 68, 0.12);
+}
+.erc-head-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+.erc-title {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    white-space: nowrap;
+}
+.erc-chevron {
+    font-size: 10px;
+    color: #f87171;
+    flex-shrink: 0;
+}
+.erc-list {
+    padding: 6px 10px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    max-height: 180px;
+    overflow-y: auto;
+    border-top: 1px solid rgba(239, 68, 68, 0.22);
+}
+.erc-item {
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: #fecaca;
+}
+.erc-scope {
+    font-family: 'JetBrains Mono', monospace;
+    color: #f87171;
+    font-weight: 700;
+}
+.status-card {
+    background: rgba(34, 24, 11, 0.92);
+    border: 1px solid rgba(245, 158, 11, 0.58);
+    color: #fde68a;
+    padding: 7px 8px 7px 10px;
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    font-size: 11.5px;
+    line-height: 1.38;
+}
+.status-icon {
+    color: #fbbf24;
+    margin-top: 1px;
+}
+.status-text {
+    flex: 1;
+    min-width: 0;
+}
+.dismiss-btn {
+    background: transparent;
+    border: none;
+    color: #fcd34d;
+    font-size: 15px;
+    line-height: 1;
+    padding: 0 3px;
+    cursor: pointer;
+    border-radius: 3px;
+    flex-shrink: 0;
+    opacity: 0.78;
+}
+.dismiss-btn:hover {
+    opacity: 1;
+    background: rgba(245, 158, 11, 0.22);
+    color: #fef3c7;
+}
+</style>

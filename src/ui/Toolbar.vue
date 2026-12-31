@@ -461,7 +461,7 @@ function handleFile(e) {
                         <span v-else-if="ui.stats.isPropagating" class="pill info" title="Wave propagating in slow motion">
                             WAVE
                         </span>
-                        <span v-if="ui.ercErrors.length > 0" class="pill err" title="Illegal DTL wiring clamped to 0">
+                        <span v-if="ui.ercErrors.length > 0" class="pill err" title="Illegal DTL wiring clamped to LOW">
                             ERC: {{ ui.ercErrors.length }}
                         </span>
                         <button

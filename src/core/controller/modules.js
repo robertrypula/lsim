@@ -112,8 +112,35 @@ export const moduleMethods = {
         this.recompile();
     },
 
-    deleteModule(moduleId) {
-        if (moduleId === this.project.rootModuleId) return;
+    getModuleUsage(moduleId) {
+        let count = 0;
+        const usedBy = [];
+        for (const mod of Object.values(this.project.modules)) {
+            let localCount = 0;
+            for (const c of mod.components) {
+                if (c.moduleId === moduleId) localCount++;
+            }
+            if (localCount > 0) {
+                count += localCount;
+                usedBy.push({ id: mod.id, name: mod.name, count: localCount });
+            }
+        }
+        return { count, usedBy };
+    },
+
+    deleteModule(moduleId, { force = false } = {}) {
+        if (moduleId === this.project.rootModuleId) return false;
+        const target = this.project.modules[moduleId];
+        if (!target) return false;
+
+        const usage = this.getModuleUsage(moduleId);
+        if (usage.count > 0 && !force) {
+            const where = usage.usedBy.map((u) => `${u.name} (${u.count})`).join(', ');
+            this.statusMessage = `Cannot delete "${target.name}" — used ${usage.count} time(s) in ${where}.`;
+            this._emitUi();
+            return false;
+        }
+
         this._pushUndo(this._snapshot());
         delete this.project.modules[moduleId];
         for (const mod of Object.values(this.project.modules)) {
@@ -122,8 +149,17 @@ export const moduleMethods = {
         if (this.activeModuleId === moduleId) {
             this.activeModuleId = this.project.rootModuleId;
         }
+        if (this.tool === 'place' && this.placeModuleId === moduleId) {
+            this.tool = 'select';
+            this.placeModuleId = null;
+            this.ghost = null;
+        }
         this.clearSelection();
+        this.statusMessage = usage.count > 0
+            ? `Deleted "${target.name}" and removed ${usage.count} placed instance(s) (Ctrl+Z to undo).`
+            : `Deleted module "${target.name}" (Ctrl+Z to undo).`;
         this.recompile({ warmRestart: false });
+        return true;
     },
 
     _createInstance(moduleId, x, y, rotation, flipX = this.placeFlipX, flipY = this.placeFlipY) {

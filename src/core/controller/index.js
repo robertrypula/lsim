@@ -169,6 +169,12 @@ export class SimulatorController {
         return Math.max(0.55, pxRadius / (this.camera.gridSize * this.camera.zoom));
     }
 
+    clearStatusMessage() {
+        if (!this.statusMessage) return;
+        this.statusMessage = '';
+        this._emitUi();
+    }
+
     _captureWireStatesByPos() {
         if (!this.compilation?.engine?.wireState) return null;
         const map = new Map();

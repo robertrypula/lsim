@@ -75,6 +75,12 @@ watch(
     { deep: true }
 );
 
+function formatUsageTitle(m) {
+    if (!m.usageCount) return 'Unused in project';
+    const where = (m.usedBy || []).map((u) => `${u.name} (${u.count})`).join(', ');
+    return `Used ${m.usageCount} time${m.usageCount === 1 ? '' : 's'}: ${where}`;
+}
+
 const scrollRef = ref(null);
 const { fadeStart, fadeEnd, update: updateFade } = useScrollFade(scrollRef, 'y');
 
@@ -274,10 +280,15 @@ defineExpose({ focusSearch });
                                     <circle cx="10.2" cy="7" r="1.7" fill="currentColor" stroke="none" />
                                 </svg>
                                 <!-- SEVEN_SEG -->
-                                <svg v-else-if="p.id === 'SEVEN_SEG'" viewBox="0 0 18 14" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
-                                    <rect x="4" y="1.2" width="10" height="11.6" rx="1.6" stroke-opacity="0.55" />
-                                    <polyline points="6.8,3.6 11.2,3.6 11.2,7 6.8,7 6.8,10.4 11.2,10.4" />
-                                    <line x1="11.2" y1="7" x2="11.2" y2="10.4" />
+                                <svg v-else-if="p.id === 'SEVEN_SEG'" viewBox="0 0 18 14" width="18" height="14" fill="none" stroke="currentColor" stroke-linecap="round">
+                                    <rect x="3.8" y="1" width="10.4" height="12" rx="1.5" stroke-width="1.15" stroke-opacity="0.5" fill="rgba(56,189,248,0.08)" />
+                                    <line x1="6.4" y1="3.9" x2="6.4" y2="6.2" stroke-width="1.3" stroke-opacity="0.24" />
+                                    <line x1="6.4" y1="7.8" x2="6.4" y2="10.1" stroke-width="1.3" stroke-opacity="0.24" />
+                                    <line x1="7.3" y1="3.1" x2="10.7" y2="3.1" stroke-width="1.35" />
+                                    <line x1="11.6" y1="3.9" x2="11.6" y2="6.2" stroke-width="1.35" />
+                                    <line x1="7.3" y1="7" x2="10.7" y2="7" stroke-width="1.35" />
+                                    <line x1="11.6" y1="7.8" x2="11.6" y2="10.1" stroke-width="1.35" />
+                                    <line x1="7.3" y1="10.9" x2="10.7" y2="10.9" stroke-width="1.35" />
                                 </svg>
                                 <!-- BUS_DISPLAY -->
                                 <svg v-else-if="p.id === 'BUS_DISPLAY'" viewBox="0 0 18 14" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.25">
@@ -352,10 +363,31 @@ defineExpose({ focusSearch });
                                     </svg>
                                 </span>
                                 <span class="label">{{ m.name }}</span>
+                                <span v-if="m.usageCount > 0" class="usage-tag" :title="formatUsageTitle(m)">×{{ m.usageCount }}</span>
                                 <span v-if="m.defaultScaleShift !== 0" class="scale-tag">{{ formatScaleMultiplier(moduleScaleFromShift(m.defaultScaleShift)) }}</span>
                             </button>
-                            <button class="icon-btn" title="Open schematic" @click="emit('openModule', m.id)">Edit</button>
-                            <button class="icon-btn" title="Module settings" @click="emit('editModule', m)">⚙</button>
+                            <button
+                                class="icon-btn"
+                                title="Edit schematic"
+                                aria-label="Edit schematic"
+                                @click="emit('openModule', m.id)"
+                            >
+                                <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M11.3 2.5l2.2 2.2-7.8 7.8-2.9.7.7-2.9 7.8-7.8z" />
+                                    <path d="M9.8 4l2.2 2.2" />
+                                </svg>
+                            </button>
+                            <button
+                                class="icon-btn"
+                                title="Module settings"
+                                aria-label="Module settings"
+                                @click="emit('editModule', m)"
+                            >
+                                <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="8" cy="8" r="2.2" />
+                                    <path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1" />
+                                </svg>
+                            </button>
                         </div>
                         <div v-if="filteredCustomModules.length === 0" class="empty-hint">
                             No custom modules yet. Click "+ New" or Fork a Standard IC.
@@ -411,20 +443,32 @@ defineExpose({ focusSearch });
                                         </svg>
                                     </span>
                                     <span class="label">{{ m.name }}</span>
+                                    <span v-if="m.usageCount > 0" class="usage-tag" :title="formatUsageTitle(m)">×{{ m.usageCount }}</span>
                                 </button>
                                 <button
                                     class="icon-btn"
-                                    title="Inspect discrete DTL internals (read-only)"
+                                    title="View discrete DTL internals (read-only)"
+                                    aria-label="View internals"
                                     @click="emit('openModule', m.id)"
                                 >
-                                    View
+                                    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M1.5 8s2.4-4.2 6.5-4.2S14.5 8 14.5 8s-2.4 4.2-6.5 4.2S1.5 8 1.5 8z" />
+                                        <circle cx="8" cy="8" r="1.9" />
+                                    </svg>
                                 </button>
                                 <button
                                     class="icon-btn"
-                                    title="Copy into My Modules to customize"
+                                    title="Fork into My Modules to customize"
+                                    aria-label="Fork into My Modules"
                                     @click="emit('forkStandard', m.id)"
                                 >
-                                    Fork
+                                    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <circle cx="4.5" cy="3.5" r="1.7" />
+                                        <circle cx="11.5" cy="3.5" r="1.7" />
+                                        <circle cx="8" cy="12.5" r="1.7" />
+                                        <path d="M4.5 5.2v1.3c0 1.4 1.2 2 3.5 2s3.5-.6 3.5-2V5.2" />
+                                        <line x1="8" y1="8.5" x2="8" y2="10.8" />
+                                    </svg>
                                 </button>
                             </div>
                         </div>
@@ -435,9 +479,6 @@ defineExpose({ focusSearch });
                     No components match "{{ searchQuery }}".
                 </div>
 
-                <div v-if="ui.statusMessage" class="status-warn">
-                    {{ ui.statusMessage }}
-                </div>
             </div>
         </div>
     </aside>
@@ -699,6 +740,18 @@ defineExpose({ focusSearch });
     white-space: nowrap;
     font-size: 12px;
 }
+.usage-tag {
+    font-size: 10px;
+    font-weight: 600;
+    color: #93c5fd;
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 999px;
+    padding: 0 5px;
+    line-height: 15px;
+    font-family: 'JetBrains Mono', monospace;
+    flex-shrink: 0;
+}
 .scale-tag {
     font-size: 10px;
     color: var(--muted);
@@ -710,17 +763,23 @@ defineExpose({ focusSearch });
     gap: 3px;
 }
 .icon-btn {
+    width: 25px;
     background: var(--panel);
     border: 1px solid var(--border);
     border-radius: 5px;
-    padding: 0 5px;
-    font-size: 11px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
     cursor: pointer;
     color: var(--muted);
+    transition: color 0.12s, border-color 0.12s, background 0.12s;
 }
 .icon-btn:hover {
     color: var(--text);
     border-color: #475569;
+    background: #253349;
 }
 .btn.tiny {
     padding: 2px 7px;
@@ -734,15 +793,5 @@ defineExpose({ focusSearch });
 .empty-hint.center {
     text-align: center;
     padding: 12px 6px;
-}
-.status-warn {
-    margin: 8px 8px 0;
-    background: rgba(245, 158, 11, 0.14);
-    border: 1px solid rgba(245, 158, 11, 0.5);
-    color: #fde68a;
-    border-radius: 5px;
-    padding: 6px 8px;
-    font-size: 11px;
-    line-height: 1.35;
 }
 </style>

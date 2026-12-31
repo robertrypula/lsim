@@ -213,6 +213,10 @@ function resetDims() {
                         <span>Size</span>
                         <code>{{ ui.selectedModuleSize.width }}×{{ ui.selectedModuleSize.height }}</code>
                     </div>
+                    <div v-if="!ui.selectedComponent.isPrimitive && ui.selectedModuleDef">
+                        <span>Used</span>
+                        <code>{{ ui.selectedModuleDef.usageCount ?? 0 }}×</code>
+                    </div>
                     <div v-else-if="ui.selectedComponent.layoutSize && isBoxResizablePrim">
                         <span>Size</span>
                         <code>{{ ui.selectedComponent.layoutSize.width }}×{{ ui.selectedComponent.layoutSize.height }}</code>
@@ -350,8 +354,8 @@ function resetDims() {
                         :value="ui.selectedComponent.props?.activeHigh !== false ? 'high' : 'low'"
                         @change="emit('updateComp', { props: { activeHigh: $event.target.value === 'high' } })"
                     >
-                        <option value="high">Pulse 1 (rests at 0)</option>
-                        <option value="low">Pulse 0 (rests at 1 / Active-Low)</option>
+                        <option value="high">Pulse HIGH (rests LOW)</option>
+                        <option value="low">Pulse LOW (rests HIGH / Active-Low)</option>
                     </select>
                 </div>
 
@@ -776,12 +780,6 @@ function resetDims() {
                 Select components, wires, or drag a box across bus endpoints. Double-click any <strong>ROM</strong> or <strong>RAM</strong> to open its live memory viewer.
             </div>
 
-            <div v-if="ui.ercErrors.length > 0" class="erc-box">
-                <div class="erc-title">ERC Errors ({{ ui.ercErrors.length }}) — Clamped to 0</div>
-                <div v-for="(err, idx) in ui.ercErrors" :key="idx" class="erc-item">
-                    <span class="erc-scope">[{{ err.scope }}]</span> {{ err.message }}
-                </div>
-            </div>
 
             </div>
         </div>
@@ -1057,33 +1055,5 @@ function resetDims() {
     font-size: 12px;
     color: var(--muted);
     line-height: 1.45;
-}
-.erc-box {
-    background: rgba(239, 68, 68, 0.1);
-    border: 1px solid rgba(239, 68, 68, 0.45);
-    border-radius: 6px;
-    padding: 8px 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    max-height: 190px;
-    overflow-y: auto;
-}
-.erc-title {
-    font-size: 11px;
-    font-weight: 700;
-    color: #fca5a5;
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
-}
-.erc-item {
-    font-size: 11px;
-    line-height: 1.4;
-    color: #fecaca;
-}
-.erc-scope {
-    font-family: monospace;
-    color: #f87171;
-    font-weight: 700;
 }
 </style>

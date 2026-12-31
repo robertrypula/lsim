@@ -10,6 +10,7 @@ import Sidebar from './Sidebar.vue';
 import Inspector from './Inspector.vue';
 import MemoryDrawer from './MemoryDrawer.vue';
 import ModuleModal from './ModuleModal.vue';
+import CanvasNotifications from './CanvasNotifications.vue';
 
 const LAYOUT_STORAGE_KEY = 'lsim_ui_layout_v1';
 
@@ -69,7 +70,11 @@ const tabsFade = useScrollFade(tabsRef, 'x');
 
 const modalOpen = ref(false);
 const modalMode = ref('create');
-const modalModule = ref(null);
+const modalModuleId = ref(null);
+const modalModule = computed(() => {
+    if (!modalModuleId.value || !ui.value?.modules) return null;
+    return ui.value.modules.find((m) => m.id === modalModuleId.value) || null;
+});
 
 const controller = new SimulatorController(
     (snapshot) => {
@@ -281,13 +286,13 @@ function stopSideResize() {
 
 function openCreateModal() {
     modalMode.value = 'create';
-    modalModule.value = null;
+    modalModuleId.value = null;
     modalOpen.value = true;
 }
 
 function openEditModal(mod) {
     modalMode.value = 'edit';
-    modalModule.value = mod;
+    modalModuleId.value = mod?.id || null;
     modalOpen.value = true;
 }
 
@@ -305,9 +310,14 @@ function handleGeneratePorts({ id, emulatorId }) {
     controller.generateEmulatorPorts(id);
 }
 
-function handleModalDelete(id) {
-    controller.deleteModule(id);
-    modalOpen.value = false;
+function handleModalDelete(payload) {
+    const id = typeof payload === 'string' ? payload : payload?.id;
+    const force = typeof payload === 'object' ? !!payload?.force : false;
+    const deleted = controller.deleteModule(id, { force });
+    if (deleted) {
+        modalOpen.value = false;
+        modalModuleId.value = null;
+    }
 }
 
 function handleExport() {
@@ -491,6 +501,13 @@ function handleImport(text) {
 
                 <div class="canvas-wrap">
                     <canvas ref="canvasRef" class="sim-canvas"></canvas>
+
+                    <!-- Floating Top-Right ERC Errors & Status Notifications -->
+                    <CanvasNotifications
+                        :status-message="ui.statusMessage"
+                        :erc-errors="ui.ercErrors"
+                        @dismiss-status="controller.clearStatusMessage()"
+                    />
 
                     <!-- Floating Selection Actions Pill (shown only when Inspector is collapsed) -->
                     <div

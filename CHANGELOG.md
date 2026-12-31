@@ -2,6 +2,27 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.23] - 2026-12-31
+
+### Added
+- **Floating Top-Right Canvas Alerts & ERC Overlay (`src/ui/CanvasNotifications.vue`, `src/ui/App.vue`, `src/core/controller/index.js`):**
+  - Moved yellow status notifications (previously scrolled at the bottom of the Sidebar) and red ERC error lists (previously scrolled at the bottom of the Inspector) into a persistent floating overlay in the top-right corner of the canvas.
+  - Status notifications include a one-click dismiss button (`×`), and the ERC Errors panel can be collapsed/expanded so alerts stay visible even when side panels are scrolled or hidden.
+- **Module Usage Counts & Delete Protection (`src/core/controller/ui-snapshot.js`, `src/core/controller/modules.js`, `src/ui/Sidebar.vue`, `src/ui/ModuleModal.vue`, `src/ui/Inspector.vue`):**
+  - Tracked exact per-module placement counts (`usageCount` and referencing `usedBy` list) across all user schematics for both `My Modules` and `Standard ICs`, displayed as a compact `×N` badge in the Sidebar (with full breakdown tooltip), in `Inspector.vue`, and in `ModuleModal.vue`.
+  - Added an inline confirmation guard before deleting any custom module that is currently placed in the circuit, showing every referencing module and instance count before removal (still undoable via `Ctrl+Z`).
+
+### Changed
+- **Consistent `HIGH` / `LOW` Signal Terminology (`src/ui/CanvasNotifications.vue`, `src/ui/Toolbar.vue`, `src/ui/Inspector.vue`):**
+  - Updated ERC headers/tooltips from `clamped to 0` to **`Clamped to LOW`** and aligned Push Button polarity labels to **`Pulse HIGH (rests LOW)`** / **`Pulse LOW (rests HIGH / Active-Low)`**.
+- **SVG Action Icons in Sidebar (`src/ui/Sidebar.vue`):**
+  - Replaced text/unicode `Edit`, `⚙`, `View`, and `Fork` buttons on module rows with crisp vector SVG icons (pencil, gear, eye, and GitHub-style git-fork).
+
+### Fixed
+- **7-Segment Display Sidebar Icon (`src/ui/Sidebar.vue`):** Fixed the `SEVEN_SEG` icon geometry (previously rendered a lowercase `a` shape) to a proper separated-bar 7-segment digit (`3`) inside a display bezel.
+
+---
+
 ## [0.10.22] - 2026-12-31
 
 ### Changed
