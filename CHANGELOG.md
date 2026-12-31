@@ -2,6 +2,17 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.22] - 2026-12-31
+
+### Changed
+- **Strict Single-Driver Signal Nets / Diode-Only Wired-AND (`src/core/compiler.js`):**
+  - Added per-net `signalDriverCounts` and `inputSourceCounts` ERC checks so multiple `INVERTER`, `ROM`/`RAM` `Q`, emulated outputs, or input sources (`INPUT_SWITCH`, `BUTTON`, `CLOCK`) can no longer be shorted directly onto one wire—combining multiple outputs onto a shared wire now strictly requires **Diodes** feeding a single Inverter stage.
+  - Emits distinct ERC messages for shorted input sources (`Multiple input sources (N) share one wire — combine via Diodes.`) vs. shorted signal outputs (`Multiple signal outputs (N) shorted on one wire — combine via Diodes.`), clamping offending nets to `0` while keeping standalone pass-through `PORT` jumpers ERC-clean.
+- **Terminology (`src/core/compiler.js`):** Renamed `BJT current hogging` to **`NPN current hogging`** in the multi-base ERC diagnostic.
+- **Starter Project Cleanup (`src/core/model.js`):** Updated `createBlankProject()` and `createStarterProject()` to `version: 10` and replaced leftover `size: 'md'` on starter LEDs with native `radius: 1.5`.
+
+---
+
 ## [0.10.21] - 2026-12-31
 
 ### Fixed

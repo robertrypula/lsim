@@ -629,7 +629,7 @@ export function createEmptyModule(name, { defaultScaleShift = 0, emulatorId = ''
 
 export function createBlankProject() {
     return {
-        version: 9,
+        version: 10,
         rootModuleId: 'main',
         modules: {
             main: {
@@ -679,7 +679,7 @@ export function createStarterProject() {
                 labelMode: 'inherit',
                 props: { label: 'U1' },
             },
-            { id: 'mc_led1', moduleId: 'LED_PROBE', x: 64, y: 8, rotation: 0, props: { label: 'NAND', lead: 1, size: 'md' } },
+            { id: 'mc_led1', moduleId: 'LED_PROBE', x: 64, y: 8, rotation: 0, props: { label: 'NAND', lead: 1, radius: 1.5 } },
             {
                 id: 'mc_n2',
                 moduleId: 'std_nand2',
@@ -692,12 +692,12 @@ export function createStarterProject() {
                 labelMode: 'inherit',
                 props: { label: 'U2' },
             },
-            { id: 'mc_led2', moduleId: 'LED_PROBE', x: 88, y: 16, rotation: 0, props: { label: 'AND', lead: 1, size: 'md' } },
+            { id: 'mc_led2', moduleId: 'LED_PROBE', x: 88, y: 16, rotation: 0, props: { label: 'AND', lead: 1, radius: 1.5 } },
         ],
     };
 
     return {
-        version: 9,
+        version: 10,
         rootModuleId: 'main',
         modules: {
             main: mainMod,

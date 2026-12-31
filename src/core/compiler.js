@@ -193,9 +193,14 @@ export function compileProject(
         };
     }
 
-    const addErcTag = (dsuNode, flag, scope, isBaseLoad = false) => {
+    const addErcTag = (
+        dsuNode,
+        flag,
+        scope,
+        { isBaseLoad = false, isSignalDriver = false, isInputSource = false } = {}
+    ) => {
         if (dsuNode < 0) return;
-        ercTags.push({ dsuNode, flag, scope, isBaseLoad });
+        ercTags.push({ dsuNode, flag, scope, isBaseLoad, isSignalDriver, isInputSource });
     };
 
     function visit(moduleDef, instancePath, parentPortDsuMap, ancestors) {
@@ -228,13 +233,16 @@ export function compileProject(
                 for (let i = 0; i < pins.length; i++) {
                     const pin = pins[i];
                     if (pin.role === PinRole.SIGNAL_DRIVER) {
-                        addErcTag(pinDsu[i], ERC_SIGNAL_DRIVER, moduleDef.name);
+                        addErcTag(pinDsu[i], ERC_SIGNAL_DRIVER, moduleDef.name, {
+                            isSignalDriver: true,
+                            isInputSource: !!prim.isExternalDriver,
+                        });
                     } else if (pin.role === PinRole.SIGNAL_LOAD) {
                         addErcTag(pinDsu[i], ERC_SIGNAL_LOAD, moduleDef.name);
                     } else if (pin.role === PinRole.BASE_DRIVER) {
                         addErcTag(pinDsu[i], ERC_BASE_DRIVER, moduleDef.name);
                     } else if (pin.role === PinRole.BASE_LOAD) {
-                        addErcTag(pinDsu[i], ERC_BASE_LOAD, moduleDef.name, true);
+                        addErcTag(pinDsu[i], ERC_BASE_LOAD, moduleDef.name, { isBaseLoad: true });
                     } else if (pin.role === PinRole.PORT) {
                         addErcTag(pinDsu[i], ERC_MODULE_PORT, moduleDef.name);
                     }
@@ -318,7 +326,7 @@ export function compileProject(
                         addErcTag(d, ERC_SIGNAL_LOAD, moduleDef.name);
                     }
                     for (const d of outDsu) {
-                        addErcTag(d, ERC_SIGNAL_DRIVER, moduleDef.name);
+                        addErcTag(d, ERC_SIGNAL_DRIVER, moduleDef.name, { isSignalDriver: true });
                     }
 
                     pendingBehavioral.push({
@@ -375,6 +383,8 @@ export function compileProject(
     const totalWires = engine._numWires;
     const netMasks = new Uint8Array(totalWires);
     const baseLoadCounts = new Uint16Array(totalWires);
+    const signalDriverCounts = new Uint16Array(totalWires);
+    const inputSourceCounts = new Uint16Array(totalWires);
     const netScope = new Array(totalWires);
 
     for (const tag of ercTags) {
@@ -382,6 +392,8 @@ export function compileProject(
         if (wid < 0) continue;
         netMasks[wid] |= tag.flag;
         if (tag.isBaseLoad) baseLoadCounts[wid]++;
+        if (tag.isSignalDriver) signalDriverCounts[wid]++;
+        if (tag.isInputSource) inputSourceCounts[wid]++;
         if (!netScope[wid]) netScope[wid] = tag.scope;
     }
 
@@ -440,8 +452,20 @@ export function compileProject(
             reasons.push('Module PORT cannot carry a Diode-Base net — modules must expose clean Signal levels.');
         }
 
+        if (signalDriverCounts[wid] > 1) {
+            if (inputSourceCounts[wid] === signalDriverCounts[wid]) {
+                reasons.push(
+                    `Multiple input sources (${signalDriverCounts[wid]}) share one wire — combine via Diodes.`
+                );
+            } else {
+                reasons.push(
+                    `Multiple signal outputs (${signalDriverCounts[wid]}) shorted on one wire — combine via Diodes.`
+                );
+            }
+        }
+
         if (baseLoadCounts[wid] > 1) {
-            reasons.push(`Multiple Inverter bases (${baseLoadCounts[wid]}) share one Base net — causes BJT current hogging.`);
+            reasons.push(`Multiple Inverter bases (${baseLoadCounts[wid]}) share one Base net — causes NPN current hogging.`);
         }
 
         if (reasons.length > 0) {
