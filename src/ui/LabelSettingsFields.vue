@@ -1,12 +1,17 @@
 <script setup>
 import { computed } from 'vue';
-import TriToggle from './TriToggle.vue';
+import InheritField from './InheritField.vue';
 
 const props = defineProps({
     ui: { type: Object, required: true },
 });
 
 const emit = defineEmits(['updateComp']);
+
+const SHOW_HIDE_OPTIONS = [
+    { value: 'show', label: 'Show' },
+    { value: 'hide', label: 'Hide' },
+];
 
 const LABEL_SIDES = [
     { value: 'top', label: 'Top' },
@@ -27,8 +32,7 @@ const MODULE_LABEL_ANCHORS = [
     { id: 'bottom-right', glyph: '↘', title: 'Bottom-Right' },
 ];
 
-const PLACEMENT_MODES = [
-    { value: 'inherit', label: 'Inherit' },
+const PLACEMENT_OPTIONS = [
     { value: 'inside', label: 'Inside' },
     { value: 'outside', label: 'Outside' },
 ];
@@ -37,6 +41,19 @@ const hasExternalLabelSide = computed(() => {
     const c = props.ui.selectedComponent;
     if (!c || !c.isPrimitive) return false;
     return ['INPUT_SWITCH', 'BUTTON', 'CLOCK', 'LED_PROBE', 'SEVEN_SEG', 'BUS_DISPLAY', 'PORT'].includes(c.moduleId);
+});
+
+const isLabelDisplayOverridden = computed(() => {
+    const m = props.ui.selectedComponent?.labelMode;
+    return m === 'show' || m === 'hide';
+});
+
+const effectiveLabelDisplay = computed(() => {
+    const c = props.ui.selectedComponent;
+    if (!c) return 'show';
+    if (c.labelMode === 'show' || c.labelMode === 'hide') return c.labelMode;
+    const globalFlag = c.isPrimitive ? props.ui.showCompLabels : props.ui.showModuleLabels;
+    return globalFlag ? 'show' : 'hide';
 });
 
 const isLabelSideOverridden = computed(() => {
@@ -63,6 +80,18 @@ const effectiveModuleLabelPos = computed(() => {
     return props.ui.moduleLabelPos || 'auto';
 });
 
+const isLabelPlacementOverridden = computed(() => {
+    const p = props.ui.selectedComponent?.labelPlacement;
+    return p === 'inside' || p === 'outside';
+});
+
+const effectiveLabelPlacement = computed(() => {
+    const c = props.ui.selectedComponent;
+    if (!c) return props.ui.moduleLabelPlacement || 'inside';
+    if (c.labelPlacement === 'inside' || c.labelPlacement === 'outside') return c.labelPlacement;
+    return props.ui.moduleLabelPlacement || 'inside';
+});
+
 const isLabelSizeOverridden = computed(() => {
     const v = Number(props.ui.selectedComponent?.labelSize);
     return Number.isFinite(v) && v > 0;
@@ -75,6 +104,26 @@ const effectiveLabelSize = computed(() => {
     if (Number.isFinite(v) && v > 0) return v;
     return c.isPrimitive ? (props.ui.compLabelSize ?? 1.5) : (props.ui.moduleLabelSize ?? 1.5);
 });
+
+function toggleLabelDisplayInherit() {
+    emit('updateComp', { labelMode: isLabelDisplayOverridden.value ? 'inherit' : effectiveLabelDisplay.value });
+}
+
+function toggleLabelSideInherit() {
+    emit('updateComp', { labelSide: isLabelSideOverridden.value ? 'inherit' : effectiveLabelSide.value });
+}
+
+function toggleLabelPosInherit() {
+    emit('updateComp', { labelPos: isModuleLabelPosOverridden.value ? 'inherit' : effectiveModuleLabelPos.value });
+}
+
+function toggleLabelPlacementInherit() {
+    emit('updateComp', { labelPlacement: isLabelPlacementOverridden.value ? 'inherit' : effectiveLabelPlacement.value });
+}
+
+function toggleLabelSizeInherit() {
+    emit('updateComp', { labelSize: isLabelSizeOverridden.value ? null : effectiveLabelSize.value });
+}
 
 function stepLabelSize(delta) {
     const next = Math.max(0.5, Math.min(16, Math.round((effectiveLabelSize.value + delta) * 4) / 4));
@@ -93,61 +142,54 @@ function stepLabelSize(delta) {
         />
     </div>
 
-    <TriToggle
+    <InheritField
         label="Label Display"
-        :model-value="ui.selectedComponent.labelMode || 'inherit'"
-        @update:model-value="(v) => emit('updateComp', { labelMode: v })"
-    />
-
-    <!-- Primitive external Label Side (with Inherit) -->
-    <div v-if="hasExternalLabelSide" class="field">
-        <div class="dim-head">
-            <label>Label Side</label>
+        :inherited="!isLabelDisplayOverridden"
+        @toggle="toggleLabelDisplayInherit"
+    >
+        <div class="duo-grid">
             <button
-                v-if="isLabelSideOverridden"
-                class="link-btn"
-                @click="emit('updateComp', { labelSide: 'inherit' })"
+                v-for="opt in SHOW_HIDE_OPTIONS"
+                :key="opt.value"
+                class="btn"
+                :class="{ active: effectiveLabelDisplay === opt.value }"
+                @click="emit('updateComp', { labelMode: opt.value })"
             >
-                Inherit
+                {{ opt.label }}
             </button>
-            <span v-else class="tiny-hint">global</span>
         </div>
+    </InheritField>
+
+    <!-- Primitive external Label Side -->
+    <InheritField
+        v-if="hasExternalLabelSide"
+        label="Label Side"
+        :inherited="!isLabelSideOverridden"
+        @toggle="toggleLabelSideInherit"
+    >
         <div class="scale-grid-4">
             <button
                 v-for="s in LABEL_SIDES"
                 :key="s.value"
                 class="btn"
-                :class="{
-                    active: effectiveLabelSide === s.value && isLabelSideOverridden,
-                    inherited: effectiveLabelSide === s.value && !isLabelSideOverridden,
-                }"
+                :class="{ active: effectiveLabelSide === s.value }"
                 @click="emit('updateComp', { labelSide: s.value })"
             >
                 {{ s.label }}
             </button>
         </div>
-    </div>
+    </InheritField>
 
     <!-- Module 9-point Label Position + Inside/Outside Placement -->
     <template v-if="!ui.selectedComponent.isPrimitive">
-        <div class="field">
-            <div class="dim-head">
-                <label>Label Position</label>
-                <button
-                    v-if="isModuleLabelPosOverridden"
-                    class="link-btn"
-                    @click="emit('updateComp', { labelPos: 'inherit' })"
-                >
-                    Inherit
-                </button>
-                <span v-else class="tiny-hint">global</span>
-            </div>
+        <InheritField
+            label="Label Position"
+            :inherited="!isModuleLabelPosOverridden"
+            @toggle="toggleLabelPosInherit"
+        >
             <button
                 class="btn full auto-pos-btn"
-                :class="{
-                    active: effectiveModuleLabelPos === 'auto' && isModuleLabelPosOverridden,
-                    inherited: effectiveModuleLabelPos === 'auto' && !isModuleLabelPosOverridden,
-                }"
+                :class="{ active: effectiveModuleLabelPos === 'auto' }"
                 @click="emit('updateComp', { labelPos: 'auto' })"
             >
                 Auto (Center / Top in X-Ray)
@@ -157,46 +199,48 @@ function stepLabelSize(delta) {
                     v-for="a in MODULE_LABEL_ANCHORS"
                     :key="a.id"
                     class="btn anchor-btn-insp"
-                    :class="{
-                        active: effectiveModuleLabelPos === a.id && isModuleLabelPosOverridden,
-                        inherited: effectiveModuleLabelPos === a.id && !isModuleLabelPosOverridden,
-                    }"
+                    :class="{ active: effectiveModuleLabelPos === a.id }"
                     :title="a.title"
                     @click="emit('updateComp', { labelPos: a.id })"
                 >
                     {{ a.glyph }}
                 </button>
             </div>
-        </div>
+        </InheritField>
 
-        <TriToggle
+        <InheritField
             label="Label Placement"
-            :options="PLACEMENT_MODES"
+            :inherited="!isLabelPlacementOverridden"
             :disabled="effectiveModuleLabelPos === 'center'"
-            :model-value="ui.selectedComponent.labelPlacement || 'inherit'"
-            @update:model-value="(v) => emit('updateComp', { labelPlacement: v })"
-        />
+            @toggle="toggleLabelPlacementInherit"
+        >
+            <div class="duo-grid">
+                <button
+                    v-for="opt in PLACEMENT_OPTIONS"
+                    :key="opt.value"
+                    class="btn"
+                    :disabled="effectiveModuleLabelPos === 'center'"
+                    :class="{ active: effectiveLabelPlacement === opt.value }"
+                    @click="emit('updateComp', { labelPlacement: opt.value })"
+                >
+                    {{ opt.label }}
+                </button>
+            </div>
+        </InheritField>
     </template>
 
-    <!-- Label Font Size (grid units, with Inherit) -->
-    <div class="field">
-        <div class="dim-head">
-            <label>Label Size</label>
-            <button
-                v-if="isLabelSizeOverridden"
-                class="link-btn"
-                @click="emit('updateComp', { labelSize: null })"
-            >
-                Inherit
-            </button>
-            <span v-else class="tiny-hint">global</span>
-        </div>
+    <!-- Label Font Size (grid units) -->
+    <InheritField
+        label="Label Size"
+        :inherited="!isLabelSizeOverridden"
+        @toggle="toggleLabelSizeInherit"
+    >
         <div class="stepper">
             <button class="step-btn" :disabled="effectiveLabelSize <= 0.5" @click="stepLabelSize(-0.25)">−</button>
             <span class="step-val">{{ effectiveLabelSize }}</span>
             <button class="step-btn" :disabled="effectiveLabelSize >= 16" @click="stepLabelSize(0.25)">+</button>
         </div>
-    </div>
+    </InheritField>
 </template>
 
 <style scoped>
@@ -209,31 +253,17 @@ function stepLabelSize(delta) {
     font-size: 11px;
     color: var(--muted);
 }
-.dim-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-}
-.link-btn {
-    background: transparent;
-    border: none;
-    color: var(--accent);
-    font-size: 10px;
-    cursor: pointer;
-    padding: 0;
-}
-.link-btn:hover {
-    text-decoration: underline;
-}
-.tiny-hint {
-    font-size: 10px;
-    color: var(--muted);
+.duo-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 4px;
 }
 .scale-grid-4 {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 4px;
 }
+.duo-grid .btn,
 .scale-grid-4 .btn {
     justify-content: center;
     padding: 4px 4px;
@@ -242,16 +272,6 @@ function stepLabelSize(delta) {
 .btn.full {
     width: 100%;
     justify-content: center;
-}
-.btn.inherited {
-    background: rgba(148, 163, 184, 0.14);
-    border-color: rgba(148, 163, 184, 0.5);
-    color: #e2e8f0;
-}
-.btn.inherited:hover:not(:disabled) {
-    background: rgba(148, 163, 184, 0.24);
-    border-color: rgba(148, 163, 184, 0.78);
-    color: #f8fafc;
 }
 .auto-pos-btn {
     height: 24px;

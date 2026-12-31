@@ -37,7 +37,7 @@ watch(
                         <circle cx="8" cy="11.5" r="0.6" fill="currentColor" stroke="none" />
                     </svg>
                     <span class="erc-title">
-                        ERC Errors ({{ ercErrors.length }}) — clamped to <span class="sig-token">LOW</span>
+                        ERC Errors ({{ ercErrors.length }}) - clamped to <span class="sig-token">LOW</span>
                     </span>
                 </span>
                 <span class="erc-chevron">{{ ercCollapsed ? '▸' : '▾' }}</span>

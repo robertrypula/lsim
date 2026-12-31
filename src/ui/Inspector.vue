@@ -11,7 +11,7 @@ import {
 import { useScrollFade } from './use-scroll-fade.js';
 import { getHotkeyOverride, formatHotkeyOverrideTitle } from './hotkey-helpers.js';
 import { isNetlifyDeploy } from './deploy-env.js';
-import TriToggle from './TriToggle.vue';
+import InheritField from './InheritField.vue';
 import LabelSettingsFields from './LabelSettingsFields.vue';
 import EngineStatsDock from './EngineStatsDock.vue';
 
@@ -36,10 +36,14 @@ const PIN_SIDES = [
 ];
 
 
-const FX_OVERRIDE_MODES = [
-    { value: 'inherit', label: 'Inherit' },
+const SHOW_HIDE_OPTIONS = [
+    { value: 'show', label: 'Show' },
+    { value: 'hide', label: 'Hide' },
+];
+
+const FX_MODES = [
     { value: 'off', label: 'Minimal' },
-    { value: 'conduction', label: 'Cond.' },
+    { value: 'conduction', label: 'Conduction' },
     { value: 'pulse', label: 'Pulse' },
 ];
 
@@ -106,6 +110,71 @@ const effectiveSelectedXRay = computed(() => {
     }
     return false;
 });
+
+const isXRayOverridden = computed(() => {
+    const m = props.ui.selectedComponent?.xrayMode;
+    return m === 'show' || m === 'hide';
+});
+
+const effectiveXRayToggle = computed(() => {
+    const c = props.ui.selectedComponent;
+    if (!c) return 'hide';
+    if (c.xrayMode === 'show' || c.xrayMode === 'hide') return c.xrayMode;
+    const globalFlag = c.isPrimitive ? props.ui.showSwitchInternals : props.ui.showInternals;
+    return globalFlag ? 'show' : 'hide';
+});
+
+const isBgOverridden = computed(() => {
+    const m = props.ui.selectedComponent?.bgMode;
+    return m === 'show' || m === 'hide';
+});
+
+const effectiveBgToggle = computed(() => {
+    const c = props.ui.selectedComponent;
+    if (!c) return 'show';
+    if (c.bgMode === 'show' || c.bgMode === 'hide') return c.bgMode;
+    const globalFlag = c.isPrimitive ? props.ui.showInputBg : props.ui.showModuleBg;
+    return globalFlag ? 'show' : 'hide';
+});
+
+const isScaleTagOverridden = computed(() => {
+    const m = props.ui.selectedComponent?.scaleTagMode;
+    return m === 'show' || m === 'hide';
+});
+
+const effectiveScaleTagToggle = computed(() => {
+    const c = props.ui.selectedComponent;
+    if (!c) return 'show';
+    if (c.scaleTagMode === 'show' || c.scaleTagMode === 'hide') return c.scaleTagMode;
+    return props.ui.showScaleTags ? 'show' : 'hide';
+});
+
+const isFxOverridden = computed(() => {
+    const m = props.ui.selectedComponent?.fxMode;
+    return m === 'off' || m === 'conduction' || m === 'pulse';
+});
+
+const effectiveFxMode = computed(() => {
+    const m = props.ui.selectedComponent?.fxMode;
+    if (m === 'off' || m === 'conduction' || m === 'pulse') return m;
+    return props.ui.transistorFx || 'pulse';
+});
+
+function toggleXRayInherit() {
+    emit('updateComp', { xrayMode: isXRayOverridden.value ? 'inherit' : effectiveXRayToggle.value });
+}
+
+function toggleBgInherit() {
+    emit('updateComp', { bgMode: isBgOverridden.value ? 'inherit' : effectiveBgToggle.value });
+}
+
+function toggleScaleTagInherit() {
+    emit('updateComp', { scaleTagMode: isScaleTagOverridden.value ? 'inherit' : effectiveScaleTagToggle.value });
+}
+
+function toggleFxInherit() {
+    emit('updateComp', { fxMode: isFxOverridden.value ? 'inherit' : effectiveFxMode.value });
+}
 
 
 const selectedPrimScale = computed(() => {
@@ -569,24 +638,61 @@ function resetDims() {
                         </div>
                     </div>
 
-                    <TriToggle
-                        label="X-Ray Override"
-                        :model-value="ui.selectedComponent.xrayMode || 'inherit'"
-                        @update:model-value="(v) => emit('updateComp', { xrayMode: v })"
-                    />
+                    <InheritField
+                        label="X-Ray"
+                        :inherited="!isXRayOverridden"
+                        @toggle="toggleXRayInherit"
+                    >
+                        <div class="duo-grid">
+                            <button
+                                v-for="opt in SHOW_HIDE_OPTIONS"
+                                :key="opt.value"
+                                class="btn"
+                                :class="{ active: effectiveXRayToggle === opt.value }"
+                                @click="emit('updateComp', { xrayMode: opt.value })"
+                            >
+                                {{ opt.label }}
+                            </button>
+                        </div>
+                    </InheritField>
 
-                    <TriToggle
-                        label="X-Ray BG Override"
+                    <InheritField
+                        label="X-Ray BG"
+                        :inherited="!isBgOverridden"
                         :disabled="!effectiveSelectedXRay"
-                        :model-value="ui.selectedComponent.bgMode || 'inherit'"
-                        @update:model-value="(v) => emit('updateComp', { bgMode: v })"
-                    />
+                        @toggle="toggleBgInherit"
+                    >
+                        <div class="duo-grid">
+                            <button
+                                v-for="opt in SHOW_HIDE_OPTIONS"
+                                :key="opt.value"
+                                class="btn"
+                                :disabled="!effectiveSelectedXRay"
+                                :class="{ active: effectiveBgToggle === opt.value }"
+                                @click="emit('updateComp', { bgMode: opt.value })"
+                            >
+                                {{ opt.label }}
+                            </button>
+                        </div>
+                    </InheritField>
 
-                    <TriToggle
-                        label="Scale Tag Override"
-                        :model-value="ui.selectedComponent.scaleTagMode || 'inherit'"
-                        @update:model-value="(v) => emit('updateComp', { scaleTagMode: v })"
-                    />
+                    <InheritField
+                        label="Scale Tag"
+                        :inherited="!isScaleTagOverridden"
+                        @toggle="toggleScaleTagInherit"
+                    >
+                        <div class="duo-grid">
+                            <button
+                                v-for="opt in SHOW_HIDE_OPTIONS"
+                                :key="opt.value"
+                                class="btn"
+                                :class="{ active: effectiveScaleTagToggle === opt.value }"
+                                @click="emit('updateComp', { scaleTagMode: opt.value })"
+                            >
+                                {{ opt.label }}
+                            </button>
+                        </div>
+                    </InheritField>
 
                     <div v-if="ui.selectedModuleDef?.emulatorId" class="field">
                         <label class="checkbox-row">
@@ -603,37 +709,66 @@ function resetDims() {
                     </div>
                 </template>
 
-                <!-- Input X-Ray & BG Overrides (INPUT_SWITCH, BUTTON, CLOCK) -->
+                <!-- Input X-Ray & BG (INPUT_SWITCH, BUTTON, CLOCK) -->
                 <template v-if="isXRayInputPrim">
-                    <TriToggle
-                        label="X-Ray Override"
-                        :model-value="ui.selectedComponent.xrayMode || 'inherit'"
-                        @update:model-value="(v) => emit('updateComp', { xrayMode: v })"
-                    />
+                    <InheritField
+                        label="X-Ray"
+                        :inherited="!isXRayOverridden"
+                        @toggle="toggleXRayInherit"
+                    >
+                        <div class="duo-grid">
+                            <button
+                                v-for="opt in SHOW_HIDE_OPTIONS"
+                                :key="opt.value"
+                                class="btn"
+                                :class="{ active: effectiveXRayToggle === opt.value }"
+                                @click="emit('updateComp', { xrayMode: opt.value })"
+                            >
+                                {{ opt.label }}
+                            </button>
+                        </div>
+                    </InheritField>
 
-                    <TriToggle
-                        label="X-Ray BG Override"
+                    <InheritField
+                        label="X-Ray BG"
+                        :inherited="!isBgOverridden"
                         :disabled="!effectiveSelectedXRay"
-                        :model-value="ui.selectedComponent.bgMode || 'inherit'"
-                        @update:model-value="(v) => emit('updateComp', { bgMode: v })"
-                    />
+                        @toggle="toggleBgInherit"
+                    >
+                        <div class="duo-grid">
+                            <button
+                                v-for="opt in SHOW_HIDE_OPTIONS"
+                                :key="opt.value"
+                                class="btn"
+                                :disabled="!effectiveSelectedXRay"
+                                :class="{ active: effectiveBgToggle === opt.value }"
+                                @click="emit('updateComp', { bgMode: opt.value })"
+                            >
+                                {{ opt.label }}
+                            </button>
+                        </div>
+                    </InheritField>
                 </template>
 
-                <!-- Activity Override (DIODE, INVERTER) -->
-                <div v-if="isCenteredSymPrim" class="field">
-                    <label>Activity Override</label>
-                    <div class="scale-grid-4">
+                <!-- Activity (DIODE, INVERTER) -->
+                <InheritField
+                    v-if="isCenteredSymPrim"
+                    label="Activity"
+                    :inherited="!isFxOverridden"
+                    @toggle="toggleFxInherit"
+                >
+                    <div class="tri-grid">
                         <button
-                            v-for="m in FX_OVERRIDE_MODES"
+                            v-for="m in FX_MODES"
                             :key="m.value"
                             class="btn"
-                            :class="{ active: (ui.selectedComponent.fxMode || 'inherit') === m.value }"
+                            :class="{ active: effectiveFxMode === m.value }"
                             @click="emit('updateComp', { fxMode: m.value })"
                         >
                             {{ m.label }}
                         </button>
                     </div>
-                </div>
+                </InheritField>
 
                 <div v-if="ui.selectedComponent.moduleId === 'DIODE'" class="tiny-hint">
                     Drag blue pin handles to angle freely, or click-drag when placing a diode.
@@ -1024,11 +1159,23 @@ function resetDims() {
     font-size: 10px;
     color: var(--muted);
 }
+.duo-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 4px;
+}
+.tri-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+}
 .scale-grid-4 {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 4px;
 }
+.duo-grid .btn,
+.tri-grid .btn,
 .scale-grid-4 .btn {
     justify-content: center;
     padding: 4px 4px;

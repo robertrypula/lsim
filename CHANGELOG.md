@@ -2,6 +2,20 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.25] - 2026-12-31
+
+### Added
+- **Unified Chain-Link Inheritance UI (`src/ui/InheritField.vue`, `src/ui/LabelSettingsFields.vue`, `src/ui/Inspector.vue`):**
+  - Replaced mixed inheritance patterns (whitish `.inherited` buttons and separate `Inherit` buttons) with a single Shopware-style chain-link wrapper (`InheritField.vue`) across all 9 overridable Inspector fields: `Label Display`, `Label Side`, `Label Position`, `Label Placement`, `Label Size`, `X-Ray`, `X-Ray BG`, `Scale Tag`, and `Activity`.
+  - **Auto-unlink UX:** Linked fields display the live global setting directly (softened slightly while linked) with an intact chain icon; clicking any option or stepper immediately unlinks and applies a local override (turning the icon into a cyan broken chain), and clicking the chain toggles inheritance on/off manually.
+  - Replaced `TriToggle.vue` with `InheritField.vue` so `Show | Hide`, `Inside | Outside`, and `Minimal | Conduction | Pulse` render as clean, uncluttered button rows.
+
+### Fixed
+- **Disappearing In-Use Delete Confirmation (`src/ui/ModuleModal.vue`):** Changed `watch(() => [props.open, props.moduleData?.id, props.mode], ...)` to an array of separate getters `[() => props.open, () => props.moduleData?.id, () => props.mode]` so periodic 250ms stats refreshes no longer create a new array reference that resets `confirmDeleteInUse` and unsaved form edits.
+- **ASCII Punctuation Cleanup (`src/*`):** Replaced em-dashes across UI strings, ERC diagnostics, tooltips, and code comments with plain ASCII `-`.
+
+---
+
 ## [0.10.24] - 2026-12-31
 
 ### Fixed

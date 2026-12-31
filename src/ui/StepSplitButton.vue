@@ -100,7 +100,7 @@ defineExpose({ close });
     <div ref="rootRef" class="step-split">
         <button
             class="btn rbtn step-main"
-            :title="`${effectiveStepMode.label} — ${effectiveStepMode.desc}`"
+            :title="`${effectiveStepMode.label} - ${effectiveStepMode.desc}`"
             @click="executeStep"
         >
             <svg class="step-icon" viewBox="0 0 14 14" width="12" height="12" fill="currentColor" aria-hidden="true">

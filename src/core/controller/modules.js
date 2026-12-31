@@ -136,7 +136,7 @@ export const moduleMethods = {
         const usage = this.getModuleUsage(moduleId);
         if (usage.count > 0 && !force) {
             const where = usage.usedBy.map((u) => `${u.name} (${u.count})`).join(', ');
-            this.statusMessage = `Cannot delete "${target.name}" — used ${usage.count} time(s) in ${where}.`;
+            this.statusMessage = `Cannot delete "${target.name}" - used ${usage.count} time(s) in ${where}.`;
             this._emitUi();
             return false;
         }

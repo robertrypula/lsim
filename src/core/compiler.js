@@ -438,34 +438,34 @@ export function compileProject(
 
         if (hasSignal && hasBase) {
             if ((mask & ERC_SIGNAL_DRIVER) && (mask & ERC_BASE_LOAD)) {
-                reasons.push('Signal driver wired directly to Inverter base — insert a Diode.');
+                reasons.push('Signal driver wired directly to Inverter base - insert a Diode.');
             } else if ((mask & ERC_BASE_DRIVER) && (mask & ERC_SIGNAL_LOAD)) {
-                reasons.push('Diode output wired directly to a logic load — add an Inverter stage.');
+                reasons.push('Diode output wired directly to a logic load - add an Inverter stage.');
             } else if ((mask & ERC_BASE_DRIVER) && (mask & ERC_SIGNAL_DRIVER)) {
-                reasons.push('Diode output shorted directly to a Signal driver — add an Inverter stage.');
+                reasons.push('Diode output shorted directly to a Signal driver - add an Inverter stage.');
             } else {
                 reasons.push('Illegal mix of Signal net and Diode-Base net.');
             }
         }
 
         if (hasPort && hasBase) {
-            reasons.push('Module PORT cannot carry a Diode-Base net — modules must expose clean Signal levels.');
+            reasons.push('Module PORT cannot carry a Diode-Base net - modules must expose clean Signal levels.');
         }
 
         if (signalDriverCounts[wid] > 1) {
             if (inputSourceCounts[wid] === signalDriverCounts[wid]) {
                 reasons.push(
-                    `Multiple input sources (${signalDriverCounts[wid]}) share one wire — combine via Diodes.`
+                    `Multiple input sources (${signalDriverCounts[wid]}) share one wire - combine via Diodes.`
                 );
             } else {
                 reasons.push(
-                    `Multiple signal outputs (${signalDriverCounts[wid]}) shorted on one wire — combine via Diodes.`
+                    `Multiple signal outputs (${signalDriverCounts[wid]}) shorted on one wire - combine via Diodes.`
                 );
             }
         }
 
         if (baseLoadCounts[wid] > 1) {
-            reasons.push(`Multiple Inverter bases (${baseLoadCounts[wid]}) share one Base net — causes NPN current hogging.`);
+            reasons.push(`Multiple Inverter bases (${baseLoadCounts[wid]}) share one Base net - causes NPN current hogging.`);
         }
 
         if (reasons.length > 0) {

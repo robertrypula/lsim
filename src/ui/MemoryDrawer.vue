@@ -261,7 +261,7 @@ onBeforeUnmount(onResizeEnd);
                             nonzero: cell.val !== 0n && cell.val !== 0,
                         }"
                         :style="cellStyle(cell)"
-                        :title="`Addr ${formatWord(cell.addr, memory.addrBits, addrRadix)} (${cell.addr}) — click to edit`"
+                        :title="`Addr ${formatWord(cell.addr, memory.addrBits, addrRadix)} (${cell.addr}) - click to edit`"
                         @click="startEdit(cell.addr, cell.val)"
                     >
                         <span class="cell-val" :class="{ hidden: editingAddr === cell.addr }">

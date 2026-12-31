@@ -1,7 +1,7 @@
 /**
  * Formatting and hex-dump parsing helpers for ROM, RAM, and Bus Displays.
  * Supports 1..64 bit widths with exact leading zeros across HEX, DEC, and BIN.
- * (BigInt is used strictly in UI formatting/parsing — never in the simulation hot loop.)
+ * (BigInt is used strictly in UI formatting/parsing - never in the simulation hot loop.)
  */
 
 export function clampDataBits(bits) {

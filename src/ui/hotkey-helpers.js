@@ -16,5 +16,5 @@ export function formatHotkeyOverrideTitle(ui, key, fallback = '') {
         return item.label ? `${kind} "${item.label}"` : kind;
     });
     const suffix = list.length > 1 ? 'click keycap to cycle' : 'click keycap to locate';
-    return `Shortcut "${String(key).toUpperCase()}" overridden by ${names.join(', ')} — ${suffix}`;
+    return `Shortcut "${String(key).toUpperCase()}" overridden by ${names.join(', ')} - ${suffix}`;
 }

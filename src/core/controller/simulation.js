@@ -120,7 +120,7 @@ export const simulationMethods = {
                 // High-speed interleaved clock + propagation mode (supports up to 100kHz+ & MAX!)
                 let targetHalfEdges;
                 if (this.clockHz < 0) {
-                    // MAX (Uncapped) — run as many full settle cycles as fit in FRAME_SIM_BUDGET_MS
+                    // MAX (Uncapped) - run as many full settle cycles as fit in FRAME_SIM_BUDGET_MS
                     targetHalfEdges = 1000000;
                 } else {
                     this._clockAccum += dt * this.clockHz * 2;

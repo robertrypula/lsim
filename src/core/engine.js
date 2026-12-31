@@ -5,7 +5,7 @@
  *   HardLow (0) whenever one or more diodes, inverters, external drivers, or behavioral
  *   outputs pull it to ground.
  * - Floating High-Z nets and ERC-clamped illegal nets are clamped via `clampWireLow()`
- *   at compile time (`lowCount = 1`, permanent `0`) — zero runtime overhead in `stepDelta()`.
+ *   at compile time (`lowCount = 1`, permanent `0`) - zero runtime overhead in `stepDelta()`.
  * - Cold-boot Gauss-Seidel pass breaks artificial lockstep symmetry in bistable latches
  *   while preserving true odd-inverter ring oscillators.
  * - Warm-restart seeding preserves untouched discrete flip-flops across live edits.

@@ -71,7 +71,7 @@ function inverseRotateOffset(dx, dy, rotation) {
 }
 
 /**
- * Applies local flip (flipX, flipY) followed by 90-degree rotation — matching Canvas2D's
+ * Applies local flip (flipX, flipY) followed by 90-degree rotation - matching Canvas2D's
  * `translate -> rotate -> scale(sx, sy)` order.
  */
 export function transformOffset(dx, dy, rotation, flipX = false, flipY = false) {

@@ -427,7 +427,7 @@ function handleFile(e) {
                         <button
                             class="pill sim-pill"
                             :class="deltaPillSlow ? 'sim-slow' : 'sim-idle'"
-                            title="Propagation speed — click to adjust in Sim tab"
+                            title="Propagation speed - click to adjust in Sim tab"
                             @click="jumpToSimControl('speed')"
                         >
                             <span>{{ deltaPillLabel }}</span>
@@ -436,7 +436,7 @@ function handleFile(e) {
                             v-if="hasClock"
                             class="pill sim-pill"
                             :class="clockPillLive ? 'sim-live' : 'sim-idle'"
-                            title="Clock frequency — click to adjust in Sim tab"
+                            title="Clock frequency - click to adjust in Sim tab"
                             @click="jumpToSimControl('freq')"
                         >
                             <svg

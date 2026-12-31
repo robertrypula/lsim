@@ -37,7 +37,7 @@ const scaleDescription = computed(() => {
 });
 
 watch(
-    () => [props.open, props.moduleData?.id, props.mode],
+    [() => props.open, () => props.moduleData?.id, () => props.mode],
     () => {
         if (!props.open) return;
         confirmDeleteInUse.value = false;
@@ -173,7 +173,7 @@ function requestDelete() {
                     </span>
                 </div>
                 <div v-else class="usage-where">
-                    Not currently placed in any schematic — safe to delete.
+                    Not currently placed in any schematic - safe to delete.
                 </div>
             </div>
 
