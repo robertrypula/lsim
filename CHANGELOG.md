@@ -2,6 +2,16 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.56] - 2027-01-01
+
+### Changed
+- **Modularized `Toolbar.vue` Header Architecture (`src/ui/BrandLinks.vue`, `src/ui/LockedHeaderBar.vue`, `src/ui/RibbonTabsStrip.vue`, `src/ui/Toolbar.vue`):**
+  - Extracted `BrandLinks.vue` to deduplicate the `lsim.pl` logo, version pill, and GitHub icon link across both the editor ribbon and locked header.
+  - Extracted `LockedHeaderBar.vue` as a self-contained 3-zone sticky Lock / Embed header bar (`Sticky Left | Scrollable Middle | Sticky Right`).
+  - Extracted `RibbonTabsStrip.vue` containing the `File`, `Build`, `Sim`, and `View` ribbon tab strips and popover anchor helpers (`getAnchorEl()`, `containsAnchorTarget()`), reducing `Toolbar.vue` from ~1,960 lines to ~610 lines with zero behavioral changes.
+
+---
+
 ## [0.10.55] - 2027-01-01
 
 ### Fixed
