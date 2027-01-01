@@ -4,6 +4,7 @@ import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue';
 const props = defineProps({
     stepMode: { type: String, default: 'delta' },
     hasClock: { type: Boolean, default: false },
+    compact: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(['update:stepMode', 'stepDelta', 'stepHalfClock', 'stepFullClock', 'menuOpened']);
@@ -129,17 +130,18 @@ defineExpose({ close });
 </script>
 
 <template>
-    <div ref="rootRef" class="step-split">
+    <div ref="rootRef" class="step-split" :class="{ compact }">
         <button
             class="btn rbtn step-main"
             :title="`${effectiveStepMode.label} - ${effectiveStepMode.desc}`"
+            :aria-label="effectiveStepMode.label"
             @click="executeStep"
         >
-            <svg class="step-icon" viewBox="0 0 14 14" width="12" height="12" fill="currentColor" aria-hidden="true">
+            <svg class="step-icon" viewBox="0 0 14 14" :width="compact ? 11 : 12" :height="compact ? 11 : 12" fill="currentColor" aria-hidden="true">
                 <rect x="1.5" y="2.5" width="2" height="9" rx="0.6" />
                 <polygon points="5.2,2.5 12.5,7 5.2,11.5" />
             </svg>
-            <span class="step-val">
+            <span v-if="!compact" class="step-val">
                 <span>{{ effectiveStepMode.short }}</span>
                 <svg
                     v-if="effectiveStepMode.isClock"
@@ -272,8 +274,21 @@ defineExpose({ close });
     z-index: 2;
 }
 
+.step-split.compact .rbtn {
+    height: 22px;
+    background: rgba(30, 41, 59, 0.85);
+}
+.step-split.compact .step-main {
+    width: 24px;
+    padding: 0;
+}
+.step-split.compact .step-caret {
+    width: 15px;
+    font-size: 9.5px;
+}
+
 @media (max-width: 768px) {
-    .step-main {
+    .step-split:not(.compact) .step-main {
         width: 58px;
         padding: 0 5px;
         gap: 4px;

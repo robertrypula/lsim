@@ -2,6 +2,20 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.53] - 2027-01-01
+
+### Changed
+- **3-Zone Sticky Lock / Embed Header Bar (`src/ui/Toolbar.vue`):**
+  - Restructured `.locked-bar` into three independent zones: sticky left (`lsim.pl` + GitHub icon, hiding only the non-interactive version pill on narrow phones `<= 640px`), scrollable middle (`Run/Pause`, `Step`, `Reset`, `X-Ray`, and live `Clock` pill) using `useScrollFade` with edge fade gradients and `‹` / `›` scroll arrows, and sticky right (`Unlock`, hidden in `?embed=1`).
+  - Removed editor diagnostic & static pills (`OSCILLATING`, `ERC`, `TIMED`, playback speed) from Lock/Embed mode and eliminated the double vertical separator bug.
+  - Preserved full mobile-to-desktop parity in Lock mode by keeping the `Clock` pill accessible in the scrollable middle zone on phones instead of hiding it.
+- **Mobile Ribbon Group Labels Kept Visible (`src/ui/Toolbar.vue`):**
+  - Stopped hiding `.rgroup-lbl` at `<= 768px` (compacted to `9.5px` instead) so `View` groups (`X-Ray`, `Flip-Flops`, `Gates`, `Labels`, `Activity`) and `Build` groups remain immediately distinguishable on phones without adding visual noise to buttons.
+- **Consistent Compact `StepSplitButton` in Collapsed Ribbon (`src/ui/StepSplitButton.vue`, `src/ui/Toolbar.vue`):**
+  - Added a `compact` mode (`22px` height, compact icon + `▾` caret opening the exact same `Delta / Half Clock / Full Clock` menu) to `StepSplitButton.vue` and replaced the bare `.collapsed-step-btn` in `deck-top`, ensuring step granularity selection never disappears when the ribbon is collapsed.
+
+---
+
 ## [0.10.52] - 2027-01-01
 
 ### Added

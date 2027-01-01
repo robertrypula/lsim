@@ -70,9 +70,12 @@ const AFTER_PLACE_OPTIONS = [
 
 const tabRowRef = ref(null);
 const stripRef = ref(null);
+const lockedScrollRef = ref(null);
 const stepSplitRef = ref(null);
+const collapsedStepRef = ref(null);
 const tabFade = useScrollFade(tabRowRef, 'x');
 const stripFade = useScrollFade(stripRef, 'x');
+const lockedFade = useScrollFade(lockedScrollRef, 'x');
 const fileInput = ref(null);
 
 const openPopover = ref(null); // 'clock' | 'speed' | 'timing' | 'xrayModules' | 'modLabels' | 'compLabels' | null
@@ -112,6 +115,10 @@ watch(
     (locked) => {
         if (locked) {
             openPopover.value = null;
+            stepSplitRef.value?.close();
+            collapsedStepRef.value?.close();
+            nextTick(() => lockedFade.update());
+        } else {
             stepSplitRef.value?.close();
         }
     }
@@ -247,22 +254,6 @@ onBeforeUnmount(() => {
     if (pulseTimer) clearTimeout(pulseTimer);
 });
 
-function executeCollapsedStep() {
-    if (props.stepMode === 'half-clock' && hasClock.value) {
-        controller.stepHalfClock();
-    } else if (props.stepMode === 'full-clock' && hasClock.value) {
-        controller.stepFullClock();
-    } else {
-        controller.stepDelta();
-    }
-}
-
-const collapsedStepTitle = computed(() => {
-    if (props.stepMode === 'half-clock' && hasClock.value) return 'Step Half Clock (0.5 clk)';
-    if (props.stepMode === 'full-clock' && hasClock.value) return 'Step Full Clock (1 clk)';
-    return 'Step 1 Delta Cycle';
-});
-
 function triggerImport() {
     fileInput.value?.click();
 }
@@ -278,9 +269,9 @@ function handleFile(e) {
 </script>
 
 <template>
-    <!-- Minimal Interactive Play / Locked Bar -->
+    <!-- Minimal Interactive Play / Locked Bar (Sticky Left | Scrollable Middle | Sticky Right) -->
     <header v-if="ui.projectLocked" class="locked-bar">
-        <div class="group locked-brand-group">
+        <div class="locked-left">
             <a
                 class="brand"
                 href="https://lsim.pl"
@@ -290,7 +281,7 @@ function handleFile(e) {
             >
                 lsim<span class="brand-tld">.pl</span>
             </a>
-            <span class="version-pill" :title="`lsim v${APP_VERSION}`">v{{ APP_VERSION }}</span>
+            <span class="version-pill locked-version" :title="`lsim v${APP_VERSION}`">v{{ APP_VERSION }}</span>
             <a
                 class="github-link"
                 href="https://github.com/robertrypula/lsim"
@@ -307,108 +298,101 @@ function handleFile(e) {
             </a>
         </div>
 
-        <div class="sep"></div>
-
-        <div class="group locked-sim-group">
+        <div
+            class="locked-scroll-wrap scroll-wrap-x"
+            :class="{ 'fade-x-left': lockedFade.fadeStart.value, 'fade-x-right': lockedFade.fadeEnd.value }"
+        >
             <button
-                class="btn rbtn run-btn"
-                :class="ui.running ? 'is-running' : 'primary'"
-                :title="ui.running ? 'Pause simulation' : 'Run simulation'"
-                :aria-label="ui.running ? 'Pause simulation' : 'Run simulation'"
-                @click="controller.toggleRun()"
+                v-if="lockedFade.fadeStart.value"
+                class="scroll-arrow left"
+                title="Scroll left"
+                aria-label="Scroll left"
+                @click="lockedFade.scrollBy(-140)"
             >
-                <span class="play-glyph">{{ ui.running ? '❚❚' : '▶' }}</span>
-                <span class="run-label">{{ ui.running ? 'Pause' : 'Run' }}</span>
+                ‹
             </button>
+            <div ref="lockedScrollRef" class="locked-scroll no-scrollbar" @scroll="stepSplitRef?.close()">
+                <div class="group locked-sim-group">
+                    <button
+                        class="btn rbtn run-btn"
+                        :class="ui.running ? 'is-running' : 'primary'"
+                        :title="ui.running ? 'Pause simulation' : 'Run simulation'"
+                        :aria-label="ui.running ? 'Pause simulation' : 'Run simulation'"
+                        @click="controller.toggleRun()"
+                    >
+                        <span class="play-glyph">{{ ui.running ? '❚❚' : '▶' }}</span>
+                        <span class="run-label">{{ ui.running ? 'Pause' : 'Run' }}</span>
+                    </button>
 
-            <StepSplitButton
-                ref="stepSplitRef"
-                :step-mode="stepMode"
-                :has-clock="hasClock"
-                @update:step-mode="(m) => controller.setStepMode(m)"
-                @step-delta="controller.stepDelta()"
-                @step-half-clock="controller.stepHalfClock()"
-                @step-full-clock="controller.stepFullClock()"
-            />
+                    <StepSplitButton
+                        ref="stepSplitRef"
+                        :step-mode="stepMode"
+                        :has-clock="hasClock"
+                        @update:step-mode="(m) => controller.setStepMode(m)"
+                        @step-delta="controller.stepDelta()"
+                        @step-half-clock="controller.stepHalfClock()"
+                        @step-full-clock="controller.stepFullClock()"
+                    />
 
+                    <button
+                        class="btn rbtn reset-btn"
+                        title="Power-cycle circuit: reset flip-flops, RAM, and runtime states (keeps wiring & ROM)"
+                        @click="controller.resetSimulationStates()"
+                    >
+                        <svg class="btn-icon" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M3 8a5 5 0 1 0 1.4-3.5L3 6" />
+                            <path d="M3 2.8V6h3.2" />
+                        </svg>
+                        <span>Reset</span>
+                    </button>
+
+                    <button
+                        class="btn rbtn"
+                        :class="{ active: ui.showInternals || ui.showFlipFlopInternals || ui.showGateInternals }"
+                        title="Toggle X-Ray view to inspect module, flip-flop, and logic gate internals live"
+                        @click="controller.toggleLockedXRay()"
+                    >
+                        X-Ray
+                    </button>
+                </div>
+
+                <div class="spacer"></div>
+
+                <span
+                    v-if="hasClock"
+                    class="pill sim-pill static-pill"
+                    :class="clockPillLive ? 'sim-live' : 'sim-idle'"
+                    title="Clock frequency"
+                >
+                    <svg class="clk-wave-icon" viewBox="0 0 16 12" width="13" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="1,9 4,9 4,3 8.5,3 8.5,9 12.5,9 12.5,3 15,3" />
+                    </svg>
+                    <span>{{ clockPillLabel }}</span>
+                </span>
+            </div>
             <button
-                class="btn rbtn reset-btn"
-                title="Power-cycle circuit: reset flip-flops, RAM, and runtime states (keeps wiring & ROM)"
-                @click="controller.resetSimulationStates()"
+                v-if="lockedFade.fadeEnd.value"
+                class="scroll-arrow right"
+                title="Scroll right"
+                aria-label="Scroll right"
+                @click="lockedFade.scrollBy(140)"
             >
-                <svg class="btn-icon" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M3 8a5 5 0 1 0 1.4-3.5L3 6" />
-                    <path d="M3 2.8V6h3.2" />
-                </svg>
-                <span>Reset</span>
-            </button>
-
-            <button
-                class="btn rbtn"
-                :class="{ active: ui.showInternals || ui.showFlipFlopInternals || ui.showGateInternals }"
-                title="Toggle X-Ray view to inspect module, flip-flop, and logic gate internals live"
-                @click="controller.toggleLockedXRay()"
-            >
-                X-Ray
+                ›
             </button>
         </div>
 
-        <div class="spacer"></div>
-
-        <div class="group status-bar locked-status">
-            <span v-if="ui.ercErrors.length > 0" class="pill err" title="Illegal DTL wiring clamped to LOW">
-                ERC: {{ ui.ercErrors.length }}
-            </span>
-            <span v-if="stats?.isOscillating" class="pill warn" title="Circuit has not stabilized">
-                OSCILLATING
-            </span>
-
-            <div
-                v-if="(stats?.isOscillating || ui.ercErrors.length > 0) && (ui.simTimingMode === 'timed' || hasClock)"
-                class="status-sep"
-                aria-hidden="true"
-            ></div>
-
-            <div v-if="ui.simTimingMode === 'timed'" class="timed-pill-pair">
-                <span class="pill sim-pill sim-timed pair-pill-left static-pill" title="Timed propagation active">
-                    <svg class="pill-icon" viewBox="0 0 16 16" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <circle cx="8" cy="9" r="5" />
-                        <path d="M8 6.5V9l1.8 1.2" />
-                        <path d="M6.2 2h3.6" />
-                    </svg>
-                    <span>TIMED</span>
-                </span>
-                <span class="pill sim-pill pair-pill-right static-pill" :class="ui.timedSpeed > 0 ? 'sim-slow' : 'sim-idle'">
-                    <span>{{ timedSpeedPillLabel }}</span>
-                </span>
-            </div>
-
-            <span
-                v-if="hasClock"
-                class="pill sim-pill static-pill"
-                :class="clockPillLive ? 'sim-live' : 'sim-idle'"
-                title="Clock frequency"
+        <div v-if="!ui.embedMode" class="locked-right">
+            <button
+                class="btn rbtn lock-toggle-btn is-locked"
+                title="Unlock project to return to full schematic editor"
+                @click="controller.setProjectLocked(false)"
             >
-                <svg class="clk-wave-icon" viewBox="0 0 16 12" width="13" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <polyline points="1,9 4,9 4,3 8.5,3 8.5,9 12.5,9 12.5,3 15,3" />
+                <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="7" width="10" height="7" rx="1.5" />
+                    <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
                 </svg>
-                <span>{{ clockPillLabel }}</span>
-            </span>
-
-            <template v-if="!ui.embedMode">
-                <div class="status-sep" aria-hidden="true"></div>
-                <button
-                    class="btn rbtn lock-toggle-btn is-locked"
-                    title="Unlock project to return to full schematic editor"
-                    @click="controller.setProjectLocked(false)"
-                >
-                    <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <rect x="3" y="7" width="10" height="7" rx="1.5" />
-                        <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
-                    </svg>
-                    <span>Unlock</span>
-                </button>
-            </template>
+                <span>Unlock</span>
+            </button>
         </div>
     </header>
 
@@ -479,17 +463,17 @@ function handleFile(e) {
                         >
                             <span class="collapsed-play-glyph">{{ ui.running ? '❚❚' : '▶' }}</span>
                         </button>
-                        <button
-                            class="btn history-btn collapsed-step-btn"
-                            :title="collapsedStepTitle"
-                            :aria-label="collapsedStepTitle"
-                            @click="executeCollapsedStep"
-                        >
-                            <svg class="collapsed-step-icon" viewBox="0 0 14 14" width="11" height="11" fill="currentColor" aria-hidden="true">
-                                <rect x="1.5" y="2.5" width="2" height="9" rx="0.6" />
-                                <polygon points="5.2,2.5 12.5,7 5.2,11.5" />
-                            </svg>
-                        </button>
+                        <StepSplitButton
+                            ref="collapsedStepRef"
+                            compact
+                            :step-mode="stepMode"
+                            :has-clock="hasClock"
+                            @update:step-mode="(m) => controller.setStepMode(m)"
+                            @step-delta="controller.stepDelta()"
+                            @step-half-clock="controller.stepHalfClock()"
+                            @step-full-clock="controller.stepFullClock()"
+                            @menu-opened="openPopover = null"
+                        />
                     </template>
                 </div>
             </div>
@@ -1355,10 +1339,6 @@ function handleFile(e) {
     font-size: 9px;
     line-height: 1;
 }
-.collapsed-step-icon {
-    color: #22c55e;
-    display: block;
-}
 .tool-icon {
     flex-shrink: 0;
     color: #94a3b8;
@@ -1810,9 +1790,12 @@ function handleFile(e) {
 }
 
 @media (max-width: 768px) {
-    .rgroup-lbl,
     .run-label {
         display: none;
+    }
+    .rgroup-lbl {
+        font-size: 9.5px;
+        letter-spacing: 0.3px;
     }
     .run-btn {
         width: 30px;
@@ -1858,20 +1841,49 @@ function handleFile(e) {
         padding: 0 9px;
     }
 }
-/* Minimal Interactive Locked Header Bar */
+/* Minimal Interactive Locked Header Bar (Sticky Left | Scrollable Middle | Sticky Right) */
 .locked-bar {
     height: 38px;
-    padding: 0 10px;
     background: #10192b;
     border-bottom: 1px solid rgba(56, 189, 248, 0.25);
     display: flex;
-    align-items: center;
-    gap: 8px;
+    align-items: stretch;
     flex-shrink: 0;
     position: relative;
     z-index: 30;
+    overflow: hidden;
+}
+.locked-left {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0 10px;
+    flex-shrink: 0;
+    background: #0d1626;
+    border-right: 1px solid rgba(56, 189, 248, 0.22);
+}
+.locked-scroll-wrap {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    overflow: hidden;
+}
+.locked-scroll {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px;
     overflow-x: auto;
-    overflow-y: visible;
+    overflow-y: hidden;
+}
+.locked-right {
+    display: flex;
+    align-items: center;
+    padding: 0 10px;
+    flex-shrink: 0;
+    background: #0d1626;
+    border-left: 1px solid rgba(51, 65, 85, 0.75);
 }
 .reset-btn {
     gap: 5px;
@@ -1914,14 +1926,17 @@ function handleFile(e) {
     .lock-label {
         display: none;
     }
-    .locked-bar {
+    .locked-left,
+    .locked-right {
+        padding: 0 7px;
+    }
+    .locked-scroll {
         padding: 0 8px;
         gap: 6px;
     }
 }
 @media (max-width: 640px) {
-    .locked-status .timed-pill-pair,
-    .locked-status .static-pill {
+    .locked-version {
         display: none;
     }
 }
