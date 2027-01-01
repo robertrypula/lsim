@@ -807,7 +807,7 @@ function handleFile(e) {
                                     class="btn rbtn pair-caret"
                                     :class="{
                                         active: openPopover === 'timing',
-                                        'has-cap': hasCustomDelays,
+                                        'has-cap': ui.simTimingMode === 'timed' && hasCustomDelays,
                                     }"
                                     title="Configure global NPN & Diode HIGH -> LOW / LOW -> HIGH propagation delays"
                                     aria-label="Propagation delay settings"

@@ -134,7 +134,10 @@ const emit = defineEmits(['toggle']);
 .inherit-body.is-inherited:hover {
     opacity: 0.96;
 }
-.field.is-disabled .inherit-body {
+.field.is-disabled .inherit-label {
     opacity: 0.55;
+}
+.field.is-disabled .inherit-body {
+    opacity: 0.45;
 }
 </style>

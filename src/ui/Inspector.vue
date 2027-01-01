@@ -874,38 +874,42 @@ function resetDims() {
                     <InheritField
                         label="Delay HIGH -> LOW (ns)"
                         :inherited="!isDelayHLOverridden"
+                        :disabled="ui.simTimingMode !== 'timed'"
                         @toggle="toggleDelayHLInherit"
                     >
                         <div class="stepper">
-                            <button class="step-btn" :disabled="effectiveDelayHL <= 0" @click="stepCompDelay('delayHL', -1)">−</button>
+                            <button class="step-btn" :disabled="ui.simTimingMode !== 'timed' || effectiveDelayHL <= 0" @click="stepCompDelay('delayHL', -1)">−</button>
                             <input
                                 class="step-num-input"
                                 type="number"
                                 min="0"
                                 max="10000"
+                                :disabled="ui.simTimingMode !== 'timed'"
                                 :value="effectiveDelayHL"
                                 @change="commitCompDelay('delayHL', $event.target.value)"
                             />
-                            <button class="step-btn" :disabled="effectiveDelayHL >= 10000" @click="stepCompDelay('delayHL', 1)">+</button>
+                            <button class="step-btn" :disabled="ui.simTimingMode !== 'timed' || effectiveDelayHL >= 10000" @click="stepCompDelay('delayHL', 1)">+</button>
                         </div>
                     </InheritField>
 
                     <InheritField
                         label="Delay LOW -> HIGH (ns)"
                         :inherited="!isDelayLHOverridden"
+                        :disabled="ui.simTimingMode !== 'timed'"
                         @toggle="toggleDelayLHInherit"
                     >
                         <div class="stepper">
-                            <button class="step-btn" :disabled="effectiveDelayLH <= 0" @click="stepCompDelay('delayLH', -1)">−</button>
+                            <button class="step-btn" :disabled="ui.simTimingMode !== 'timed' || effectiveDelayLH <= 0" @click="stepCompDelay('delayLH', -1)">−</button>
                             <input
                                 class="step-num-input"
                                 type="number"
                                 min="0"
                                 max="10000"
+                                :disabled="ui.simTimingMode !== 'timed'"
                                 :value="effectiveDelayLH"
                                 @change="commitCompDelay('delayLH', $event.target.value)"
                             />
-                            <button class="step-btn" :disabled="effectiveDelayLH >= 10000" @click="stepCompDelay('delayLH', 1)">+</button>
+                            <button class="step-btn" :disabled="ui.simTimingMode !== 'timed' || effectiveDelayLH >= 10000" @click="stepCompDelay('delayLH', 1)">+</button>
                         </div>
                     </InheritField>
 
@@ -1344,6 +1348,10 @@ function resetDims() {
     font-size: 11px;
     padding: 0 2px;
     -moz-appearance: textfield;
+}
+.step-num-input:disabled {
+    color: var(--muted);
+    cursor: not-allowed;
 }
 .step-num-input::-webkit-inner-spin-button,
 .step-num-input::-webkit-outer-spin-button {

@@ -51,6 +51,8 @@ const TIMING_PRESETS = [
     },
 ];
 
+const isTimedMode = computed(() => props.ui.simTimingMode === 'timed');
+
 const hasCustomDelays = computed(() =>
     props.ui.npnDelayHL !== DEFAULT_TIMING.npnDelayHL ||
     props.ui.npnDelayLH !== DEFAULT_TIMING.npnDelayLH ||
@@ -161,92 +163,98 @@ defineExpose({ containsTarget });
                 <button
                     v-if="hasCustomDelays"
                     class="pop-reset"
+                    :disabled="!isTimedMode"
                     @click="emit('applyTimingPreset', TIMING_PRESETS[0])"
                 >
                     Reset
                 </button>
             </div>
 
-            <div v-if="ui.simTimingMode !== 'timed'" class="pop-mode-banner">
+            <div v-if="!isTimedMode" class="pop-mode-banner">
                 <span>Currently in Fast (Δ) mode.</span>
                 <button class="pop-reset" @click="emit('setSimTimingMode', 'timed')">Enable Timed</button>
             </div>
 
-            <div class="pop-section">
+            <div class="pop-section" :class="{ 'is-disabled': !isTimedMode }">
                 <span class="pop-lbl">NPN Inverter</span>
                 <div class="delay-row">
                     <span class="delay-dir">HIGH -&gt; LOW</span>
                     <div class="pop-stepper compact">
-                        <button class="pop-step-btn" :disabled="ui.npnDelayHL <= 0" @click="stepDelay('npnDelayHL', -1)">−</button>
+                        <button class="pop-step-btn" :disabled="!isTimedMode || ui.npnDelayHL <= 0" @click="stepDelay('npnDelayHL', -1)">−</button>
                         <input
                             class="pop-num-input"
                             type="number"
                             min="0"
                             max="10000"
+                            :disabled="!isTimedMode"
                             :value="ui.npnDelayHL"
                             @change="commitDelayInput('npnDelayHL', $event.target.value)"
                         />
-                        <button class="pop-step-btn" :disabled="ui.npnDelayHL >= 10000" @click="stepDelay('npnDelayHL', 1)">+</button>
+                        <button class="pop-step-btn" :disabled="!isTimedMode || ui.npnDelayHL >= 10000" @click="stepDelay('npnDelayHL', 1)">+</button>
                     </div>
                 </div>
                 <div class="delay-row">
                     <span class="delay-dir">LOW -&gt; HIGH</span>
                     <div class="pop-stepper compact">
-                        <button class="pop-step-btn" :disabled="ui.npnDelayLH <= 0" @click="stepDelay('npnDelayLH', -1)">−</button>
+                        <button class="pop-step-btn" :disabled="!isTimedMode || ui.npnDelayLH <= 0" @click="stepDelay('npnDelayLH', -1)">−</button>
                         <input
                             class="pop-num-input"
                             type="number"
                             min="0"
                             max="10000"
+                            :disabled="!isTimedMode"
                             :value="ui.npnDelayLH"
                             @change="commitDelayInput('npnDelayLH', $event.target.value)"
                         />
-                        <button class="pop-step-btn" :disabled="ui.npnDelayLH >= 10000" @click="stepDelay('npnDelayLH', 1)">+</button>
+                        <button class="pop-step-btn" :disabled="!isTimedMode || ui.npnDelayLH >= 10000" @click="stepDelay('npnDelayLH', 1)">+</button>
                     </div>
                 </div>
             </div>
 
-            <div class="pop-section">
+            <div class="pop-section" :class="{ 'is-disabled': !isTimedMode }">
                 <span class="pop-lbl">Diode</span>
                 <div class="delay-row">
                     <span class="delay-dir">HIGH -&gt; LOW</span>
                     <div class="pop-stepper compact">
-                        <button class="pop-step-btn" :disabled="ui.diodeDelayHL <= 0" @click="stepDelay('diodeDelayHL', -1)">−</button>
+                        <button class="pop-step-btn" :disabled="!isTimedMode || ui.diodeDelayHL <= 0" @click="stepDelay('diodeDelayHL', -1)">−</button>
                         <input
                             class="pop-num-input"
                             type="number"
                             min="0"
                             max="10000"
+                            :disabled="!isTimedMode"
                             :value="ui.diodeDelayHL"
                             @change="commitDelayInput('diodeDelayHL', $event.target.value)"
                         />
-                        <button class="pop-step-btn" :disabled="ui.diodeDelayHL >= 10000" @click="stepDelay('diodeDelayHL', 1)">+</button>
+                        <button class="pop-step-btn" :disabled="!isTimedMode || ui.diodeDelayHL >= 10000" @click="stepDelay('diodeDelayHL', 1)">+</button>
                     </div>
                 </div>
                 <div class="delay-row">
                     <span class="delay-dir">LOW -&gt; HIGH</span>
                     <div class="pop-stepper compact">
-                        <button class="pop-step-btn" :disabled="ui.diodeDelayLH <= 0" @click="stepDelay('diodeDelayLH', -1)">−</button>
+                        <button class="pop-step-btn" :disabled="!isTimedMode || ui.diodeDelayLH <= 0" @click="stepDelay('diodeDelayLH', -1)">−</button>
                         <input
                             class="pop-num-input"
                             type="number"
                             min="0"
                             max="10000"
+                            :disabled="!isTimedMode"
                             :value="ui.diodeDelayLH"
                             @change="commitDelayInput('diodeDelayLH', $event.target.value)"
                         />
-                        <button class="pop-step-btn" :disabled="ui.diodeDelayLH >= 10000" @click="stepDelay('diodeDelayLH', 1)">+</button>
+                        <button class="pop-step-btn" :disabled="!isTimedMode || ui.diodeDelayLH >= 10000" @click="stepDelay('diodeDelayLH', 1)">+</button>
                     </div>
                 </div>
             </div>
 
-            <div class="pop-section">
+            <div class="pop-section" :class="{ 'is-disabled': !isTimedMode }">
                 <span class="pop-lbl">Presets</span>
                 <div class="pop-tri">
                     <button
                         v-for="p in TIMING_PRESETS"
                         :key="p.id"
                         class="btn"
+                        :disabled="!isTimedMode"
                         :class="{
                             active:
                                 ui.npnDelayHL === p.npnDelayHL &&
@@ -503,13 +511,21 @@ defineExpose({ containsTarget });
     cursor: pointer;
     padding: 0;
 }
-.pop-reset:hover {
+.pop-reset:hover:not(:disabled) {
     text-decoration: underline;
+}
+.pop-reset:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
 }
 .pop-section {
     display: flex;
     flex-direction: column;
     gap: 5px;
+    transition: opacity 0.14s ease;
+}
+.pop-section.is-disabled {
+    opacity: 0.45;
 }
 .pop-lbl {
     font-size: 10.5px;
@@ -632,6 +648,10 @@ defineExpose({ containsTarget });
     font-size: 11px;
     padding: 0 2px;
     -moz-appearance: textfield;
+}
+.pop-num-input:disabled {
+    color: var(--muted);
+    cursor: not-allowed;
 }
 .pop-num-input::-webkit-inner-spin-button,
 .pop-num-input::-webkit-outer-spin-button {

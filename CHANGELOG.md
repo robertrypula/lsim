@@ -2,6 +2,16 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.32] - 2027-01-01
+
+### Changed
+- **Grayed-Out Timed Delay Controls in Fast Mode (`src/ui/ToolbarPopovers.vue`, `src/ui/Toolbar.vue`, `src/ui/Inspector.vue`, `src/ui/InheritField.vue`):**
+  - Disabled and dimmed global NPN/Diode delay steppers, numeric inputs, presets, and `Reset` inside the `Propagation Delays (ns)` popover when in **`Fast (Δ)`** mode while keeping the `Enable Timed` banner button active for 1-click activation.
+  - Disabled and dimmed per-component `Delay HIGH -> LOW (ns)` and `Delay LOW -> HIGH (ns)` `InheritField` controls (chain toggle, steppers, and inputs) in the Inspector when in Fast mode while keeping the `Enable Timed` shortcut active underneath.
+  - Scoped the `Timing` popover caret's custom-delay accent indicator to Timed mode only and slightly dimmed disabled `InheritField` labels for clearer visual feedback.
+
+---
+
 ## [0.10.31] - 2027-01-01
 
 ### Added
