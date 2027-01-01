@@ -1,0 +1,289 @@
+<script setup>
+import { ref } from 'vue';
+
+const props = defineProps({
+    openPopover: { type: String, default: null },
+    popoverPos: { type: Object, required: true },
+    ui: { type: Object, required: true },
+});
+
+const emit = defineEmits([
+    'setXrayMaxDepth',
+    'toggleXrayAutoLod',
+    'setModuleLabelPos',
+    'setModuleLabelPlacement',
+    'setModuleLabelSize',
+    'setCompLabelSide',
+    'setCompLabelSize',
+]);
+
+const MODULE_LABEL_ANCHORS = [
+    { id: 'top-left', glyph: '↖', title: 'Top-Left' },
+    { id: 'top', glyph: '↑', title: 'Top' },
+    { id: 'top-right', glyph: '↗', title: 'Top-Right' },
+    { id: 'left', glyph: '←', title: 'Left' },
+    { id: 'center', glyph: '•', title: 'Center' },
+    { id: 'right', glyph: '→', title: 'Right' },
+    { id: 'bottom-left', glyph: '↙', title: 'Bottom-Left' },
+    { id: 'bottom', glyph: '↓', title: 'Bottom' },
+    { id: 'bottom-right', glyph: '↘', title: 'Bottom-Right' },
+];
+
+const COMP_LABEL_SIDES = [
+    { id: 'top', label: 'Top' },
+    { id: 'bottom', label: 'Bottom' },
+    { id: 'left', label: 'Left' },
+    { id: 'right', label: 'Right' },
+];
+
+const XRAY_DEPTH_PRESETS = [
+    { value: 1, label: '1' },
+    { value: 2, label: '2' },
+    { value: 3, label: '3' },
+    { value: 4, label: '4' },
+    { value: 6, label: '6' },
+    { value: 8, label: '8' },
+    { value: 12, label: '12' },
+    { value: 16, label: '16' },
+];
+
+const popoverElRef = ref(null);
+
+function stepXrayDepth(delta) {
+    const cur = props.ui.xrayMaxDepth || 0;
+    if (cur === 0) {
+        emit('setXrayMaxDepth', delta < 0 ? 16 : 1);
+        return;
+    }
+    const next = cur + delta;
+    if (next < 1) {
+        emit('setXrayMaxDepth', 1);
+    } else if (next > 64) {
+        emit('setXrayMaxDepth', 0);
+    } else {
+        emit('setXrayMaxDepth', next);
+    }
+}
+
+function stepGlobalModLabelSize(delta) {
+    const next = Math.max(0.5, Math.min(16, Math.round((props.ui.moduleLabelSize + delta) * 4) / 4));
+    emit('setModuleLabelSize', next);
+}
+
+function stepGlobalCompLabelSize(delta) {
+    const next = Math.max(0.5, Math.min(16, Math.round((props.ui.compLabelSize + delta) * 4) / 4));
+    emit('setCompLabelSize', next);
+}
+
+function containsTarget(target) {
+    return !!popoverElRef.value?.contains(target);
+}
+
+defineExpose({ containsTarget });
+</script>
+
+<template>
+    <Teleport to="body">
+        <div
+            v-if="openPopover === 'xrayModules'"
+            ref="popoverElRef"
+            class="label-popover"
+            :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '238px' }"
+        >
+            <div class="pop-head">
+                <span class="pop-title">Module X-Ray</span>
+                <button
+                    v-if="ui.xrayMaxDepth !== 0 || !ui.xrayAutoLod"
+                    class="pop-reset"
+                    @click="
+                        emit('setXrayMaxDepth', 0);
+                        if (!ui.xrayAutoLod) emit('toggleXrayAutoLod');
+                    "
+                >
+                    Reset
+                </button>
+            </div>
+
+            <div class="pop-section">
+                <span class="pop-lbl">Max Nesting Depth</span>
+                <button
+                    class="btn pop-auto-btn"
+                    :class="{ active: ui.xrayMaxDepth === 0 }"
+                    title="Draw all nested X-Ray levels (guarded by frustum culling & LOD)"
+                    @click="emit('setXrayMaxDepth', 0)"
+                >
+                    All Levels (Unlimited)
+                </button>
+                <div class="pop-quad">
+                    <button
+                        v-for="d in XRAY_DEPTH_PRESETS"
+                        :key="d.value"
+                        class="btn"
+                        :class="{ active: ui.xrayMaxDepth === d.value }"
+                        @click="emit('setXrayMaxDepth', d.value)"
+                    >
+                        {{ d.label }}
+                    </button>
+                </div>
+                <div class="pop-stepper">
+                    <button
+                        class="pop-step-btn"
+                        :disabled="ui.xrayMaxDepth === 1"
+                        title="Decrease max depth"
+                        @click="stepXrayDepth(-1)"
+                    >
+                        −
+                    </button>
+                    <span class="pop-step-val">
+                        {{ ui.xrayMaxDepth === 0 ? 'All' : `${ui.xrayMaxDepth} level${ui.xrayMaxDepth === 1 ? '' : 's'}` }}
+                    </span>
+                    <button
+                        class="pop-step-btn"
+                        :disabled="ui.xrayMaxDepth === 0"
+                        title="Increase max depth"
+                        @click="stepXrayDepth(1)"
+                    >
+                        +
+                    </button>
+                </div>
+            </div>
+
+            <div class="pop-section">
+                <span class="pop-lbl">Screen-Space Detail</span>
+                <button
+                    class="btn pop-auto-btn"
+                    :class="{ active: ui.xrayAutoLod }"
+                    title="Skip sub-pixel X-Ray interiors and simplify tiny zoomed-out gates for smooth 60 FPS"
+                    @click="emit('toggleXrayAutoLod')"
+                >
+                    Auto LOD: {{ ui.xrayAutoLod ? 'On' : 'Off' }}
+                </button>
+                <span class="pop-note">
+                    Frustum culling is always on. Auto LOD simplifies tiny zoomed-out modules &amp; gates.
+                </span>
+            </div>
+        </div>
+
+        <div
+            v-else-if="openPopover === 'modLabels'"
+            ref="popoverElRef"
+            class="label-popover"
+            :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '234px' }"
+        >
+            <div class="pop-head">
+                <span class="pop-title">Module Labels</span>
+                <button
+                    v-if="ui.moduleLabelPos !== 'auto' || ui.moduleLabelPlacement !== 'inside' || ui.moduleLabelSize !== 1.5"
+                    class="pop-reset"
+                    @click="
+                        emit('setModuleLabelPos', 'auto');
+                        emit('setModuleLabelPlacement', 'inside');
+                        emit('setModuleLabelSize', 1.5);
+                    "
+                >
+                    Reset
+                </button>
+            </div>
+
+            <div class="pop-section">
+                <span class="pop-lbl">Position</span>
+                <button
+                    class="btn pop-auto-btn"
+                    :class="{ active: ui.moduleLabelPos === 'auto' }"
+                    title="Center when closed, Top when X-Rayed"
+                    @click="emit('setModuleLabelPos', 'auto')"
+                >
+                    Auto (Center / Top in X-Ray)
+                </button>
+                <div class="anchor-grid">
+                    <button
+                        v-for="a in MODULE_LABEL_ANCHORS"
+                        :key="a.id"
+                        class="btn anchor-cell"
+                        :class="{ active: ui.moduleLabelPos === a.id }"
+                        :title="a.title"
+                        @click="emit('setModuleLabelPos', a.id)"
+                    >
+                        {{ a.glyph }}
+                    </button>
+                </div>
+            </div>
+
+            <div class="pop-section">
+                <span class="pop-lbl">Edge / Corner Placement</span>
+                <div class="pop-duo">
+                    <button
+                        class="btn"
+                        :disabled="ui.moduleLabelPos === 'center'"
+                        :class="{ active: ui.moduleLabelPlacement === 'inside' }"
+                        @click="emit('setModuleLabelPlacement', 'inside')"
+                    >
+                        Inside
+                    </button>
+                    <button
+                        class="btn"
+                        :disabled="ui.moduleLabelPos === 'center'"
+                        :class="{ active: ui.moduleLabelPlacement === 'outside' }"
+                        @click="emit('setModuleLabelPlacement', 'outside')"
+                    >
+                        Outside
+                    </button>
+                </div>
+            </div>
+
+            <div class="pop-section">
+                <span class="pop-lbl">Font Size (grid units)</span>
+                <div class="pop-stepper">
+                    <button class="pop-step-btn" :disabled="ui.moduleLabelSize <= 0.5" @click="stepGlobalModLabelSize(-0.25)">−</button>
+                    <span class="pop-step-val">{{ ui.moduleLabelSize }}</span>
+                    <button class="pop-step-btn" :disabled="ui.moduleLabelSize >= 16" @click="stepGlobalModLabelSize(0.25)">+</button>
+                </div>
+            </div>
+        </div>
+
+        <div
+            v-else-if="openPopover === 'compLabels'"
+            ref="popoverElRef"
+            class="label-popover"
+            :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '226px' }"
+        >
+            <div class="pop-head">
+                <span class="pop-title">Component Labels</span>
+                <button
+                    v-if="ui.compLabelSide !== 'top' || ui.compLabelSize !== 1.5"
+                    class="pop-reset"
+                    @click="
+                        emit('setCompLabelSide', 'top');
+                        emit('setCompLabelSize', 1.5);
+                    "
+                >
+                    Reset
+                </button>
+            </div>
+
+            <div class="pop-section">
+                <span class="pop-lbl">Default Side</span>
+                <div class="pop-quad">
+                    <button
+                        v-for="s in COMP_LABEL_SIDES"
+                        :key="s.id"
+                        class="btn"
+                        :class="{ active: ui.compLabelSide === s.id }"
+                        @click="emit('setCompLabelSide', s.id)"
+                    >
+                        {{ s.label }}
+                    </button>
+                </div>
+            </div>
+
+            <div class="pop-section">
+                <span class="pop-lbl">Font Size (grid units)</span>
+                <div class="pop-stepper">
+                    <button class="pop-step-btn" :disabled="ui.compLabelSize <= 0.5" @click="stepGlobalCompLabelSize(-0.25)">−</button>
+                    <span class="pop-step-val">{{ ui.compLabelSize }}</span>
+                    <button class="pop-step-btn" :disabled="ui.compLabelSize >= 16" @click="stepGlobalCompLabelSize(0.25)">+</button>
+                </div>
+            </div>
+        </div>
+    </Teleport>
+</template>

@@ -1,0 +1,326 @@
+<script setup>
+import { computed } from 'vue';
+import {
+    MIN_MODULE_SCALE_SHIFT,
+    MAX_MODULE_SCALE_SHIFT,
+    clampModuleScaleShift,
+    moduleScaleFromShift,
+    formatScaleMultiplier,
+} from '../core/geometry.js';
+import InheritField from './InheritField.vue';
+
+const props = defineProps({
+    ui: { type: Object, required: true },
+});
+
+const emit = defineEmits(['updateComp']);
+
+const SHOW_HIDE_OPTIONS = [
+    { value: 'show', label: 'Show' },
+    { value: 'hide', label: 'Hide' },
+];
+
+const GATE_STYLE_OPTIONS = [
+    { value: 'symbol', label: 'Symbol' },
+    { value: 'box', label: 'Box' },
+];
+
+const isSelectedLogicGate = computed(() =>
+    !props.ui.selectedComponent?.isPrimitive && !!props.ui.selectedModuleDef?.isGate
+);
+
+const selectedModuleShift = computed(() => {
+    const c = props.ui.selectedComponent;
+    if (!c || c.isPrimitive) return 0;
+    return clampModuleScaleShift(c.scaleShift ?? props.ui.selectedModuleDef?.defaultScaleShift ?? 0);
+});
+
+const selectedModuleScaleLabel = computed(() =>
+    formatScaleMultiplier(moduleScaleFromShift(selectedModuleShift.value))
+);
+
+const effectiveSelectedXRay = computed(() => {
+    const c = props.ui.selectedComponent;
+    if (!c || c.isPrimitive) return false;
+    if (c.useEmulation && props.ui.selectedModuleDef?.emulatorId) return false;
+    if (c.xrayMode === 'show') return true;
+    if (c.xrayMode === 'hide') return false;
+    return isSelectedLogicGate.value ? !!props.ui.showGateInternals : !!props.ui.showInternals;
+});
+
+const isXRayOverridden = computed(() => {
+    const m = props.ui.selectedComponent?.xrayMode;
+    return m === 'show' || m === 'hide';
+});
+
+const effectiveXRayToggle = computed(() => {
+    const c = props.ui.selectedComponent;
+    if (!c) return 'hide';
+    if (c.xrayMode === 'show' || c.xrayMode === 'hide') return c.xrayMode;
+    const globalFlag = isSelectedLogicGate.value ? props.ui.showGateInternals : props.ui.showInternals;
+    return globalFlag ? 'show' : 'hide';
+});
+
+const isBgOverridden = computed(() => {
+    const m = props.ui.selectedComponent?.bgMode;
+    return m === 'show' || m === 'hide';
+});
+
+const effectiveBgToggle = computed(() => {
+    const c = props.ui.selectedComponent;
+    if (!c) return 'show';
+    if (c.bgMode === 'show' || c.bgMode === 'hide') return c.bgMode;
+    const globalFlag = isSelectedLogicGate.value ? props.ui.showGateBg : props.ui.showModuleBg;
+    return globalFlag ? 'show' : 'hide';
+});
+
+const isSymbolModeOverridden = computed(() => {
+    const m = props.ui.selectedComponent?.symbolMode;
+    return m === 'symbol' || m === 'box';
+});
+
+const effectiveSymbolModeToggle = computed(() => {
+    const m = props.ui.selectedComponent?.symbolMode;
+    if (m === 'symbol' || m === 'box') return m;
+    return props.ui.showGateSymbols ? 'symbol' : 'box';
+});
+
+const isScaleTagOverridden = computed(() => {
+    const m = props.ui.selectedComponent?.scaleTagMode;
+    return m === 'show' || m === 'hide';
+});
+
+const effectiveScaleTagToggle = computed(() => {
+    const c = props.ui.selectedComponent;
+    if (!c) return 'show';
+    if (c.scaleTagMode === 'show' || c.scaleTagMode === 'hide') return c.scaleTagMode;
+    return props.ui.showScaleTags ? 'show' : 'hide';
+});
+
+function toggleSymbolModeInherit() {
+    emit('updateComp', { symbolMode: isSymbolModeOverridden.value ? 'inherit' : effectiveSymbolModeToggle.value });
+}
+
+function toggleXRayInherit() {
+    emit('updateComp', { xrayMode: isXRayOverridden.value ? 'inherit' : effectiveXRayToggle.value });
+}
+
+function toggleBgInherit() {
+    emit('updateComp', { bgMode: isBgOverridden.value ? 'inherit' : effectiveBgToggle.value });
+}
+
+function toggleScaleTagInherit() {
+    emit('updateComp', { scaleTagMode: isScaleTagOverridden.value ? 'inherit' : effectiveScaleTagToggle.value });
+}
+
+function stepModuleScale(dir) {
+    // dir = +1 doubles scale (shift - 1), dir = -1 halves scale (shift + 1)
+    const nextShift = clampModuleScaleShift(selectedModuleShift.value - dir);
+    emit('updateComp', { scaleShift: nextShift });
+}
+</script>
+
+<template>
+    <div class="field">
+        <div class="dim-head">
+            <label>Scale</label>
+            <button
+                v-if="selectedModuleShift !== 0"
+                class="link-btn"
+                @click="emit('updateComp', { scaleShift: 0 })"
+            >
+                Reset 1x
+            </button>
+        </div>
+        <div class="stepper">
+            <button
+                class="step-btn"
+                :disabled="selectedModuleShift >= MAX_MODULE_SCALE_SHIFT"
+                title="Halve module scale"
+                @click="stepModuleScale(-1)"
+            >
+                −
+            </button>
+            <span class="step-val">{{ selectedModuleScaleLabel }}</span>
+            <button
+                class="step-btn"
+                :disabled="selectedModuleShift <= MIN_MODULE_SCALE_SHIFT"
+                title="Double module scale"
+                @click="stepModuleScale(1)"
+            >
+                +
+            </button>
+        </div>
+    </div>
+
+    <InheritField
+        v-if="isSelectedLogicGate"
+        label="Gate Style"
+        :inherited="!isSymbolModeOverridden"
+        :disabled="effectiveSelectedXRay"
+        @toggle="toggleSymbolModeInherit"
+    >
+        <div class="duo-grid">
+            <button
+                v-for="opt in GATE_STYLE_OPTIONS"
+                :key="opt.value"
+                class="btn"
+                :disabled="effectiveSelectedXRay"
+                :class="{ active: effectiveSymbolModeToggle === opt.value }"
+                @click="emit('updateComp', { symbolMode: opt.value })"
+            >
+                {{ opt.label }}
+            </button>
+        </div>
+    </InheritField>
+
+    <InheritField
+        label="X-Ray"
+        :inherited="!isXRayOverridden"
+        @toggle="toggleXRayInherit"
+    >
+        <div class="duo-grid">
+            <button
+                v-for="opt in SHOW_HIDE_OPTIONS"
+                :key="opt.value"
+                class="btn"
+                :class="{ active: effectiveXRayToggle === opt.value }"
+                @click="emit('updateComp', { xrayMode: opt.value })"
+            >
+                {{ opt.label }}
+            </button>
+        </div>
+    </InheritField>
+
+    <InheritField
+        label="X-Ray BG"
+        :inherited="!isBgOverridden"
+        :disabled="!effectiveSelectedXRay"
+        @toggle="toggleBgInherit"
+    >
+        <div class="duo-grid">
+            <button
+                v-for="opt in SHOW_HIDE_OPTIONS"
+                :key="opt.value"
+                class="btn"
+                :disabled="!effectiveSelectedXRay"
+                :class="{ active: effectiveBgToggle === opt.value }"
+                @click="emit('updateComp', { bgMode: opt.value })"
+            >
+                {{ opt.label }}
+            </button>
+        </div>
+    </InheritField>
+
+    <InheritField
+        label="Scale Tag"
+        :inherited="!isScaleTagOverridden"
+        @toggle="toggleScaleTagInherit"
+    >
+        <div class="duo-grid">
+            <button
+                v-for="opt in SHOW_HIDE_OPTIONS"
+                :key="opt.value"
+                class="btn"
+                :class="{ active: effectiveScaleTagToggle === opt.value }"
+                @click="emit('updateComp', { scaleTagMode: opt.value })"
+            >
+                {{ opt.label }}
+            </button>
+        </div>
+    </InheritField>
+
+    <div v-if="ui.selectedModuleDef?.emulatorId" class="field">
+        <label class="checkbox-row">
+            <input
+                type="checkbox"
+                :checked="!!ui.selectedComponent.useEmulation"
+                @change="emit('updateComp', { useEmulation: $event.target.checked })"
+            />
+            <span>Use Fast Emulator ({{ ui.selectedModuleDef.emulatorId }})</span>
+        </label>
+        <span v-if="ui.selectedComponent.useEmulation" class="tiny-hint">
+            Uncheck to simulate discrete DTL gates &amp; enable live X-Ray.
+        </span>
+    </div>
+</template>
+
+<style scoped>
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.field > label, .dim-head > label {
+    font-size: 11px;
+    color: var(--muted);
+}
+.dim-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.link-btn {
+    background: transparent;
+    border: none;
+    color: var(--accent);
+    font-size: 11px;
+    cursor: pointer;
+    padding: 0;
+}
+.link-btn:hover {
+    text-decoration: underline;
+}
+.stepper {
+    display: flex;
+    align-items: center;
+    height: 26px;
+    background: #0f172a;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    overflow: hidden;
+}
+.step-btn {
+    width: 26px;
+    height: 100%;
+    background: #1e293b;
+    border: none;
+    color: var(--text);
+    font-size: 14px;
+    cursor: pointer;
+}
+.step-btn:hover:not(:disabled) {
+    background: #334155;
+}
+.step-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+.step-val {
+    flex: 1;
+    text-align: center;
+    font-family: monospace;
+    font-size: 12px;
+}
+.tiny-hint {
+    font-size: 10.5px;
+    color: var(--muted);
+}
+.duo-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+}
+.duo-grid .btn {
+    padding: 4px 2px;
+    font-size: 11px;
+}
+.checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text) !important;
+    cursor: pointer;
+}
+</style>

@@ -2,6 +2,17 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.42] - 2027-01-01
+
+### Changed
+- **Tech-Debt Pass 5 - Split Top Monoliths (`src/ui/*`, `src/core/controller/*`):**
+  - Split `ToolbarPopovers.vue` (1,194 lines) into focused `SimPopovers.vue` (`clock`, `speed`, `timing`) and `ViewPopovers.vue` (`xrayModules`, `modLabels`, `compLabels`), leaving `ToolbarPopovers.vue` as a thin coordinator hosting shared unscoped popover styles.
+  - Split `Inspector.vue` (1,431 lines) by extracting `InspectorPrimitivePanel.vue` (all primitive-specific editors, box/scale steppers, memory config, Input X-Ray, and DTL delays/activity) and `InspectorModulePanel.vue` (module scale, gate style, X-Ray, scale tag, and emulator toggle).
+  - Extracted all Sidebar primitive, IEEE logic gate, custom module, and Standard IC SVG icons into `PaletteIcon.vue`, trimming `Sidebar.vue` by ~220 lines.
+  - Split `src/core/controller/pointer.js` (1,070 lines) into `pointer.js` (event binding and pointer state machine) and `pointer-helpers.js` (magnetic snapping, coordinate resolution, hit-testing, marquee selection, pinch metrics, and click/wheel/dblclick handlers). Zero functional changes.
+
+---
+
 ## [0.10.41] - 2027-01-01
 
 ### Changed
