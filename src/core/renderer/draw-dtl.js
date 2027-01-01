@@ -235,7 +235,7 @@ export function drawFreeDiode(ctx, comp, opts) {
     } else if (pulse.alpha > 0) {
         fillStyle = pulse.toActive
             ? `rgba(34, 197, 94, ${(0.24 + pulse.alpha * 0.34).toFixed(3)})`
-            : `rgba(56, 189, 248, ${(pulse.alpha * 0.32).toFixed(3)})`;
+            : `rgba(148, 163, 184, ${(pulse.alpha * 0.30).toFixed(3)})`;
     } else if (transitioning) {
         const gAlpha = (condLevel * (fx === 'off' ? 0.14 : 0.22)).toFixed(3);
         fillStyle = `rgba(34, 197, 94, ${gAlpha})`;
@@ -296,7 +296,7 @@ export function drawFreeDiode(ctx, comp, opts) {
     if (pulse.alpha > 0 && !hasErr) {
         ctx.strokeStyle = pulse.toActive
             ? `rgba(34, 197, 94, ${(pulse.alpha * 0.85).toFixed(3)})`
-            : `rgba(56, 189, 248, ${(pulse.alpha * 0.85).toFixed(3)})`;
+            : `rgba(148, 163, 184, ${(pulse.alpha * 0.80).toFixed(3)})`;
         ctx.lineWidth = Math.max(1.7, Math.min(2.4, b * 0.22));
         const s = 1.12 + (1 - pulse.alpha) * 0.62;
         const cx = b * 0.35;
@@ -395,7 +395,7 @@ export function drawDiode(ctx, comp, env) {
     } else if (pulse.alpha > 0) {
         fillStyle = pulse.toActive
             ? `rgba(34, 197, 94, ${(0.24 + pulse.alpha * 0.34).toFixed(3)})`
-            : `rgba(56, 189, 248, ${(pulse.alpha * 0.32).toFixed(3)})`;
+            : `rgba(148, 163, 184, ${(pulse.alpha * 0.30).toFixed(3)})`;
     } else if (transitioning) {
         const gAlpha = (condLevel * (fx === 'off' ? 0.14 : 0.22)).toFixed(3);
         fillStyle = `rgba(34, 197, 94, ${gAlpha})`;
@@ -455,7 +455,7 @@ export function drawDiode(ctx, comp, env) {
     if (pulse.alpha > 0 && !hasErr) {
         ctx.strokeStyle = pulse.toActive
             ? `rgba(34, 197, 94, ${(pulse.alpha * 0.85).toFixed(3)})`
-            : `rgba(56, 189, 248, ${(pulse.alpha * 0.85).toFixed(3)})`;
+            : `rgba(148, 163, 184, ${(pulse.alpha * 0.80).toFixed(3)})`;
         ctx.lineWidth = Math.max(1.7, Math.min(2.4, b * 0.22));
         const s = 1.12 + (1 - pulse.alpha) * 0.62;
         const cx = b * 0.35;
@@ -655,7 +655,7 @@ export function drawInverter(ctx, comp, env) {
         const ringR = r * (1.05 + (1 - pulse.alpha) * 0.45);
         ctx.strokeStyle = pulse.toActive
             ? `rgba(34, 197, 94, ${(pulse.alpha * 0.85).toFixed(3)})`
-            : `rgba(56, 189, 248, ${(pulse.alpha * 0.85).toFixed(3)})`;
+            : `rgba(148, 163, 184, ${(pulse.alpha * 0.80).toFixed(3)})`;
         ctx.lineWidth = Math.max(1.5, Math.min(2.2, r * 0.16));
         ctx.beginPath();
         ctx.arc(0, 0, ringR, 0, Math.PI * 2);
@@ -672,7 +672,7 @@ export function drawInverter(ctx, comp, env) {
     if (pulse.alpha > 0 && !hasErr) {
         ctx.fillStyle = pulse.toActive
             ? `rgba(34, 197, 94, ${(0.24 + pulse.alpha * 0.34).toFixed(3)})`
-            : `rgba(56, 189, 248, ${(pulse.alpha * 0.32).toFixed(3)})`;
+            : `rgba(148, 163, 184, ${(pulse.alpha * 0.30).toFixed(3)})`;
         ctx.fill();
     } else if (transitioning && !hasErr) {
         ctx.fillStyle = `rgba(34, 197, 94, ${(condLevel * bodyAlpha).toFixed(3)})`;

@@ -2,6 +2,14 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.35] - 2027-01-01
+
+### Changed
+- **Slate-Gray Turn-OFF Finish Pulse (`src/core/renderer/draw-dtl.js`):**
+  - Updated the turn-OFF transition finish pulse ring and body flash on NPN Inverters and Diodes (both standard and free-endpoint) from cyan (`rgba(56, 189, 248, ...)`) to crisp slate-gray (`rgba(148, 163, 184, ...)`) so transition finishes match the green HIGH / gray LOW palette while keeping cyan exclusively for the active conduction channel.
+
+---
+
 ## [0.10.34] - 2027-01-01
 
 ### Added
