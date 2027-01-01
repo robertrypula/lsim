@@ -1,6 +1,6 @@
 import { isPrimitive, getPrimitiveLayout } from '../model.js';
 import { resolveModuleDef, getModuleMetrics, getComponentWorldPins, isFreeEndpointComp } from '../geometry.js';
-import { STANDARD_MODULES, STANDARD_MODULE_LIST, isStandardModule } from '../../ics/index.js';
+import { STANDARD_MODULES, LOGIC_GATE_LIST, STANDARD_IC_LIST, STANDARD_MODULE_LIST, isStandardModule } from '../../ics/index.js';
 
 export const uiSnapshotMethods = {
     _computeSelectionBounds(activeMod) {
@@ -155,19 +155,25 @@ export const uiSnapshotMethods = {
             };
         });
 
-        const standardModules = STANDARD_MODULE_LIST.map((m) => {
+        const mapStdEntry = (m) => {
             const u = usageMap.get(m.id);
             return {
                 id: m.id,
                 name: m.name,
                 category: m.category,
                 isStandard: true,
+                isGate: !!m.isGate,
+                gateSymbol: m.gateSymbol || '',
                 defaultScaleShift: m.defaultScaleShift ?? 0,
                 emulatorId: m.emulatorId || '',
                 usageCount: u ? u.count : 0,
                 usedBy: u ? u.usedBy : [],
             };
-        });
+        };
+
+        const logicGates = LOGIC_GATE_LIST.map(mapStdEntry);
+        const standardIcs = STANDARD_IC_LIST.map(mapStdEntry);
+        const standardModules = STANDARD_MODULE_LIST.map(mapStdEntry);
 
         if (selectedModuleDef) {
             const u = usageMap.get(selectedModuleDef.id);
@@ -203,6 +209,8 @@ export const uiSnapshotMethods = {
 
         return {
             modules,
+            logicGates,
+            standardIcs,
             standardModules,
             activeStandardModule,
             isReadOnlyView: this.isReadOnlyView(),
@@ -236,6 +244,9 @@ export const uiSnapshotMethods = {
             compLabelSide: this.compLabelSide,
             compLabelSize: this.compLabelSize,
             showModuleBg: this.showModuleBg,
+            showGateInternals: this.showGateInternals,
+            showGateBg: this.showGateBg,
+            showGateSymbols: this.showGateSymbols,
             showSwitchInternals: this.showSwitchInternals,
             showInputBg: this.showInputBg,
             showScaleTags: this.showScaleTags,

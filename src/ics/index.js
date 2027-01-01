@@ -1,6 +1,15 @@
 import * as notIc from './gates/not.js';
+import * as bufferIc from './gates/buffer.js';
 import * as nand2Ic from './gates/nand2.js';
+import * as and2Ic from './gates/and2.js';
+import * as or2Ic from './gates/or2.js';
+import * as nor2Ic from './gates/nor2.js';
 import * as xor2Ic from './gates/xor2.js';
+import * as xnor2Ic from './gates/xnor2.js';
+import * as nand3Ic from './gates/nand3.js';
+import * as and3Ic from './gates/and3.js';
+import * as or3Ic from './gates/or3.js';
+import * as nor3Ic from './gates/nor3.js';
 import * as mux1BitIc from './mux/mux-1bit.js';
 import * as mux5BitIc from './mux/mux-5bit.js';
 import * as mux8BitIc from './mux/mux-8bit.js';
@@ -18,8 +27,17 @@ import * as adder8BitIc from './arithmetic/adder-8bit.js';
 // Dependency-ordered IC build table (lower-level gates first)
 const BUILD_ORDER = [
     ['std_not', notIc],
+    ['std_buffer', bufferIc],
     ['std_nand2', nand2Ic],
+    ['std_and2', and2Ic],
+    ['std_or2', or2Ic],
+    ['std_nor2', nor2Ic],
     ['std_xor2', xor2Ic],
+    ['std_xnor2', xnor2Ic],
+    ['std_nand3', nand3Ic],
+    ['std_and3', and3Ic],
+    ['std_or3', or3Ic],
+    ['std_nor3', nor3Ic],
     ['std_mux_1bit', mux1BitIc],
     ['std_d_latch', dLatchIc],
     ['std_d_flip_flop', dFlipFlopIc],
@@ -47,10 +65,22 @@ for (const [id, ic] of BUILD_ORDER) {
 
 export { STANDARD_MODULES, EMULATORS };
 
-export const STANDARD_MODULE_LIST = [
+export const LOGIC_GATE_LIST = [
     STANDARD_MODULES.std_not,
+    STANDARD_MODULES.std_buffer,
     STANDARD_MODULES.std_nand2,
+    STANDARD_MODULES.std_and2,
+    STANDARD_MODULES.std_or2,
+    STANDARD_MODULES.std_nor2,
     STANDARD_MODULES.std_xor2,
+    STANDARD_MODULES.std_xnor2,
+    STANDARD_MODULES.std_nand3,
+    STANDARD_MODULES.std_and3,
+    STANDARD_MODULES.std_or3,
+    STANDARD_MODULES.std_nor3,
+];
+
+export const STANDARD_IC_LIST = [
     STANDARD_MODULES.std_mux_1bit,
     STANDARD_MODULES.std_mux_5bit,
     STANDARD_MODULES.std_mux_8bit,
@@ -66,8 +96,14 @@ export const STANDARD_MODULE_LIST = [
     STANDARD_MODULES.std_adder_8bit,
 ];
 
+export const STANDARD_MODULE_LIST = [...LOGIC_GATE_LIST, ...STANDARD_IC_LIST];
+
 export function isStandardModule(moduleId) {
     return Object.prototype.hasOwnProperty.call(STANDARD_MODULES, moduleId);
+}
+
+export function isLogicGateModule(moduleId) {
+    return !!STANDARD_MODULES[moduleId]?.isGate;
 }
 
 export function listEmulators() {

@@ -43,6 +43,11 @@ const SHOW_HIDE_OPTIONS = [
     { value: 'hide', label: 'Hide' },
 ];
 
+const GATE_STYLE_OPTIONS = [
+    { value: 'symbol', label: 'Symbol' },
+    { value: 'box', label: 'Box' },
+];
+
 const FX_MODES = [
     { value: 'off', label: 'Minimal' },
     { value: 'conduction', label: 'Conduction' },
@@ -96,6 +101,10 @@ const isXRayInputPrim = computed(() => {
     return id === 'INPUT_SWITCH' || id === 'BUTTON' || id === 'CLOCK';
 });
 
+const isSelectedLogicGate = computed(() =>
+    !props.ui.selectedComponent?.isPrimitive && !!props.ui.selectedModuleDef?.isGate
+);
+
 const effectiveSelectedXRay = computed(() => {
     const c = props.ui.selectedComponent;
     if (!c) return false;
@@ -103,7 +112,7 @@ const effectiveSelectedXRay = computed(() => {
         if (c.useEmulation && props.ui.selectedModuleDef?.emulatorId) return false;
         if (c.xrayMode === 'show') return true;
         if (c.xrayMode === 'hide') return false;
-        return !!props.ui.showInternals;
+        return isSelectedLogicGate.value ? !!props.ui.showGateInternals : !!props.ui.showInternals;
     }
     if (isXRayInputPrim.value) {
         if (c.xrayMode === 'show') return true;
@@ -122,7 +131,11 @@ const effectiveXRayToggle = computed(() => {
     const c = props.ui.selectedComponent;
     if (!c) return 'hide';
     if (c.xrayMode === 'show' || c.xrayMode === 'hide') return c.xrayMode;
-    const globalFlag = c.isPrimitive ? props.ui.showSwitchInternals : props.ui.showInternals;
+    const globalFlag = c.isPrimitive
+        ? props.ui.showSwitchInternals
+        : isSelectedLogicGate.value
+            ? props.ui.showGateInternals
+            : props.ui.showInternals;
     return globalFlag ? 'show' : 'hide';
 });
 
@@ -135,9 +148,28 @@ const effectiveBgToggle = computed(() => {
     const c = props.ui.selectedComponent;
     if (!c) return 'show';
     if (c.bgMode === 'show' || c.bgMode === 'hide') return c.bgMode;
-    const globalFlag = c.isPrimitive ? props.ui.showInputBg : props.ui.showModuleBg;
+    const globalFlag = c.isPrimitive
+        ? props.ui.showInputBg
+        : isSelectedLogicGate.value
+            ? props.ui.showGateBg
+            : props.ui.showModuleBg;
     return globalFlag ? 'show' : 'hide';
 });
+
+const isSymbolModeOverridden = computed(() => {
+    const m = props.ui.selectedComponent?.symbolMode;
+    return m === 'symbol' || m === 'box';
+});
+
+const effectiveSymbolModeToggle = computed(() => {
+    const m = props.ui.selectedComponent?.symbolMode;
+    if (m === 'symbol' || m === 'box') return m;
+    return props.ui.showGateSymbols ? 'symbol' : 'box';
+});
+
+function toggleSymbolModeInherit() {
+    emit('updateComp', { symbolMode: isSymbolModeOverridden.value ? 'inherit' : effectiveSymbolModeToggle.value });
+}
 
 const isScaleTagOverridden = computed(() => {
     const m = props.ui.selectedComponent?.scaleTagMode;
@@ -703,6 +735,27 @@ function resetDims() {
                             </button>
                         </div>
                     </div>
+
+                    <InheritField
+                        v-if="isSelectedLogicGate"
+                        label="Gate Style"
+                        :inherited="!isSymbolModeOverridden"
+                        :disabled="effectiveSelectedXRay"
+                        @toggle="toggleSymbolModeInherit"
+                    >
+                        <div class="duo-grid">
+                            <button
+                                v-for="opt in GATE_STYLE_OPTIONS"
+                                :key="opt.value"
+                                class="btn"
+                                :disabled="effectiveSelectedXRay"
+                                :class="{ active: effectiveSymbolModeToggle === opt.value }"
+                                @click="emit('updateComp', { symbolMode: opt.value })"
+                            >
+                                {{ opt.label }}
+                            </button>
+                        </div>
+                    </InheritField>
 
                     <InheritField
                         label="X-Ray"

@@ -6,27 +6,23 @@ export function create(lib) {
         emulatorId: 'FULL_ADDER',
         defaultScaleShift: 1,
     });
-    const pCI = b.port('CI', 0, 8);
+    const pCI = b.port('CI', 0, 6);
     const pA = b.port('A', 0, 16);
-    const pB = b.port('B', 0, 24);
-    const ha1 = b.inst(lib, 'std_half_adder', 10, 11, 1, 'HA1');
-    const ha2 = b.inst(lib, 'std_half_adder', 44, 5, 1, 'HA2');
-    const ni1 = b.inst(lib, 'std_not', 78, 16, 1, 'N1');
-    const ni2 = b.inst(lib, 'std_not', 78, 26, 1, 'N2');
-    const orN = b.inst(lib, 'std_nand2', 96, 18, 1, 'OR');
-    const pQ = b.port('Q', 120, 8);
-    const pCO = b.port('CO', 120, 24);
+    const pB = b.port('B', 0, 26);
+    const ha1 = b.inst(lib, 'std_half_adder', 8, 12, 1, 'HA1');
+    const ha2 = b.inst(lib, 'std_half_adder', 32, 4, 1, 'HA2');
+    const uOr = b.inst(lib, 'std_or2', 56, 15, 2, 'OR');
+    const pQ = b.port('Q', 70, 8);
+    const pCO = b.port('CO', 70, 19);
 
-    b.path(pA, [6, 16], [6, ha1.A[1]], ha1.A);
-    b.path(pB, [4, 24], [4, ha1.B[1]], ha1.B);
-    b.path(pCI, [40, 8], [40, ha2.A[1]], ha2.A);
-    b.path(ha1.Q, ha2.B);
-    b.path(ha2.Q, [75, ha2.Q[1]], [75, 8], pQ);
-    b.path(ha2.CO, [75, ha2.CO[1]], [75, ni1.A[1]], ni1.A);
-    b.path(ha1.CO, [75, ha1.CO[1]], [75, ni2.A[1]], ni2.A);
-    b.path(ni1.Q, [92, ni1.Q[1]], [92, orN.A[1]], orN.A);
-    b.path(ni2.Q, [92, ni2.Q[1]], [92, orN.B[1]], orN.B);
-    b.path(orN.Q, [116, orN.Q[1]], [116, 24], pCO);
+    b.path(pA, [4, 16], [4, ha1.A[1]], ha1.A);
+    b.path(pB, [6, 26], [6, ha1.B[1]], ha1.B);
+    b.path(pCI, [28, 6], [28, ha2.A[1]], ha2.A);
+    b.path(ha1.Q, [29, ha1.Q[1]], [29, ha2.B[1]], ha2.B);
+    b.path(ha2.Q, [53, ha2.Q[1]], [53, 8], pQ);
+    b.path(ha2.CO, [53, ha2.CO[1]], [53, uOr.A[1]], uOr.A);
+    b.path(ha1.CO, [53, ha1.CO[1]], [53, uOr.B[1]], uOr.B);
+    b.path(uOr.Q, pCO);
     return b.build(lib);
 }
 

@@ -61,6 +61,9 @@ export class SimulatorController {
         this.compLabelSide = 'top';
         this.compLabelSize = 1.5;
         this.showModuleBg = true;
+        this.showGateInternals = false;
+        this.showGateBg = true;
+        this.showGateSymbols = true;
         this.showSwitchInternals = false;
         this.showInputBg = true;
         this.showScaleTags = true;
@@ -390,6 +393,24 @@ export class SimulatorController {
 
     toggleShowModuleBg() {
         this.showModuleBg = !this.showModuleBg;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    toggleShowGateInternals() {
+        this.showGateInternals = !this.showGateInternals;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    toggleShowGateBg() {
+        this.showGateBg = !this.showGateBg;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    toggleShowGateSymbols() {
+        this.showGateSymbols = !this.showGateSymbols;
         this._saveProject();
         this._emitUi();
     }

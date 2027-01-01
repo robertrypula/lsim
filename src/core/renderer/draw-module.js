@@ -13,6 +13,7 @@ import {
     resolveTriMode,
     computeChildViewRect,
 } from './shared.js';
+import { drawDistinctiveGate } from './draw-gates.js';
 import {
     drawUprightText,
     drawVisualText,
@@ -43,6 +44,9 @@ export function drawModuleInstance(ctx, comp, opts, drawSchematicContentFn) {
         compLabelSide,
         compLabelSize,
         showModuleBg,
+        showGateInternals = false,
+        showGateBg = true,
+        showGateSymbols = true,
         showSwitchInternals,
         showInputBg,
         showScaleTags,
@@ -62,10 +66,16 @@ export function drawModuleInstance(ctx, comp, opts, drawSchematicContentFn) {
     const childView = compilation?.instanceViews.get(childPath);
     const isEmulated = !!(comp.useEmulation && mod.emulatorId);
 
-    const effectiveXRay = resolveTriMode(comp.xrayMode, showInternals);
-    const effectiveModuleBg = resolveTriMode(comp.bgMode, showModuleBg);
+    const isGate = !!mod.isGate;
+    const effectiveXRay = resolveTriMode(comp.xrayMode, isGate ? showGateInternals : showInternals);
+    const effectiveModuleBg = resolveTriMode(comp.bgMode, isGate ? showGateBg : showModuleBg);
     const effectiveShowLabel = resolveTriMode(comp.labelMode, showModuleLabels);
     const effectiveShowScaleTag = resolveTriMode(comp.scaleTagMode, showScaleTags);
+    const effectiveSymbolMode = comp.symbolMode === 'symbol'
+        ? true
+        : comp.symbolMode === 'box'
+            ? false
+            : !!showGateSymbols;
 
     const screenW = metrics.width * effectiveGridPx;
     const screenH = metrics.height * effectiveGridPx;
@@ -94,6 +104,37 @@ export function drawModuleInstance(ctx, comp, opts, drawSchematicContentFn) {
 
     const bw = metrics.width * gs;
     const bh = metrics.height * gs;
+
+    // Render IEEE Std 91/91a-1991 distinctive symbol for Logic Gates when not X-Rayed
+    if (isGate && mod.gateSymbol && effectiveSymbolMode && !canXRay) {
+        if (xrayAutoLod && screenMax < 6) {
+            ctx.fillStyle = 'rgba(30, 41, 59, 0.92)';
+            ctx.strokeStyle = isSelected ? COLOR_ACCENT : '#94a3b8';
+            ctx.lineWidth = isSelected ? 2.0 : 1.3;
+            ctx.fillRect(0, 0, bw, bh);
+            ctx.strokeRect(0, 0, bw, bh);
+            ctx.restore();
+            return;
+        }
+        drawDistinctiveGate(ctx, comp, mod, metrics, {
+            compilation,
+            view,
+            gridSize: gs,
+            effectiveGridPx,
+            xrayAutoLod,
+            isSelected,
+            isEmulated,
+            effectiveShowLabel,
+            effectiveShowScaleTag,
+            moduleLabelPos,
+            moduleLabelPlacement,
+            moduleLabelSize,
+            sx,
+            sy,
+        });
+        ctx.restore();
+        return;
+    }
 
     ctx.fillStyle = canXRay
         ? (effectiveModuleBg ? 'rgba(30, 41, 59, 0.72)' : 'transparent')
@@ -141,7 +182,7 @@ export function drawModuleInstance(ctx, comp, opts, drawSchematicContentFn) {
             metricsCache,
             visitingModIds,
             selection: null,
-            showInternals: effectiveXRay,
+            showInternals: isGate ? showInternals : effectiveXRay,
             xrayMaxDepth,
             xrayAutoLod,
             showModuleLabels,
@@ -152,6 +193,9 @@ export function drawModuleInstance(ctx, comp, opts, drawSchematicContentFn) {
             compLabelSide,
             compLabelSize,
             showModuleBg,
+            showGateInternals: isGate ? effectiveXRay : showGateInternals,
+            showGateBg,
+            showGateSymbols,
             showSwitchInternals,
             showInputBg,
             showScaleTags,

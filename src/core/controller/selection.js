@@ -227,6 +227,7 @@ export const selectionMethods = {
             }
         }
         if (patch.scaleTagMode !== undefined) comp.scaleTagMode = patch.scaleTagMode;
+        if (patch.symbolMode !== undefined) comp.symbolMode = patch.symbolMode;
         if (patch.fxMode !== undefined) comp.fxMode = patch.fxMode;
         if (patch.delayHL !== undefined) {
             if (patch.delayHL === null || patch.delayHL === 'inherit') {

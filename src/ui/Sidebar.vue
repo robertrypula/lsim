@@ -25,7 +25,6 @@ const GROUPS = [
 
 const STD_CATEGORIES = [
     { id: 'all', label: 'All' },
-    { id: 'Gates', label: 'Gates' },
     { id: 'Mux', label: 'Mux' },
     { id: 'Storage', label: 'Storage' },
     { id: 'Arithmetic', label: 'Arith' },
@@ -55,6 +54,7 @@ const collapsed = ref({
     mem: !!saved.collapsed?.mem,
     schematic: !!saved.collapsed?.schematic,
     myModules: !!saved.collapsed?.myModules,
+    logicGates: !!saved.collapsed?.logicGates,
     standardIcs: !!saved.collapsed?.standardIcs,
 });
 
@@ -127,9 +127,22 @@ const filteredCustomModules = computed(() => {
     return customModules.value.filter((m) => m.name.toLowerCase().includes(q));
 });
 
-const filteredStandardModules = computed(() => {
+const filteredLogicGates = computed(() => {
+    const list = props.ui.logicGates || [];
     const q = normalizedQuery.value;
-    return props.ui.standardModules.filter((m) => {
+    if (!q) return list;
+    return list.filter(
+        (m) =>
+            m.name.toLowerCase().includes(q) ||
+            (m.gateSymbol && m.gateSymbol.toLowerCase().includes(q)) ||
+            'logic gate'.includes(q)
+    );
+});
+
+const filteredStandardIcs = computed(() => {
+    const list = props.ui.standardIcs || [];
+    const q = normalizedQuery.value;
+    return list.filter((m) => {
         if (!q && stdCategory.value !== 'all' && m.category !== stdCategory.value) {
             return false;
         }
@@ -146,7 +159,8 @@ const hasAnySearchMatch = computed(() => {
     return (
         visibleGroups.value.length > 0 ||
         filteredCustomModules.value.length > 0 ||
-        filteredStandardModules.value.length > 0
+        filteredLogicGates.value.length > 0 ||
+        filteredStandardIcs.value.length > 0
     );
 });
 
@@ -403,13 +417,133 @@ defineExpose({ focusSearch });
                     </div>
                 </div>
 
+                <!-- Logic Gates (Built-in compact IEEE-shape DTL gates) -->
+                <div v-if="!isSearching || filteredLogicGates.length > 0" class="section">
+                    <div class="section-head">
+                        <button class="section-toggle grow" @click="toggleSection('logicGates')">
+                            <span class="chevron">{{ isSectionOpen('logicGates') ? '▾' : '▸' }}</span>
+                            <span class="section-title">Logic Gates</span>
+                            <span class="section-count">{{ filteredLogicGates.length }}</span>
+                        </button>
+                        <span class="std-tag">IEEE</span>
+                    </div>
+
+                    <div v-if="isSectionOpen('logicGates')" class="section-body">
+                        <div class="palette-list">
+                            <div
+                                v-for="m in filteredLogicGates"
+                                :key="m.id"
+                                class="module-row"
+                            >
+                                <button
+                                    class="palette-item grow"
+                                    :class="{ active: ui.tool === 'place' && ui.placeModuleId === m.id }"
+                                    :disabled="ui.isReadOnlyView"
+                                    :title="`Place ${m.name} logic gate`"
+                                    @click="emit('place', m.id)"
+                                >
+                                    <span class="prim-icon gate" aria-hidden="true">
+                                        <!-- NOT -->
+                                        <svg v-if="m.gateSymbol === 'not'" viewBox="0 0 18 14" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+                                            <line x1="1" y1="7" x2="4" y2="7" />
+                                            <polygon points="4,2.5 12,7 4,11.5" fill="rgba(56,189,248,0.14)" />
+                                            <circle cx="13.7" cy="7" r="1.5" />
+                                            <line x1="15.2" y1="7" x2="17" y2="7" />
+                                        </svg>
+                                        <!-- BUFFER -->
+                                        <svg v-else-if="m.gateSymbol === 'buffer'" viewBox="0 0 18 14" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+                                            <line x1="1" y1="7" x2="4.5" y2="7" />
+                                            <polygon points="4.5,2.5 13.5,7 4.5,11.5" fill="rgba(56,189,248,0.14)" />
+                                            <line x1="13.5" y1="7" x2="17" y2="7" />
+                                        </svg>
+                                        <!-- AND -->
+                                        <svg v-else-if="m.gateSymbol === 'and'" viewBox="0 0 18 14" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+                                            <line x1="1" y1="4.5" x2="4.5" y2="4.5" />
+                                            <line x1="1" y1="9.5" x2="4.5" y2="9.5" />
+                                            <path d="M4.5 2.5H9a4.5 4.5 0 0 1 0 9H4.5Z" fill="rgba(56,189,248,0.14)" />
+                                            <line x1="13.5" y1="7" x2="17" y2="7" />
+                                        </svg>
+                                        <!-- NAND -->
+                                        <svg v-else-if="m.gateSymbol === 'nand'" viewBox="0 0 18 14" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+                                            <line x1="1" y1="4.5" x2="4" y2="4.5" />
+                                            <line x1="1" y1="9.5" x2="4" y2="9.5" />
+                                            <path d="M4 2.5H7.8a4.5 4.5 0 0 1 0 9H4Z" fill="rgba(56,189,248,0.14)" />
+                                            <circle cx="13.8" cy="7" r="1.4" />
+                                            <line x1="15.2" y1="7" x2="17" y2="7" />
+                                        </svg>
+                                        <!-- OR -->
+                                        <svg v-else-if="m.gateSymbol === 'or'" viewBox="0 0 18 14" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+                                            <line x1="1" y1="4.5" x2="5" y2="4.5" />
+                                            <line x1="1" y1="9.5" x2="5" y2="9.5" />
+                                            <path d="M4 2.5C8 2.5 11.5 4 13.8 7 11.5 10 8 11.5 4 11.5 5.6 9 5.6 5 4 2.5Z" fill="rgba(56,189,248,0.14)" />
+                                            <line x1="13.8" y1="7" x2="17" y2="7" />
+                                        </svg>
+                                        <!-- NOR -->
+                                        <svg v-else-if="m.gateSymbol === 'nor'" viewBox="0 0 18 14" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+                                            <line x1="1" y1="4.5" x2="4.5" y2="4.5" />
+                                            <line x1="1" y1="9.5" x2="4.5" y2="9.5" />
+                                            <path d="M3.5 2.5C7 2.5 10.2 4 12.2 7 10.2 10 7 11.5 3.5 11.5 5 9 5 5 3.5 2.5Z" fill="rgba(56,189,248,0.14)" />
+                                            <circle cx="13.8" cy="7" r="1.4" />
+                                            <line x1="15.2" y1="7" x2="17" y2="7" />
+                                        </svg>
+                                        <!-- XOR -->
+                                        <svg v-else-if="m.gateSymbol === 'xor'" viewBox="0 0 18 14" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+                                            <line x1="1" y1="4.5" x2="4.2" y2="4.5" />
+                                            <line x1="1" y1="9.5" x2="4.2" y2="9.5" />
+                                            <path d="M3.2 2.5C4.6 5 4.6 9 3.2 11.5" />
+                                            <path d="M5.2 2.5C8.8 2.5 11.8 4 13.8 7 11.8 10 8.8 11.5 5.2 11.5 6.6 9 6.6 5 5.2 2.5Z" fill="rgba(56,189,248,0.14)" />
+                                            <line x1="13.8" y1="7" x2="17" y2="7" />
+                                        </svg>
+                                        <!-- XNOR -->
+                                        <svg v-else viewBox="0 0 18 14" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+                                            <line x1="1" y1="4.5" x2="3.8" y2="4.5" />
+                                            <line x1="1" y1="9.5" x2="3.8" y2="9.5" />
+                                            <path d="M2.8 2.5C4.1 5 4.1 9 2.8 11.5" />
+                                            <path d="M4.6 2.5C7.6 2.5 10.4 4 12.2 7 10.4 10 7.6 11.5 4.6 11.5 5.9 9 5.9 5 4.6 2.5Z" fill="rgba(56,189,248,0.14)" />
+                                            <circle cx="13.8" cy="7" r="1.4" />
+                                            <line x1="15.2" y1="7" x2="17" y2="7" />
+                                        </svg>
+                                    </span>
+                                    <span class="label">{{ m.name }}</span>
+                                    <span v-if="m.usageCount > 0" class="usage-tag" :title="formatUsageTitle(m)">×{{ m.usageCount }}</span>
+                                </button>
+                                <button
+                                    class="icon-btn"
+                                    title="View discrete DTL internals (read-only)"
+                                    aria-label="View internals"
+                                    @click="emit('openModule', m.id)"
+                                >
+                                    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M1.5 8s2.4-4.2 6.5-4.2S14.5 8 14.5 8s-2.4 4.2-6.5 4.2S1.5 8 1.5 8z" />
+                                        <circle cx="8" cy="8" r="1.9" />
+                                    </svg>
+                                </button>
+                                <button
+                                    class="icon-btn"
+                                    title="Fork into My Modules to customize"
+                                    aria-label="Fork into My Modules"
+                                    @click="emit('forkStandard', m.id)"
+                                >
+                                    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <circle cx="4.5" cy="3.5" r="1.7" />
+                                        <circle cx="11.5" cy="3.5" r="1.7" />
+                                        <circle cx="8" cy="12.5" r="1.7" />
+                                        <path d="M4.5 5.2v1.3c0 1.4 1.2 2 3.5 2s3.5-.6 3.5-2V5.2" />
+                                        <line x1="8" y1="8.5" x2="8" y2="10.8" />
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Standard ICs (Collapsible + Quick Category Filter Chips) -->
-                <div v-if="!isSearching || filteredStandardModules.length > 0" class="section">
+                <div v-if="!isSearching || filteredStandardIcs.length > 0" class="section">
                     <div class="section-head">
                         <button class="section-toggle grow" @click="toggleSection('standardIcs')">
                             <span class="chevron">{{ isSectionOpen('standardIcs') ? '▾' : '▸' }}</span>
                             <span class="section-title">Standard ICs</span>
-                            <span class="section-count">{{ filteredStandardModules.length }}</span>
+                            <span class="section-count">{{ filteredStandardIcs.length }}</span>
                         </button>
                         <span class="std-tag">Built-in</span>
                     </div>
@@ -429,7 +563,7 @@ defineExpose({ focusSearch });
 
                         <div class="palette-list">
                             <div
-                                v-for="m in filteredStandardModules"
+                                v-for="m in filteredStandardIcs"
                                 :key="m.id"
                                 class="module-row"
                             >
@@ -760,6 +894,9 @@ defineExpose({ focusSearch });
 }
 .prim-icon.schematic {
     color: #fde68a;
+}
+.prim-icon.gate {
+    color: #7dd3fc;
 }
 .prim-icon.std {
     color: #38bdf8;

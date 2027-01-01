@@ -46,6 +46,9 @@ export const persistenceMethods = {
             xrayMaxDepth: this.xrayMaxDepth,
             xrayAutoLod: !!this.xrayAutoLod,
             showModuleBg: !!this.showModuleBg,
+            showGateInternals: !!this.showGateInternals,
+            showGateBg: !!this.showGateBg,
+            showGateSymbols: !!this.showGateSymbols,
             showSwitchInternals: !!this.showSwitchInternals,
             showInputBg: !!this.showInputBg,
             showModuleLabels: !!this.showModuleLabels,
@@ -112,6 +115,9 @@ export const persistenceMethods = {
         }
         if (typeof s.xrayAutoLod === 'boolean') this.xrayAutoLod = s.xrayAutoLod;
         if (typeof s.showModuleBg === 'boolean') this.showModuleBg = s.showModuleBg;
+        if (typeof s.showGateInternals === 'boolean') this.showGateInternals = s.showGateInternals;
+        if (typeof s.showGateBg === 'boolean') this.showGateBg = s.showGateBg;
+        if (typeof s.showGateSymbols === 'boolean') this.showGateSymbols = s.showGateSymbols;
         if (typeof s.showSwitchInternals === 'boolean') this.showSwitchInternals = s.showSwitchInternals;
         if (typeof s.showInputBg === 'boolean') this.showInputBg = s.showInputBg;
         if (typeof s.showModuleLabels === 'boolean') this.showModuleLabels = s.showModuleLabels;

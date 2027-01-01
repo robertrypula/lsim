@@ -19,6 +19,8 @@ export class CircuitBuilder {
         emulatorId = '',
         defaultScaleShift = 0,
         defaultEmulated = false,
+        isGate = false,
+        gateSymbol = '',
     } = {}) {
         this.id = id;
         this.name = name;
@@ -26,6 +28,8 @@ export class CircuitBuilder {
         this.emulatorId = emulatorId;
         this.defaultScaleShift = defaultScaleShift;
         this.defaultEmulated = defaultEmulated;
+        this.isGate = !!isGate;
+        this.gateSymbol = gateSymbol || '';
         this.wires = [];
         this.components = [];
         this._seq = 1;
@@ -122,6 +126,8 @@ export class CircuitBuilder {
             name: this.name,
             category: this.category,
             isStandard: true,
+            isGate: this.isGate,
+            gateSymbol: this.gateSymbol,
             defaultScaleShift: this.defaultScaleShift,
             defaultEmulated: this.defaultEmulated,
             emulatorId: this.emulatorId,

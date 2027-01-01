@@ -49,6 +49,9 @@ const emit = defineEmits([
     'setCompLabelSide',
     'setCompLabelSize',
     'toggleShowModuleBg',
+    'toggleShowGateInternals',
+    'toggleShowGateBg',
+    'toggleShowGateSymbols',
     'toggleShowSwitchInternals',
     'toggleShowInputBg',
     'toggleShowScaleTags',
@@ -828,6 +831,26 @@ function handleFile(e) {
                             <div class="split-pair">
                                 <button
                                     class="btn rbtn pair-left"
+                                    :class="{ active: ui.showGateInternals }"
+                                    title="Show internal discrete DTL diodes & NPNs inside built-in logic gates (overridable per gate)"
+                                    @click="emit('toggleShowGateInternals')"
+                                >
+                                    Gates
+                                </button>
+                                <button
+                                    class="btn rbtn pair-right"
+                                    :class="{ active: ui.showGateInternals && ui.showGateBg }"
+                                    :disabled="!ui.showGateInternals"
+                                    title="Background fill inside X-Rayed logic gates (active when Gates X-Ray is on)"
+                                    @click="emit('toggleShowGateBg')"
+                                >
+                                    BG
+                                </button>
+                            </div>
+
+                            <div class="split-pair">
+                                <button
+                                    class="btn rbtn pair-left"
                                     :class="{ active: ui.showSwitchInternals }"
                                     title="Show internal schematics inside switches, push buttons, and clocks (overridable per input)"
                                     @click="emit('toggleShowSwitchInternals')"
@@ -895,6 +918,14 @@ function handleFile(e) {
 
                         <div class="rgroup">
                             <span class="rgroup-lbl">Display</span>
+                            <button
+                                class="btn rbtn"
+                                :class="{ active: ui.showGateSymbols }"
+                                title="Render built-in logic gates using IEEE Std 91/91a-1991 distinctive shapes instead of boxes (overridable per gate)"
+                                @click="emit('toggleShowGateSymbols')"
+                            >
+                                Gate Symbols
+                            </button>
                             <button
                                 class="btn rbtn"
                                 :class="{ active: ui.showScaleTags }"

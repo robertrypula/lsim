@@ -2,6 +2,21 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.30] - 2026-12-31
+
+### Added
+- **Complete Built-In Logic Gates Library (`src/ics/gates/*`, `src/ics/index.js`):**
+  - Implemented all 12 compact DTL logic gates with calm PascalCase names, shortest-possible internal routing, and exact symmetric pin placement (`A`, `B`, `C` on left; centered `Q` on right): **`Not`**, **`Buffer`**, **`Nand2`**, **`And2`**, **`Or2`**, **`Nor2`**, **`Xor2`**, **`Xnor2`**, **`Nand3`**, **`And3`**, **`Or3`**, and **`Nor3`**.
+  - Updated dependent Standard ICs (`MUX1bit`, `DLatch`, `DFlipFlop`, `HalfAdder`, `FullAdder`) and the Starter Demo (`src/core/model.js`) to build on the new compact logic gates.
+- **IEEE Std 91/91a-1991 Distinctive Gate Shapes (`src/core/renderer/draw-gates.js`, `src/core/renderer/draw-module.js`):**
+  - Added vector rendering of distinctive IEEE logic gate symbols (`NOT`, `BUFFER`, `AND`, `NAND`, `OR`, `NOR`, `XOR`, `XNOR`) with input leads aligned precisely to flat or concave back curves, inversion bubbles, and centered output leads (rotation- and flip-safe).
+  - Added global **`Gate Symbols`** toggle in `View -> Display` (default ON) and per-gate **`Gate Style`** (`Symbol | Box`) chain-link override in `Inspector.vue`.
+- **Independent Logic Gate X-Ray & Split Sidebar Accordions (`src/ui/Sidebar.vue`, `src/ui/Toolbar.vue`, `src/ui/Inspector.vue`, `src/core/controller/*`):**
+  - Split built-in blocks into two separate Sidebar accordions: **`Logic Gates`** (with mini IEEE distinctive-shape SVG icons, usage counts, View, and Fork) and **`Standard ICs`** (`All | Mux | Storage | Arith`).
+  - Added independent **`Gates | BG`** X-Ray controls (`showGateInternals`, `showGateBg`) alongside `Modules | BG | ▾` and `Inputs | BG` so X-Raying a Standard IC can display distinctive gate symbols inside until Gate X-Ray is enabled to reveal discrete diodes and NPNs.
+
+---
+
 ## [0.10.29] - 2026-12-31
 
 ### Added

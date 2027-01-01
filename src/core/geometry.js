@@ -350,7 +350,10 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, standar
     const alignY = hasInteriorTopPort ? div : Math.max(2, div);
     const originY = Math.floor(padMinY / alignY) * alignY;
     const width = Math.max(4, Math.ceil((padMaxX - originX) / div));
-    const height = Math.max(4, Math.ceil((padMaxY - originY) / div));
+    const endY = moduleDef.isGate && !hasInteriorTopPort && !hasInteriorBotPort
+        ? Math.ceil(padMaxY / alignY) * alignY
+        : padMaxY;
+    const height = Math.max(4, Math.ceil((endY - originY) / div));
 
     const seenPinCoords = new Set();
     let hasPinCollision = false;

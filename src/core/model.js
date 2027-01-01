@@ -645,7 +645,7 @@ export function createBlankProject() {
 }
 
 /**
- * Starter demo showcasing Standard IC `NAND2` at 1x and 1/2x (both gate-level & X-Ray ready).
+ * Starter demo showcasing compact Logic Gate `Nand2` at 1x and 1/2x (IEEE symbol & Gate X-Ray ready).
  */
 export function createStarterProject() {
     const mainMod = {
@@ -654,19 +654,19 @@ export function createStarterProject() {
         defaultScaleShift: 0,
         emulatorId: '',
         wires: [
-            { id: 'mw1', x1: 8, y1: 16, x2: 16, y2: 16 },
-            { id: 'mw2', x1: 8, y1: 24, x2: 16, y2: 24 },
-            { id: 'mw3', x1: 48, y1: 16, x2: 56, y2: 16 },
-            { id: 'mw4', x1: 56, y1: 16, x2: 56, y2: 8 },
-            { id: 'mw5', x1: 56, y1: 8, x2: 64, y2: 8 },
-            { id: 'mw6', x1: 56, y1: 16, x2: 64, y2: 16 },
-            { id: 'mw7', x1: 56, y1: 16, x2: 56, y2: 20 },
-            { id: 'mw8', x1: 56, y1: 20, x2: 64, y2: 20 },
-            { id: 'mw9', x1: 80, y1: 16, x2: 88, y2: 16 },
+            { id: 'mw1', x1: 8, y1: 12, x2: 16, y2: 12 },
+            { id: 'mw2', x1: 8, y1: 20, x2: 16, y2: 20 },
+            { id: 'mw3', x1: 32, y1: 16, x2: 38, y2: 16 },
+            { id: 'mw4', x1: 38, y1: 16, x2: 38, y2: 8 },
+            { id: 'mw5', x1: 38, y1: 8, x2: 44, y2: 8 },
+            { id: 'mw6', x1: 38, y1: 16, x2: 44, y2: 16 },
+            { id: 'mw7', x1: 38, y1: 16, x2: 38, y2: 20 },
+            { id: 'mw8', x1: 38, y1: 20, x2: 44, y2: 20 },
+            { id: 'mw9', x1: 52, y1: 18, x2: 58, y2: 18 },
         ],
         components: [
-            { id: 'mc_swA', moduleId: 'INPUT_SWITCH', x: 8, y: 16, rotation: 0, props: { label: 'A', closed: false, hotkey: 'a', lead: 1 } },
-            { id: 'mc_swB', moduleId: 'INPUT_SWITCH', x: 8, y: 24, rotation: 0, props: { label: 'B', closed: false, hotkey: 'b', lead: 1 } },
+            { id: 'mc_swA', moduleId: 'INPUT_SWITCH', x: 8, y: 12, rotation: 0, props: { label: 'A', closed: false, hotkey: 'a', lead: 1 } },
+            { id: 'mc_swB', moduleId: 'INPUT_SWITCH', x: 8, y: 20, rotation: 0, props: { label: 'B', closed: false, hotkey: 'b', lead: 1 } },
             {
                 id: 'mc_n1',
                 moduleId: 'std_nand2',
@@ -679,12 +679,12 @@ export function createStarterProject() {
                 labelMode: 'inherit',
                 props: { label: 'U1' },
             },
-            { id: 'mc_led1', moduleId: 'LED_PROBE', x: 64, y: 8, rotation: 0, props: { label: 'NAND', lead: 1, radius: 1.5 } },
+            { id: 'mc_led1', moduleId: 'LED_PROBE', x: 44, y: 8, rotation: 0, props: { label: 'NAND', lead: 1, radius: 1.5 } },
             {
                 id: 'mc_n2',
                 moduleId: 'std_nand2',
-                x: 64,
-                y: 12,
+                x: 44,
+                y: 14,
                 rotation: 0,
                 scaleShift: 1,
                 useEmulation: false,
@@ -692,7 +692,7 @@ export function createStarterProject() {
                 labelMode: 'inherit',
                 props: { label: 'U2' },
             },
-            { id: 'mc_led2', moduleId: 'LED_PROBE', x: 88, y: 16, rotation: 0, props: { label: 'AND', lead: 1, radius: 1.5 } },
+            { id: 'mc_led2', moduleId: 'LED_PROBE', x: 58, y: 18, rotation: 0, props: { label: 'AND', lead: 1, radius: 1.5 } },
         ],
     };
 

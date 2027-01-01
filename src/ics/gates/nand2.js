@@ -1,28 +1,29 @@
 import { CircuitBuilder } from '../builder.js';
 
 export function create(lib) {
-    const b = new CircuitBuilder('std_nand2', 'NAND2', {
+    const b = new CircuitBuilder('std_nand2', 'Nand2', {
         category: 'Gates',
+        isGate: true,
+        gateSymbol: 'nand',
         emulatorId: 'NAND2',
-        defaultScaleShift: 0,
+        defaultScaleShift: 1,
     });
-    const pA = b.port('A', 0, 8);
-    const pB = b.port('B', 0, 16);
-    const d1 = b.diode(8, 8);
-    const d2 = b.diode(8, 16);
-    const q1 = b.inverter(24, 8);
-    const pQ = b.port('Q', 32, 8);
+    const pA = b.port('A', 0, 4);
+    const pB = b.port('B', 0, 12);
+    const d1 = b.diode(4, 4);
+    const d2 = b.diode(4, 12);
+    const q1 = b.inverter(12, 8);
+    const pQ = b.port('Q', 16, 8);
     b.path(pA, d1.in);
     b.path(pB, d2.in);
-    b.path(d1.out, [16, 8], q1.in);
-    b.path(d2.out, [16, 16], [16, 8]);
+    b.path(d1.out, q1.in, d2.out);
     b.path(q1.out, pQ);
     return b.build(lib);
 }
 
 export const emulator = {
     id: 'NAND2',
-    name: '2-Input NAND',
+    name: '2-Input Nand',
     inPorts: ['A', 'B'],
     outPorts: ['Q'],
     createState: () => ({}),
