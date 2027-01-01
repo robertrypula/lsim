@@ -15,6 +15,7 @@ export const keyboardMethods = {
         const closed = activeHigh ? !pressed : pressed;
         this.compilation.engine.setExternalDriver(extId, closed);
         if (!this.running) this.compilation.engine.propagate(256);
+        this._markSimStateDirty();
     },
 
     _releaseAllButtons() {

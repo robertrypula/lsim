@@ -577,7 +577,18 @@ export function compileProject(
             const dataBits = clampDataBits(b.comp.props?.dataBits ?? 5);
             const size = 1 << addrBits;
 
-            if (!state || state.kind !== b.comp.moduleId || state.addrBits !== addrBits || state.dataBits !== dataBits) {
+            const validMemState =
+                state &&
+                state.kind === b.comp.moduleId &&
+                state.addrBits === addrBits &&
+                state.dataBits === dataBits &&
+                state.memLo instanceof Uint32Array &&
+                state.memLo.length === size &&
+                state.memHi instanceof Uint32Array &&
+                state.memHi.length === size &&
+                state.heat instanceof Uint8Array &&
+                state.heat.length === size;
+            if (!validMemState) {
                 state = b.emulator.createState(b.comp);
                 behavioralStates.set(b.instancePath, state);
             } else if (b.comp.moduleId === 'ROM') {

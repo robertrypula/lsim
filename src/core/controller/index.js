@@ -1,6 +1,7 @@
 import { isPrimitive } from '../model.js';
 import { resolveModuleDef, wouldCreateCycle } from '../geometry.js';
 import { compileProject } from '../compiler.js';
+import { deepClone } from '../clone.js';
 import { DEFAULT_TIMING, clampDelayNs } from '../engine.js';
 import { STANDARD_MODULES, isStandardModule } from '../../ics/index.js';
 import { persistenceMethods } from './persistence.js';
@@ -117,6 +118,10 @@ export class SimulatorController {
 
         this.undoStack = [];
         this.redoStack = [];
+        this._saveTimer = null;
+        this._savePending = false;
+        this._cachedSimState = null;
+        this._simStateDirty = true;
 
         this._pointer = {
             mode: null,
@@ -157,6 +162,20 @@ export class SimulatorController {
         this._resizeCanvas();
 
         this._bindEvents();
+        this._onLifecycleFlush = () => {
+            if (this._savePending || (this._simStateDirty && this.running)) {
+                this._flushSaveProject({ force: true, freshSimState: this._simStateDirty });
+            }
+        };
+        this._onVisibilityChange = () => {
+            if (document.visibilityState === 'hidden') {
+                this._onLifecycleFlush();
+            }
+        };
+        window.addEventListener('pagehide', this._onLifecycleFlush);
+        window.addEventListener('beforeunload', this._onLifecycleFlush);
+        document.addEventListener('visibilitychange', this._onVisibilityChange);
+
         this._lastFrameTs = performance.now();
         this._rafId = requestAnimationFrame((ts) => this._tick(ts));
         this._emitUi();
@@ -165,6 +184,16 @@ export class SimulatorController {
     unmount() {
         if (this._rafId) cancelAnimationFrame(this._rafId);
         if (this._resizeObserver) this._resizeObserver.disconnect();
+        if (this._onLifecycleFlush) {
+            window.removeEventListener('pagehide', this._onLifecycleFlush);
+            window.removeEventListener('beforeunload', this._onLifecycleFlush);
+            this._onLifecycleFlush = null;
+        }
+        if (this._onVisibilityChange) {
+            document.removeEventListener('visibilitychange', this._onVisibilityChange);
+            this._onVisibilityChange = null;
+        }
+        this._flushSaveProject({ force: this._savePending });
         this._unbindEvents();
     }
 
@@ -241,13 +270,18 @@ export class SimulatorController {
             if (!exists) this.openMemoryCompId = null;
         }
 
+        this._markSimStateDirty();
         this._saveProject();
         this._emitUi();
         this._emitMemorySnapshot();
     }
 
     _snapshot() {
-        return JSON.stringify(this.project);
+        return deepClone(this.project);
+    }
+
+    _restoreSnapshot(snap) {
+        this.project = snap;
     }
 
     _pushUndo(snap) {
@@ -259,7 +293,7 @@ export class SimulatorController {
     undo() {
         if (this.undoStack.length === 0) return;
         this.redoStack.push(this._snapshot());
-        this.project = JSON.parse(this.undoStack.pop());
+        this._restoreSnapshot(this.undoStack.pop());
         if (!this.project.modules[this.activeModuleId]) {
             this.activeModuleId = this.project.rootModuleId;
         }
@@ -270,7 +304,7 @@ export class SimulatorController {
     redo() {
         if (this.redoStack.length === 0) return;
         this.undoStack.push(this._snapshot());
-        this.project = JSON.parse(this.redoStack.pop());
+        this._restoreSnapshot(this.redoStack.pop());
         if (!this.project.modules[this.activeModuleId]) {
             this.activeModuleId = this.project.rootModuleId;
         }

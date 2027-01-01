@@ -19,6 +19,7 @@ export const simulationMethods = {
     stepDelta() {
         this.running = false;
         this.compilation.engine.propagate(1);
+        this._markSimStateDirty();
         this._saveProject();
         this._emitUi();
         this._emitMemorySnapshot();
@@ -53,6 +54,7 @@ export const simulationMethods = {
         this._toggleClocksFast();
         this.compilation.engine.propagate(256);
         this._syncClockPropsToModel();
+        this._markSimStateDirty();
         this._saveProject();
         this._emitUi();
         this._emitMemorySnapshot();
@@ -67,6 +69,7 @@ export const simulationMethods = {
         this._toggleClocksFast();
         this.compilation.engine.propagate(256);
         this._syncClockPropsToModel();
+        this._markSimStateDirty();
         this._saveProject();
         this._emitUi();
         this._emitMemorySnapshot();
@@ -120,6 +123,8 @@ export const simulationMethods = {
             const engine = this.compilation.engine;
             const hasClocks = this.compilation.clocks.length > 0;
             const frameStart = performance.now();
+            const prevDeltas = this._deltasSinceStat;
+            const prevHalfEdges = this._halfEdgesSinceStat;
 
             if (engine.timedMode) {
                 // Falstad-style Timed Mode: both gates and clocks share one simulated timeline (simTime)
@@ -253,6 +258,10 @@ export const simulationMethods = {
                 } else {
                     engine.isOscillating = false;
                 }
+            }
+
+            if (this._deltasSinceStat !== prevDeltas || this._halfEdgesSinceStat !== prevHalfEdges) {
+                this._markSimStateDirty();
             }
         }
 

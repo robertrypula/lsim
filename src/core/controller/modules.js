@@ -1,6 +1,7 @@
 import { PRIMITIVES, isPrimitive, nextId, createEmptyModule } from '../model.js';
 import { resolveModuleDef, wouldCreateCycle, clampModuleScaleShift } from '../geometry.js';
 import { STANDARD_MODULES, EMULATORS } from '../../ics/index.js';
+import { deepClone } from '../clone.js';
 
 export const moduleMethods = {
     openModule(moduleId) {
@@ -30,7 +31,7 @@ export const moduleMethods = {
         const src = STANDARD_MODULES[stdModuleId];
         if (!src) return null;
         this._pushUndo(this._snapshot());
-        const cloned = JSON.parse(JSON.stringify(src));
+        const cloned = deepClone(src);
         cloned.id = nextId('mod');
         cloned.isStandard = false;
         cloned.isGate = false;

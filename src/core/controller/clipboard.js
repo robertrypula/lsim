@@ -2,6 +2,7 @@ import { isPrimitive, nextId } from '../model.js';
 import { resolveModuleDef, getComponentWorldBounds, isFreeEndpointComp, wouldCreateCycle } from '../geometry.js';
 import { STANDARD_MODULES, isStandardModule } from '../../ics/index.js';
 import { createEmptySelection } from './selection.js';
+import { deepClone } from '../clone.js';
 
 const CLIPBOARD_STORAGE_KEY = 'lsim_clipboard_v1';
 
@@ -18,7 +19,7 @@ export const clipboardMethods = {
             if (collected[mid]) continue;
             const def = this.project.modules[mid];
             if (!def || mid === this.project.rootModuleId) continue;
-            collected[mid] = JSON.parse(JSON.stringify(def));
+            collected[mid] = deepClone(def);
             this._collectReferencedCustomModules(def.components || [], collected);
         }
         return collected;
@@ -54,8 +55,9 @@ export const clipboardMethods = {
         let minY = Infinity;
         let maxX = -Infinity;
         let maxY = -Infinity;
+        const metricsCache = new Map();
         for (const c of comps) {
-            const b = getComponentWorldBounds(c, this.project, STANDARD_MODULES);
+            const b = getComponentWorldBounds(c, this.project, STANDARD_MODULES, metricsCache);
             minX = Math.min(minX, b.minX, c.x);
             minY = Math.min(minY, b.minY, c.y);
             maxX = Math.max(maxX, b.maxX, c.x);
@@ -82,8 +84,8 @@ export const clipboardMethods = {
             originY: Math.round(minY),
             centerX: Math.round((minX + maxX) / 2),
             centerY: Math.round((minY + maxY) / 2),
-            components: JSON.parse(JSON.stringify(comps)),
-            wires: JSON.parse(JSON.stringify(wires)),
+            components: deepClone(comps),
+            wires: deepClone(wires),
             moduleDefs: this._collectReferencedCustomModules(comps),
         };
 
@@ -112,7 +114,7 @@ export const clipboardMethods = {
         if (clip.moduleDefs && typeof clip.moduleDefs === 'object') {
             for (const [mid, def] of Object.entries(clip.moduleDefs)) {
                 if (!this.project.modules[mid] && !isStandardModule(mid) && mid !== this.project.rootModuleId) {
-                    this.project.modules[mid] = JSON.parse(JSON.stringify(def));
+                    this.project.modules[mid] = deepClone(def);
                 }
             }
         }
@@ -157,7 +159,7 @@ export const clipboardMethods = {
         const nextSel = createEmptySelection();
 
         for (const rawComp of allowedComps) {
-            const clone = JSON.parse(JSON.stringify(rawComp));
+            const clone = deepClone(rawComp);
             clone.id = nextId(isPrimitive(clone.moduleId) ? 'c' : 'm');
             clone.x += dx;
             clone.y += dy;

@@ -165,7 +165,7 @@ export const pointerMethods = {
             this._pointerPressedButtonId = null;
         }
         if (mode === 'dragSelection' && this._pointer.moved && this._pointer.beforeSnapshot) {
-            this.project = JSON.parse(this._pointer.beforeSnapshot);
+            this._restoreSnapshot(this._pointer.beforeSnapshot);
             this.recompile();
         }
         this.wireDraft = null;
@@ -952,6 +952,7 @@ export const pointerMethods = {
         if (extId !== undefined) {
             this.compilation.engine.setExternalDriver(extId, nextClosed);
             if (!this.running) this.compilation.engine.propagate(256);
+            this._markSimStateDirty();
         }
         this._saveProject();
     },
@@ -974,6 +975,7 @@ export const pointerMethods = {
             if (extId !== undefined) {
                 this.compilation.engine.setExternalDriver(extId, nextClosed);
                 if (!this.running) this.compilation.engine.propagate(256);
+                this._markSimStateDirty();
             }
             this._emitUi();
         }

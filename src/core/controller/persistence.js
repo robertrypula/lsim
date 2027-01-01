@@ -2,8 +2,72 @@ import { createBlankProject, createStarterProject } from '../model.js';
 import { resolveModuleDef } from '../geometry.js';
 import { STANDARD_MODULES } from '../../ics/index.js';
 import { DEFAULT_TIMING, clampDelayNs } from '../engine.js';
+import { deepClone } from '../clone.js';
 
 const STORAGE_KEY = 'lsim_project_v10';
+const SAVE_DEBOUNCE_MS = 350;
+
+function serializeBehavioralState(val) {
+    if (!val || typeof val !== 'object') return null;
+    if (val.kind === 'ROM') return null; // ROM contents live in comp.props.data
+    if (val.kind === 'RAM' && val.memLo) {
+        const out = {
+            kind: 'RAM',
+            addrBits: val.addrBits,
+            dataBits: val.dataBits,
+            trigger: val.trigger || 'rising',
+            lastAddr: val.lastAddr || 0,
+            prevClk: val.prevClk || 0,
+            memLo: Array.from(val.memLo),
+        };
+        if (val.dataBits > 32 && val.memHi) {
+            out.memHi = Array.from(val.memHi);
+        }
+        return out;
+    }
+    if (Object.keys(val).length === 0) return null;
+    return deepClone(val);
+}
+
+function hydrateUint32(src, size) {
+    const arr = new Uint32Array(size);
+    if (!src) return arr;
+    if (Array.isArray(src) || ArrayBuffer.isView(src)) {
+        const len = Math.min(size, src.length);
+        for (let i = 0; i < len; i++) {
+            arr[i] = Number(src[i]) >>> 0;
+        }
+    } else if (typeof src === 'object') {
+        for (let i = 0; i < size; i++) {
+            const v = src[i];
+            if (v !== undefined) arr[i] = Number(v) >>> 0;
+        }
+    }
+    return arr;
+}
+
+function deserializeBehavioralState(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    if (raw.kind === 'ROM') return null;
+    if (raw.kind === 'RAM') {
+        const addrBits = Math.max(1, Math.min(10, Number(raw.addrBits) || 5));
+        const dataBits = Math.max(1, Math.min(64, Number(raw.dataBits) || 5));
+        const size = 1 << addrBits;
+        return {
+            kind: 'RAM',
+            addrBits,
+            dataBits,
+            trigger: raw.trigger || 'rising',
+            lastAddr: Number(raw.lastAddr) || 0,
+            prevClk: Number(raw.prevClk) || 0,
+            memLo: hydrateUint32(raw.memLo, size),
+            memHi: hydrateUint32(raw.memHi, size),
+            heat: new Uint8Array(size),
+        };
+    }
+    if (Object.keys(raw).length === 0) return null;
+    return deepClone(raw);
+}
 
 export const persistenceMethods = {
     _extractProjectBundle(parsed) {
@@ -154,30 +218,40 @@ export const persistenceMethods = {
         }
     },
 
-    _buildSimState() {
+    _markSimStateDirty() {
+        this._simStateDirty = true;
+    },
+
+    _buildSimState({ forceFresh = false } = {}) {
+        if (!forceFresh && !this._simStateDirty && this._cachedSimState) {
+            return this._cachedSimState;
+        }
         this._syncClockPropsToModel();
         const behavioralStates = {};
         for (const [key, val] of this.behavioralStates.entries()) {
-            if (val && typeof val === 'object') {
-                behavioralStates[key] = JSON.parse(JSON.stringify(val));
-            }
+            const serialized = serializeBehavioralState(val);
+            if (serialized) behavioralStates[key] = serialized;
         }
         const wireMap = this._captureWireStatesByPos();
         const wireStatesByPos = wireMap ? Object.fromEntries(wireMap.entries()) : {};
-        return {
+        const result = {
             behavioralStates,
             wireStatesByPos,
         };
+        this._cachedSimState = result;
+        this._simStateDirty = false;
+        return result;
     },
 
     _restoreSimState(simState) {
         this.behavioralStates.clear();
+        this._cachedSimState = null;
+        this._simStateDirty = true;
         if (!simState || typeof simState !== 'object') return null;
         if (simState.behavioralStates && typeof simState.behavioralStates === 'object') {
             for (const [key, val] of Object.entries(simState.behavioralStates)) {
-                if (val && typeof val === 'object') {
-                    this.behavioralStates.set(key, JSON.parse(JSON.stringify(val)));
-                }
+                const hydrated = deserializeBehavioralState(val);
+                if (hydrated) this.behavioralStates.set(key, hydrated);
             }
         }
         if (simState.wireStatesByPos && typeof simState.wireStatesByPos === 'object') {
@@ -190,20 +264,44 @@ export const persistenceMethods = {
         return null;
     },
 
-    _buildFullProjectPayload() {
+    _buildFullProjectPayload({ freshSimState = false } = {}) {
         return {
             ...this.project,
             settings: this._buildProjectSettings(),
-            simState: this._buildSimState(),
+            simState: this._buildSimState({ forceFresh: freshSimState }),
         };
     },
 
-    _saveProject() {
+    _flushSaveProject({ force = false, freshSimState = false } = {}) {
+        if (this._saveTimer !== null) {
+            clearTimeout(this._saveTimer);
+            this._saveTimer = null;
+        }
+        if (!force && !this._savePending) return;
+        this._savePending = false;
         try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(this._buildFullProjectPayload()));
+            localStorage.setItem(
+                STORAGE_KEY,
+                JSON.stringify(this._buildFullProjectPayload({ freshSimState }))
+            );
         } catch {
             // Ignore quota errors
         }
+    },
+
+    _saveProject({ immediate = false } = {}) {
+        this._savePending = true;
+        if (immediate) {
+            this._flushSaveProject({ force: true });
+            return;
+        }
+        if (this._saveTimer !== null) {
+            clearTimeout(this._saveTimer);
+        }
+        this._saveTimer = setTimeout(() => {
+            this._saveTimer = null;
+            this._flushSaveProject();
+        }, SAVE_DEBOUNCE_MS);
     },
 
     newBlankProject() {
@@ -218,6 +316,7 @@ export const persistenceMethods = {
         this.statusMessage = 'Started a new blank circuit (Ctrl+Z to undo).';
         this.resetView();
         this.recompile({ warmRestart: false });
+        this._flushSaveProject({ force: true });
     },
 
     resetDemoProject() {
@@ -232,10 +331,11 @@ export const persistenceMethods = {
         this.statusMessage = '';
         this.resetView();
         this.recompile({ warmRestart: false });
+        this._flushSaveProject({ force: true });
     },
 
     exportProjectJson() {
-        return JSON.stringify(this._buildFullProjectPayload(), null, 4);
+        return JSON.stringify(this._buildFullProjectPayload({ freshSimState: true }), null, 4);
     },
 
     importProjectJson(jsonText) {
@@ -263,5 +363,6 @@ export const persistenceMethods = {
             : null;
 
         this.recompile({ warmRestart: false, prevWireStateOverride: restoredWireStates });
+        this._flushSaveProject({ force: true });
     },
 };

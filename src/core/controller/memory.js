@@ -131,6 +131,7 @@ export const memoryMethods = {
             if (!this.running) this.compilation.engine.propagate(256);
         }
 
+        this._markSimStateDirty();
         this._saveProject();
         this._emitMemorySnapshot();
     },
@@ -163,6 +164,7 @@ export const memoryMethods = {
             if (!this.running) this.compilation.engine.propagate(256);
         }
 
+        this._markSimStateDirty();
         this._saveProject();
         this.statusMessage = `Loaded ${writtenCount} word(s) into ${comp.props?.label || comp.moduleId}.`;
         this._emitUi();
@@ -193,6 +195,7 @@ export const memoryMethods = {
             if (!this.running) this.compilation.engine.propagate(256);
         }
 
+        this._markSimStateDirty();
         this._saveProject();
         this._emitMemorySnapshot();
     },

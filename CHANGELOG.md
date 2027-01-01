@@ -2,6 +2,17 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.39] - 2027-01-01
+
+### Changed
+- **Tech-Debt Pass 2 - Debounced Persistence & Fast Cloning (`src/core/clone.js`, `src/core/controller/persistence.js`, `src/core/controller/index.js`, `src/core/controller/clipboard.js`, `src/core/controller/modules.js`, `src/core/controller/pointer.js`, `src/core/controller/simulation.js`, `src/core/controller/memory.js`, `src/core/controller/keyboard.js`, `src/core/compiler.js`):**
+  - Added `deepClone()` (`src/core/clone.js`) backed by native `structuredClone` with a recursive plain-data/TypedArray fallback, replacing all `JSON.parse(JSON.stringify(...))` deep-clones across undo/redo snapshots, clipboard copy/paste, module forking, and simulation state persistence.
+  - Debounced `_saveProject()` (`350 ms` coalesce window) with automatic synchronous flushes on `pagehide`, `beforeunload`, `visibilitychange` (`hidden`), `unmount()`, and destructive project actions (`newBlankProject`, `resetDemoProject`, `importProjectJson`).
+  - Cached serialized `simState` across pure UI/settings saves via `_simStateDirty` tracking so toggling view options or adjusting sliders never re-scans `instanceViews` or behavioral states unnecessarily.
+  - Compacted `simState.behavioralStates` serialization: omitted empty combinational `{}` states, omitted duplicate `ROM` buffers and ephemeral memory `heat` trails, serialized `RAM` words as compact arrays (omitting `memHi` when `dataBits <= 32`), rehydrated real `Uint32Array`/`Uint8Array` instances on load, and added defensive TypedArray validation in `compiler.js`. Zero functional changes.
+
+---
+
 ## [0.10.38] - 2027-01-01
 
 ### Changed
