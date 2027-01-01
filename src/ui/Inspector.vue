@@ -18,6 +18,7 @@ import EngineStatsDock from './EngineStatsDock.vue';
 
 const props = defineProps({
     ui: { type: Object, required: true },
+    stats: { type: Object, default: null },
     cursor: { type: Object, required: true },
     width: { type: Number, default: 266 },
     mobile: { type: Boolean, default: false },
@@ -1086,7 +1087,7 @@ function resetDims() {
             </div>
         </div>
 
-        <EngineStatsDock :stats="ui.stats" :netlify-deploy="netlifyDeploy" />
+        <EngineStatsDock :stats="stats || ui.stats" :netlify-deploy="netlifyDeploy" />
     </aside>
 </template>
 

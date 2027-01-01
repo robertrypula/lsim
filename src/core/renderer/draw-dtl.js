@@ -169,6 +169,7 @@ export function drawFreeDiode(ctx, comp, opts) {
         transistorFx,
         transistorTracker,
         nowMs,
+        animState,
     } = opts;
 
     const inInfo = getPointNetInfo(view, compilation, comp.x, comp.y);
@@ -181,10 +182,11 @@ export function drawFreeDiode(ctx, comp, opts) {
     const conducting = cond.stateOn;
     const condLevel = cond.level;
     const transitioning = cond.transitioning;
+    if (transitioning && animState) animState.active = true;
     const fx = (comp.fxMode && comp.fxMode !== 'inherit') ? comp.fxMode : (transistorFx || 'pulse');
 
     const pulse = (fx === 'pulse' && view)
-        ? getSwitchPulse(transistorTracker, `${instancePath}/${comp.id}`, conducting, nowMs)
+        ? getSwitchPulse(transistorTracker, `${instancePath}/${comp.id}`, conducting, nowMs, animState)
         : { alpha: 0, toActive: conducting };
 
     const x0 = comp.x * gs;
@@ -364,6 +366,7 @@ export function drawDiode(ctx, comp, env) {
         transistorFx,
         transistorTracker,
         nowMs,
+        animState,
     } = env;
 
     const inInfo = pinInfos[0];
@@ -376,6 +379,7 @@ export function drawDiode(ctx, comp, env) {
     const conducting = cond.stateOn;
     const condLevel = cond.level;
     const transitioning = cond.transitioning;
+    if (transitioning && animState) animState.active = true;
 
     const halfW = (layout.halfX || 4) * gs;
     const halfH = (layout.halfY || 2) * gs;
@@ -402,7 +406,7 @@ export function drawDiode(ctx, comp, env) {
 
     const fx = (comp.fxMode && comp.fxMode !== 'inherit') ? comp.fxMode : (transistorFx || 'pulse');
     const pulse = (fx === 'pulse' && view)
-        ? getSwitchPulse(transistorTracker, `${instancePath}/${comp.id}`, conducting, nowMs)
+        ? getSwitchPulse(transistorTracker, `${instancePath}/${comp.id}`, conducting, nowMs, animState)
         : { alpha: 0, toActive: conducting };
 
     ctx.lineWidth = Math.max(1.4, Math.min(2.2, b * 0.2));
@@ -540,6 +544,7 @@ export function drawInverter(ctx, comp, env) {
         transistorFx,
         transistorTracker,
         nowMs,
+        animState,
     } = env;
 
     const inInfo = pinInfos[0];
@@ -551,6 +556,7 @@ export function drawInverter(ctx, comp, env) {
     const on = cond.stateOn;
     const condLevel = cond.level;
     const transitioning = cond.transitioning;
+    if (transitioning && animState) animState.active = true;
 
     const halfW = (layout.halfX || 4) * gs;
     const halfH = (layout.halfY || 4.4) * gs;
@@ -588,7 +594,7 @@ export function drawInverter(ctx, comp, env) {
 
     const fx = (comp.fxMode && comp.fxMode !== 'inherit') ? comp.fxMode : (transistorFx || 'pulse');
     const pulse = (fx === 'pulse' && view)
-        ? getSwitchPulse(transistorTracker, `${instancePath}/${comp.id}`, on, nowMs)
+        ? getSwitchPulse(transistorTracker, `${instancePath}/${comp.id}`, on, nowMs, animState)
         : { alpha: 0, toActive: on };
     const leadW = Math.max(1.3, Math.min(2.1, r * 0.16));
 

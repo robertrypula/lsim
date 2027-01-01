@@ -132,6 +132,7 @@ export const memoryMethods = {
         }
 
         this._markSimStateDirty();
+        this._markRenderDirty();
         this._saveProject();
         this._emitMemorySnapshot();
     },
@@ -165,6 +166,7 @@ export const memoryMethods = {
         }
 
         this._markSimStateDirty();
+        this._markRenderDirty();
         this._saveProject();
         this.statusMessage = `Loaded ${writtenCount} word(s) into ${comp.props?.label || comp.moduleId}.`;
         this._emitUi();
@@ -196,6 +198,7 @@ export const memoryMethods = {
         }
 
         this._markSimStateDirty();
+        this._markRenderDirty();
         this._saveProject();
         this._emitMemorySnapshot();
     },

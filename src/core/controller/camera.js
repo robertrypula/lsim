@@ -3,6 +3,7 @@ import { STANDARD_MODULES } from '../../ics/index.js';
 
 export const cameraMethods = {
     _emitZoom() {
+        this._markRenderDirty();
         if (this.onZoomChange) {
             this.onZoomChange(Math.round(this.camera.zoom * 100));
         }

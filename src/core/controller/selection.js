@@ -273,16 +273,19 @@ export const selectionMethods = {
         if (this.isReadOnlyView()) return;
         if (this._pointer.mode === 'placeDiode' && this.diodeDraft) {
             this.diodeDraft.reversed = !this.diodeDraft.reversed;
+            this._markRenderDirty();
             return;
         }
         if (this.tool === 'wire' && !this.isReadOnlyView()) {
             this.wireFlipCorner = !this.wireFlipCorner;
             if (this.wireDraft) this.wireDraft.flipCorner = this.wireFlipCorner;
+            this._markRenderDirty();
             return;
         }
         if (this.tool === 'place') {
             this.placeRotation = (this.placeRotation + 1) & 3;
             if (this.ghost) this.ghost.rotation = this.placeRotation;
+            this._markRenderDirty();
             return;
         }
         if (this.selection.components.size > 0) {
@@ -311,6 +314,7 @@ export const selectionMethods = {
 
         if (this._pointer.mode === 'placeDiode' && this.diodeDraft) {
             this.diodeDraft.reversed = !this.diodeDraft.reversed;
+            this._markRenderDirty();
             return;
         }
         if (this.tool === 'place') {
@@ -321,6 +325,7 @@ export const selectionMethods = {
                 this.ghost.flipX = this.placeFlipX;
                 this.ghost.flipY = this.placeFlipY;
             }
+            this._markRenderDirty();
             return;
         }
         if (this.selection.components.size > 0) {

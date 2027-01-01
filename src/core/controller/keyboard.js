@@ -16,6 +16,7 @@ export const keyboardMethods = {
         this.compilation.engine.setExternalDriver(extId, closed);
         if (!this.running) this.compilation.engine.propagate(256);
         this._markSimStateDirty();
+        this._markRenderDirty();
     },
 
     _releaseAllButtons() {

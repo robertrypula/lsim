@@ -10,6 +10,7 @@ import ToolbarPopovers from './ToolbarPopovers.vue';
 
 const props = defineProps({
     ui: { type: Object, required: true },
+    stats: { type: Object, default: null },
     activeTab: { type: String, default: 'build' },
     stepMode: { type: String, default: 'delta' },
     ribbonCollapsed: { type: Boolean, default: false },
@@ -519,10 +520,10 @@ function handleFile(e) {
                             </svg>
                             <span>{{ clockPillLabel }}</span>
                         </button>
-                        <span v-if="ui.stats.isOscillating" class="pill warn" title="Circuit has not stabilized">
+                        <span v-if="(stats || ui.stats).isOscillating" class="pill warn" title="Circuit has not stabilized">
                             OSCILLATING
                         </span>
-                        <span v-else-if="ui.stats.isPropagating" class="pill info" title="Wave propagating in slow motion">
+                        <span v-else-if="(stats || ui.stats).isPropagating" class="pill info" title="Wave propagating in slow motion">
                             WAVE
                         </span>
                         <span v-if="ui.ercErrors.length > 0" class="pill err" title="Illegal DTL wiring clamped to LOW">

@@ -2,7 +2,156 @@ import { isPrimitive, getPrimitiveLayout } from '../model.js';
 import { resolveModuleDef, getModuleMetrics, getComponentWorldPins, isFreeEndpointComp } from '../geometry.js';
 import { STANDARD_MODULES, LOGIC_GATE_LIST, STANDARD_IC_LIST, STANDARD_MODULE_LIST, isStandardModule } from '../../ics/index.js';
 
+function shallowStatsEqual(a, b) {
+    if (!a || !b) return false;
+    return (
+        a.wires === b.wires &&
+        a.diodes === b.diodes &&
+        a.inverters === b.inverters &&
+        a.roms === b.roms &&
+        a.rams === b.rams &&
+        a.emulated === b.emulated &&
+        a.deltasPerSec === b.deltasPerSec &&
+        a.clockActualHz === b.clockActualHz &&
+        a.activeQueue === b.activeQueue &&
+        a.isOscillating === b.isOscillating &&
+        a.isPropagating === b.isPropagating &&
+        a.lastSettleDeltas === b.lastSettleDeltas &&
+        a.timedMode === b.timedMode &&
+        a.simTimeNs === b.simTimeNs &&
+        a.lastSettleTimeNs === b.lastSettleTimeNs
+    );
+}
+
 export const uiSnapshotMethods = {
+    getStatsSnapshot() {
+        const engine = this.compilation?.engine;
+        const base = this.compilation?.stats || { wires: 0, diodes: 0, inverters: 0, roms: 0, rams: 0, emulated: 0 };
+        const activeQueue = engine?.activeCount || 0;
+        const isOscillating = !!engine?.isOscillating;
+        return {
+            wires: base.wires,
+            diodes: base.diodes,
+            inverters: base.inverters,
+            roms: base.roms,
+            rams: base.rams,
+            emulated: base.emulated,
+            deltasPerSec: this.deltasPerSec,
+            clockActualHz: this.clockActualHz,
+            activeQueue,
+            isOscillating,
+            isPropagating: activeQueue > 0 && !isOscillating,
+            lastSettleDeltas: engine?.lastSettleDeltas || 0,
+            timedMode: !!engine?.timedMode,
+            simTimeNs: engine?.simTime || 0,
+            lastSettleTimeNs: engine?.lastSettleTimeNs || 0,
+        };
+    },
+
+    _emitStats({ force = false } = {}) {
+        if (!this.onStatsChange) return;
+        const next = this.getStatsSnapshot();
+        if (!force && shallowStatsEqual(this._lastEmittedStats, next)) {
+            return;
+        }
+        this._lastEmittedStats = next;
+        this.onStatsChange(next);
+    },
+
+    _getStructuralUiCache(activeMod) {
+        const cached = this._cachedStructuralUi;
+        if (
+            cached &&
+            cached.compilation === this.compilation &&
+            cached.activeModuleId === this.activeModuleId
+        ) {
+            return cached;
+        }
+
+        // Count direct placements of every custom module and Standard IC across all user schematics
+        const usageMap = new Map();
+        for (const owner of Object.values(this.project.modules)) {
+            const perOwner = new Map();
+            for (const c of owner.components) {
+                if (isPrimitive(c.moduleId)) continue;
+                perOwner.set(c.moduleId, (perOwner.get(c.moduleId) || 0) + 1);
+            }
+            for (const [targetId, cnt] of perOwner.entries()) {
+                let entry = usageMap.get(targetId);
+                if (!entry) {
+                    entry = { count: 0, usedBy: [] };
+                    usageMap.set(targetId, entry);
+                }
+                entry.count += cnt;
+                entry.usedBy.push({ id: owner.id, name: owner.name, count: cnt });
+            }
+        }
+
+        const modules = Object.values(this.project.modules).map((m) => {
+            const u = usageMap.get(m.id);
+            return {
+                id: m.id,
+                name: m.name,
+                isRoot: m.id === this.project.rootModuleId,
+                isStandard: false,
+                defaultScaleShift: m.defaultScaleShift ?? 0,
+                emulatorId: m.emulatorId || '',
+                componentCount: m.components.length,
+                usageCount: u ? u.count : 0,
+                usedBy: u ? u.usedBy : [],
+            };
+        });
+
+        const mapStdEntry = (m) => {
+            const u = usageMap.get(m.id);
+            return {
+                id: m.id,
+                name: m.name,
+                category: m.category,
+                isStandard: true,
+                isGate: !!m.isGate,
+                gateSymbol: m.gateSymbol || '',
+                defaultScaleShift: m.defaultScaleShift ?? 0,
+                emulatorId: m.emulatorId || '',
+                usageCount: u ? u.count : 0,
+                usedBy: u ? u.usedBy : [],
+            };
+        };
+
+        const logicGates = LOGIC_GATE_LIST.map(mapStdEntry);
+        const standardIcs = STANDARD_IC_LIST.map(mapStdEntry);
+        const standardModules = STANDARD_MODULE_LIST.map(mapStdEntry);
+
+        const hotkeyOverrides = {};
+        if (this.activeModuleId === this.project.rootModuleId && activeMod) {
+            for (const c of activeMod.components) {
+                if ((c.moduleId === 'INPUT_SWITCH' || c.moduleId === 'BUTTON') && c.props?.hotkey) {
+                    const hk = String(c.props.hotkey).toLowerCase();
+                    if (hk.length === 1) {
+                        if (!hotkeyOverrides[hk]) hotkeyOverrides[hk] = [];
+                        hotkeyOverrides[hk].push({
+                            id: c.id,
+                            label: c.props?.label || '',
+                            moduleId: c.moduleId,
+                        });
+                    }
+                }
+            }
+        }
+
+        const next = {
+            compilation: this.compilation,
+            activeModuleId: this.activeModuleId,
+            usageMap,
+            modules,
+            logicGates,
+            standardIcs,
+            standardModules,
+            hotkeyOverrides,
+        };
+        this._cachedStructuralUi = next;
+        return next;
+    },
     _computeSelectionBounds(activeMod) {
         if (!activeMod || this._selectionCount() === 0) return null;
         let minX = Infinity;
@@ -122,59 +271,14 @@ export const uiSnapshotMethods = {
             }
         }
 
-        // Count direct placements of every custom module and Standard IC across all user schematics
-        const usageMap = new Map();
-        for (const owner of Object.values(this.project.modules)) {
-            const perOwner = new Map();
-            for (const c of owner.components) {
-                if (isPrimitive(c.moduleId)) continue;
-                perOwner.set(c.moduleId, (perOwner.get(c.moduleId) || 0) + 1);
-            }
-            for (const [targetId, cnt] of perOwner.entries()) {
-                let entry = usageMap.get(targetId);
-                if (!entry) {
-                    entry = { count: 0, usedBy: [] };
-                    usageMap.set(targetId, entry);
-                }
-                entry.count += cnt;
-                entry.usedBy.push({ id: owner.id, name: owner.name, count: cnt });
-            }
-        }
-
-        const modules = Object.values(this.project.modules).map((m) => {
-            const u = usageMap.get(m.id);
-            return {
-                id: m.id,
-                name: m.name,
-                isRoot: m.id === this.project.rootModuleId,
-                isStandard: false,
-                defaultScaleShift: m.defaultScaleShift ?? 0,
-                emulatorId: m.emulatorId || '',
-                componentCount: m.components.length,
-                usageCount: u ? u.count : 0,
-                usedBy: u ? u.usedBy : [],
-            };
-        });
-
-        const mapStdEntry = (m) => {
-            const u = usageMap.get(m.id);
-            return {
-                id: m.id,
-                name: m.name,
-                category: m.category,
-                isStandard: true,
-                isGate: !!m.isGate,
-                gateSymbol: m.gateSymbol || '',
-                defaultScaleShift: m.defaultScaleShift ?? 0,
-                emulatorId: m.emulatorId || '',
-                usageCount: u ? u.count : 0,
-                usedBy: u ? u.usedBy : [],
-            };
-        };
-
-        const logicGates = LOGIC_GATE_LIST.map(mapStdEntry);
-        const standardIcs = STANDARD_IC_LIST.map(mapStdEntry);
-        const standardModules = STANDARD_MODULE_LIST.map(mapStdEntry);
+        const {
+            usageMap,
+            modules,
+            logicGates,
+            standardIcs,
+            standardModules,
+            hotkeyOverrides,
+        } = this._getStructuralUiCache(activeMod);
 
         if (selectedModuleDef) {
             const u = usageMap.get(selectedModuleDef.id);
@@ -189,24 +293,7 @@ export const uiSnapshotMethods = {
             ? STANDARD_MODULES[this.activeModuleId]
             : null;
 
-        const engine = this.compilation?.engine;
         const hygiene = this.compilation?.wireHygiene || { overlaps: [], redundantSplits: [] };
-        const hotkeyOverrides = {};
-        if (this.activeModuleId === this.project.rootModuleId && activeMod) {
-            for (const c of activeMod.components) {
-                if ((c.moduleId === 'INPUT_SWITCH' || c.moduleId === 'BUTTON') && c.props?.hotkey) {
-                    const hk = String(c.props.hotkey).toLowerCase();
-                    if (hk.length === 1) {
-                        if (!hotkeyOverrides[hk]) hotkeyOverrides[hk] = [];
-                        hotkeyOverrides[hk].push({
-                            id: c.id,
-                            label: c.props?.label || '',
-                            moduleId: c.moduleId,
-                        });
-                    }
-                }
-            }
-        }
 
         return {
             modules,
@@ -274,22 +361,13 @@ export const uiSnapshotMethods = {
             selectedWire,
             statusMessage: this.statusMessage,
             ercErrors: this.compilation?.ercErrors || [],
-            stats: {
-                ...(this.compilation?.stats || { wires: 0, diodes: 0, inverters: 0, roms: 0, rams: 0, emulated: 0 }),
-                deltasPerSec: this.deltasPerSec,
-                clockActualHz: this.clockActualHz,
-                activeQueue: engine?.activeCount || 0,
-                isOscillating: !!engine?.isOscillating,
-                isPropagating: (engine?.activeCount || 0) > 0 && !engine?.isOscillating,
-                lastSettleDeltas: engine?.lastSettleDeltas || 0,
-                timedMode: !!engine?.timedMode,
-                simTimeNs: engine?.simTime || 0,
-                lastSettleTimeNs: engine?.lastSettleTimeNs || 0,
-            },
+            stats: this.getStatsSnapshot(),
         };
     },
 
     _emitUi() {
+        this._markRenderDirty();
         if (this.onUiChange) this.onUiChange(this.getUiSnapshot());
+        this._emitStats();
     },
 };

@@ -58,7 +58,7 @@ export function renderCanvas(ctx, width, height, state) {
     } = state;
 
     const moduleDef = resolveModuleDef(project, activeModuleId, STANDARD_MODULES);
-    if (!moduleDef) return;
+    if (!moduleDef) return { hasActiveAnimations: false };
 
     ctx.save();
     ctx.fillStyle = '#0b1120';
@@ -71,6 +71,7 @@ export function renderCanvas(ctx, width, height, state) {
     ctx.scale(camera.zoom, camera.zoom);
 
     const metricsCache = new Map();
+    const animState = { active: false };
     const rootViewRect = {
         minX: -camera.offsetX / gridPx,
         minY: -camera.offsetY / gridPx,
@@ -113,6 +114,7 @@ export function renderCanvas(ctx, width, height, state) {
         nowMs,
         pressedButtons,
         clockAnim,
+        animState,
         isRoot: true,
         isSubmoduleStandalone: activeModuleId !== project.rootModuleId,
         standalonePortStates,
@@ -200,6 +202,7 @@ export function renderCanvas(ctx, width, height, state) {
             nowMs,
             pressedButtons,
             clockAnim: null,
+            animState: null,
             isRoot: true,
             isSubmoduleStandalone: false,
             standalonePortStates,
@@ -209,6 +212,7 @@ export function renderCanvas(ctx, width, height, state) {
     }
 
     ctx.restore();
+    return { hasActiveAnimations: animState.active };
 }
 
 function drawSchematicContent(ctx, opts) {
@@ -246,6 +250,7 @@ function drawSchematicContent(ctx, opts) {
         nowMs,
         pressedButtons,
         clockAnim,
+        animState,
         isRoot,
         isSubmoduleStandalone,
         standalonePortStates,
@@ -382,6 +387,7 @@ function drawSchematicContent(ctx, opts) {
             nowMs,
             pressedButtons,
             clockAnim,
+            animState,
             isRoot,
             isSubmoduleStandalone,
             standalonePortStates,
@@ -470,6 +476,7 @@ function drawComponent(ctx, comp, opts) {
         nowMs,
         pressedButtons,
         clockAnim,
+        animState,
         isRoot,
         isSubmoduleStandalone,
         standalonePortStates,
@@ -499,6 +506,7 @@ function drawComponent(ctx, comp, opts) {
             nowMs,
             pressedButtons,
             clockAnim,
+            animState,
             isSubmoduleStandalone,
             standalonePortStates,
         });
@@ -536,6 +544,7 @@ function drawComponent(ctx, comp, opts) {
             nowMs,
             pressedButtons,
             clockAnim,
+            animState,
             isRoot,
             depth,
         }, drawSchematicContent);

@@ -35,7 +35,7 @@ export function resolveTriMode(overrideMode, globalFlag) {
     return !!globalFlag;
 }
 
-export function getSwitchPulse(tracker, key, active, nowMs) {
+export function getSwitchPulse(tracker, key, active, nowMs, animState = null) {
     if (!tracker) return { alpha: 0, toActive: active };
     let rec = tracker.get(key);
     if (!rec) {
@@ -49,6 +49,7 @@ export function getSwitchPulse(tracker, key, active, nowMs) {
     const elapsed = nowMs - rec.switchedAt;
     const PULSE_MS = 320;
     if (elapsed >= 0 && elapsed < PULSE_MS) {
+        if (animState) animState.active = true;
         return { alpha: 1 - elapsed / PULSE_MS, toActive: rec.toActive };
     }
     return { alpha: 0, toActive: rec.toActive };

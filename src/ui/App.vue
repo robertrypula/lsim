@@ -30,6 +30,7 @@ const canvasRef = ref(null);
 const tabsRef = ref(null);
 const sidebarRef = ref(null);
 const ui = ref(null);
+const stats = ref(null);
 const cursor = ref({ x: 0, y: 0, inside: false });
 const zoomPercent = ref(100);
 const memorySnapshot = ref(null);
@@ -130,6 +131,9 @@ const controller = new SimulatorController(
     },
     (z) => {
         zoomPercent.value = z;
+    },
+    (s) => {
+        stats.value = s;
     }
 );
 
@@ -137,6 +141,7 @@ watch(isCanvasBlocked, (blocked) => {
     if (blocked) controller.cancelPointerInteraction();
 });
 ui.value = controller.getUiSnapshot();
+stats.value = controller.getStatsSnapshot();
 
 const activeHint = computed(() => {
     const u = ui.value;
@@ -404,6 +409,7 @@ function handleImport(text) {
     <div v-if="ui" class="app-shell">
         <Toolbar
             :ui="ui"
+            :stats="stats"
             :active-tab="activeRibbonTab"
             :step-mode="ui.stepMode"
             :ribbon-collapsed="ribbonCollapsed"
@@ -747,6 +753,7 @@ function handleImport(text) {
                 <div class="side-drawer right" :class="{ overlay: isMobile }">
                     <Inspector
                         :ui="ui"
+                        :stats="stats"
                         :cursor="cursor"
                         :width="isMobile ? Math.min(300, inspectorWidth) : inspectorWidth"
                         :mobile="isMobile"

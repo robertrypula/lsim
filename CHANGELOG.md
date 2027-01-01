@@ -2,6 +2,16 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.40] - 2027-01-01
+
+### Changed
+- **Tech-Debt Pass 3 - Split UI Snapshot & Render-on-Demand (`src/core/controller/*`, `src/core/renderer/*`, `src/ui/App.vue`, `src/ui/Toolbar.vue`, `src/ui/Inspector.vue`):**
+  - Split high-frequency simulation telemetry (`getStatsSnapshot()` / `_emitStats()` / `onStatsChange`) from the full structural UI snapshot (`getUiSnapshot()` / `_emitUi()`), with shallow equality diffing so the 4 Hz stats timer no longer triggers `Toolbar` / `Sidebar` / `Inspector` Vue re-renders when paused or steady.
+  - Cached structural UI metadata (`usageMap`, `modules`, `logicGates`, `standardIcs`, `standardModules`, `hotkeyOverrides`) per compilation in `ui-snapshot.js` so selection, tool, and view changes skip full-project module rescans.
+  - Implemented true **Render-on-Demand** (`_renderDirty` dirty-flag rendering + per-frame `animState.active` feedback from `renderCanvas()`) so idle frames skip `renderCanvas()` entirely when paused/settled and the pointer/camera are stationary, while active switch-pulse ripples, Timed conduction transitions, and running X-Ray clock motors continue animating smoothly at 60 FPS until resting. Zero functional changes.
+
+---
+
 ## [0.10.39] - 2027-01-01
 
 ### Changed

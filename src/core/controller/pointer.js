@@ -13,6 +13,12 @@ import {
 import { STANDARD_MODULES } from '../../ics/index.js';
 import { createEmptySelection } from './selection.js';
 
+function snapPreviewChanged(a, b) {
+    if (a === b) return false;
+    if (!a || !b) return true;
+    return a.x !== b.x || a.y !== b.y || a.kind !== b.kind;
+}
+
 export const pointerMethods = {
     _screenToGridFloat(clientX, clientY) {
         const rect = this.canvas.getBoundingClientRect();
@@ -168,6 +174,9 @@ export const pointerMethods = {
             this._restoreSnapshot(this._pointer.beforeSnapshot);
             this.recompile();
         }
+        if (this.wireDraft || this.diodeDraft || this.marquee || this.snapPreview) {
+            this._markRenderDirty();
+        }
         this.wireDraft = null;
         this.diodeDraft = null;
         this.marquee = null;
@@ -206,7 +215,10 @@ export const pointerMethods = {
         this._onPointerCancel = (e) => this._handlePointerCancel(e);
         this._onPointerLeave = () => {
             this.cursorGrid.inside = false;
-            this.snapPreview = null;
+            if (this.snapPreview) {
+                this.snapPreview = null;
+                this._markRenderDirty();
+            }
             if (this.onCursorChange) this.onCursorChange({ ...this.cursorGrid });
         };
         this._onDblClick = (e) => this._handleDblClick(e);
@@ -321,6 +333,7 @@ export const pointerMethods = {
                 this._pointer.mode = 'placeDiode';
                 this.diodeDraft = { x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y, reversed: false };
                 this.snapPreview = pt.magnetic;
+                this._markRenderDirty();
                 return;
             }
             const pt = this._resolvePointerGrid(gfx, gfy, { allowMagnetic: false, altFine: e.altKey });
@@ -351,6 +364,7 @@ export const pointerMethods = {
                 flipCorner: this.wireFlipCorner,
             };
             this.snapPreview = pt.magnetic;
+            this._markRenderDirty();
             return;
         }
 
@@ -527,6 +541,7 @@ export const pointerMethods = {
                 const dy = cur.prevMidY - this._pinch.prevMidY;
                 this.camera.offsetX += dx;
                 this.camera.offsetY += dy;
+                if (dx !== 0 || dy !== 0) this._markRenderDirty();
 
                 if (this._pinch.prevDist > 4 && cur.prevDist > 4) {
                     const rect = this.canvas.getBoundingClientRect();
@@ -571,24 +586,40 @@ export const pointerMethods = {
                 nextSnapPreview = pt.magnetic;
                 if (!this.ghost || this.ghost.moduleId !== this.placeModuleId) {
                     this.ghost = this._createInstance(this.placeModuleId, pt.x, pt.y, this.placeRotation);
-                } else {
+                    this._markRenderDirty();
+                } else if (
+                    this.ghost.x !== pt.x ||
+                    this.ghost.y !== pt.y ||
+                    this.ghost.rotation !== this.placeRotation ||
+                    this.ghost.flipX !== this.placeFlipX ||
+                    this.ghost.flipY !== this.placeFlipY
+                ) {
                     this.ghost.x = pt.x;
                     this.ghost.y = pt.y;
                     this.ghost.rotation = this.placeRotation;
                     this.ghost.flipX = this.placeFlipX;
                     this.ghost.flipY = this.placeFlipY;
+                    this._markRenderDirty();
                 }
             }
         } else if (this.tool === 'place' && this.placeModuleId && mode !== 'placeDiode') {
             const pt = this._resolvePointerGrid(gfx, gfy, { allowMagnetic: false, altFine: e.altKey });
             if (!this.ghost || this.ghost.moduleId !== this.placeModuleId) {
                 this.ghost = this._createInstance(this.placeModuleId, pt.x, pt.y, this.placeRotation);
-            } else {
+                this._markRenderDirty();
+            } else if (
+                this.ghost.x !== pt.x ||
+                this.ghost.y !== pt.y ||
+                this.ghost.rotation !== this.placeRotation ||
+                this.ghost.flipX !== this.placeFlipX ||
+                this.ghost.flipY !== this.placeFlipY
+            ) {
                 this.ghost.x = pt.x;
                 this.ghost.y = pt.y;
                 this.ghost.rotation = this.placeRotation;
                 this.ghost.flipX = this.placeFlipX;
                 this.ghost.flipY = this.placeFlipY;
+                this._markRenderDirty();
             }
         }
 
@@ -599,12 +630,18 @@ export const pointerMethods = {
         }
 
         if (!mode) {
-            this.snapPreview = nextSnapPreview;
+            if (snapPreviewChanged(this.snapPreview, nextSnapPreview)) {
+                this.snapPreview = nextSnapPreview;
+                this._markRenderDirty();
+            }
             return;
         }
 
         if (mode === 'pan') {
-            this.snapPreview = null;
+            if (this.snapPreview) {
+                this.snapPreview = null;
+                this._markRenderDirty();
+            }
             const moveThresh = this._pointer.pointerType === 'touch' ? 5 : 3;
             const totalDist = Math.hypot(
                 e.clientX - this._pointer.startScreenX,
@@ -624,6 +661,7 @@ export const pointerMethods = {
                 const dy = e.clientY - this._pointer.lastScreenY;
                 this.camera.offsetX += dx;
                 this.camera.offsetY += dy;
+                if (dx !== 0 || dy !== 0) this._markRenderDirty();
             }
             this._pointer.lastScreenX = e.clientX;
             this._pointer.lastScreenY = e.clientY;
@@ -632,20 +670,33 @@ export const pointerMethods = {
 
         if (mode === 'wire' && this.wireDraft) {
             const pt = this._resolvePointerGrid(gfx, gfy, { allowMagnetic: true, altFine: e.altKey });
+            const changed =
+                this.wireDraft.x2 !== pt.x ||
+                this.wireDraft.y2 !== pt.y ||
+                this.wireDraft.lanes !== this.busLanes ||
+                this.wireDraft.pitch !== this.busPitch ||
+                this.wireDraft.flipCorner !== this.wireFlipCorner ||
+                snapPreviewChanged(this.snapPreview, pt.magnetic);
             this.wireDraft.x2 = pt.x;
             this.wireDraft.y2 = pt.y;
             this.wireDraft.lanes = this.busLanes;
             this.wireDraft.pitch = this.busPitch;
             this.wireDraft.flipCorner = this.wireFlipCorner;
             this.snapPreview = pt.magnetic;
+            if (changed) this._markRenderDirty();
             return;
         }
 
         if (mode === 'placeDiode' && this.diodeDraft) {
             const pt = this._resolvePointerGrid(gfx, gfy, { allowMagnetic: true, altFine: e.altKey });
+            const changed =
+                this.diodeDraft.x2 !== pt.x ||
+                this.diodeDraft.y2 !== pt.y ||
+                snapPreviewChanged(this.snapPreview, pt.magnetic);
             this.diodeDraft.x2 = pt.x;
             this.diodeDraft.y2 = pt.y;
             this.snapPreview = pt.magnetic;
+            if (changed) this._markRenderDirty();
             return;
         }
 
@@ -667,7 +718,10 @@ export const pointerMethods = {
                 targetDy = this._snapVal(gfy - this._pointer.dragStartGfy, snap);
             }
 
-            this.snapPreview = mag;
+            if (snapPreviewChanged(this.snapPreview, mag)) {
+                this.snapPreview = mag;
+                this._markRenderDirty();
+            }
             const stepDx = targetDx - this._pointer.lastAppliedDx;
             const stepDy = targetDy - this._pointer.lastAppliedDy;
             if (stepDx !== 0 || stepDy !== 0) {
@@ -681,6 +735,7 @@ export const pointerMethods = {
                 this._pointer.lastAppliedDx = targetDx;
                 this._pointer.lastAppliedDy = targetDy;
                 this._pointer.moved = true;
+                this._markRenderDirty();
             }
             return;
         }
@@ -689,6 +744,7 @@ export const pointerMethods = {
             this.marquee.x2 = gfx;
             this.marquee.y2 = gfy;
             this._updateMarqueeSelection();
+            this._markRenderDirty();
         }
     },
 
@@ -876,6 +932,7 @@ export const pointerMethods = {
         if (mode === 'wire' && this.wireDraft) {
             const d = this.wireDraft;
             this.wireDraft = null;
+            this._markRenderDirty();
             const rawSegments = buildBusWireSegments(
                 d.x1,
                 d.y1,
@@ -922,7 +979,10 @@ export const pointerMethods = {
         this._pointer.mode = null;
         this._pointer.activePointerId = null;
         this._pointer.panIsHand = false;
-        this.snapPreview = null;
+        if (this.snapPreview) {
+            this.snapPreview = null;
+            this._markRenderDirty();
+        }
         this._pointer.clickedComp = null;
 
         // Touch double-tap opens ROM/RAM memory drawer or enters a submodule

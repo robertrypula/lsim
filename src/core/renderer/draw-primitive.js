@@ -26,6 +26,7 @@ export function drawPrimitive(ctx, comp, opts) {
         nowMs,
         pressedButtons,
         clockAnim,
+        animState,
         isSubmoduleStandalone,
     } = opts;
 
@@ -87,6 +88,7 @@ export function drawPrimitive(ctx, comp, opts) {
         nowMs,
         pressedButtons,
         clockAnim,
+        animState,
         isSubmoduleStandalone,
     };
 

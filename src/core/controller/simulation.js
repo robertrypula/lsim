@@ -262,6 +262,9 @@ export const simulationMethods = {
 
             if (this._deltasSinceStat !== prevDeltas || this._halfEdgesSinceStat !== prevHalfEdges) {
                 this._markSimStateDirty();
+                this._markRenderDirty();
+            } else if (engine.timedMode && engine.activeCount > 0) {
+                this._markRenderDirty();
             }
         }
 
@@ -275,7 +278,7 @@ export const simulationMethods = {
             }
         }
 
-        // Throttled stats refresh (~4 Hz)
+        // Throttled telemetry stats refresh (~4 Hz; decoupled from full structural UI snapshot)
         this._statsTimer += dt;
         if (this._statsTimer >= 0.25) {
             this.deltasPerSec = Math.round(this._deltasSinceStat / this._statsTimer);
@@ -284,7 +287,7 @@ export const simulationMethods = {
             this._deltasSinceStat = 0;
             this._halfEdgesSinceStat = 0;
             this._statsTimer = 0;
-            this._emitUi();
+            this._emitStats();
         }
 
         const engineRef = this.compilation?.engine;
@@ -299,17 +302,18 @@ export const simulationMethods = {
             this._clockVisualAngle = (this._clockVisualAngle + dt * Math.PI * 10) % (Math.PI * 2);
         }
 
-        let clockAnimAccum = this._clockAccum;
-        if (isTimed && activeClockHz > 0 && this._nextClockEdgeNs !== null) {
-            const halfPeriodNs = 5e8 / activeClockHz;
-            clockAnimAccum = 1 - Math.max(0, Math.min(1, (this._nextClockEdgeNs - engineRef.simTime) / halfPeriodNs));
-        }
+        if (this._renderDirty && this.ctx && this.canvas) {
+            this._renderDirty = false;
+            let clockAnimAccum = this._clockAccum;
+            if (isTimed && activeClockHz > 0 && this._nextClockEdgeNs !== null) {
+                const halfPeriodNs = 5e8 / activeClockHz;
+                clockAnimAccum = 1 - Math.max(0, Math.min(1, (this._nextClockEdgeNs - engineRef.simTime) / halfPeriodNs));
+            }
 
-        if (this.ctx && this.canvas) {
             const dpr = window.devicePixelRatio || 1;
             this.ctx.save();
             this.ctx.scale(dpr, dpr);
-            renderCanvas(this.ctx, this.canvas.width / dpr, this.canvas.height / dpr, {
+            const renderInfo = renderCanvas(this.ctx, this.canvas.width / dpr, this.canvas.height / dpr, {
                 project: this.project,
                 activeModuleId: this.activeModuleId,
                 compilation: this.compilation,
@@ -353,6 +357,9 @@ export const simulationMethods = {
                 snapPreview: this.snapPreview,
             });
             this.ctx.restore();
+            if (renderInfo?.hasActiveAnimations) {
+                this._renderDirty = true;
+            }
         }
 
         this._rafId = requestAnimationFrame((nextTs) => this._tick(nextTs));

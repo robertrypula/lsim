@@ -16,11 +16,12 @@ import { keyboardMethods } from './keyboard.js';
 import { uiSnapshotMethods } from './ui-snapshot.js';
 
 export class SimulatorController {
-    constructor(onUiChange, onCursorChange = null, onMemoryTick = null, onZoomChange = null) {
+    constructor(onUiChange, onCursorChange = null, onMemoryTick = null, onZoomChange = null, onStatsChange = null) {
         this.onUiChange = onUiChange;
         this.onCursorChange = onCursorChange;
         this.onMemoryTick = onMemoryTick;
         this.onZoomChange = onZoomChange;
+        this.onStatsChange = onStatsChange;
         this.canvas = null;
         this.ctx = null;
 
@@ -122,6 +123,9 @@ export class SimulatorController {
         this._savePending = false;
         this._cachedSimState = null;
         this._simStateDirty = true;
+        this._renderDirty = true;
+        this._cachedStructuralUi = null;
+        this._lastEmittedStats = null;
 
         this._pointer = {
             mode: null,
@@ -176,9 +180,14 @@ export class SimulatorController {
         window.addEventListener('beforeunload', this._onLifecycleFlush);
         document.addEventListener('visibilitychange', this._onVisibilityChange);
 
+        this._markRenderDirty();
         this._lastFrameTs = performance.now();
         this._rafId = requestAnimationFrame((ts) => this._tick(ts));
         this._emitUi();
+    }
+
+    _markRenderDirty() {
+        this._renderDirty = true;
     }
 
     unmount() {
@@ -205,6 +214,7 @@ export class SimulatorController {
         this.canvas.height = Math.max(1, Math.floor(rect.height * dpr));
         this.canvas.style.width = `${rect.width}px`;
         this.canvas.style.height = `${rect.height}px`;
+        this._markRenderDirty();
     }
 
     getActiveModule() {
@@ -270,7 +280,9 @@ export class SimulatorController {
             if (!exists) this.openMemoryCompId = null;
         }
 
+        this._cachedStructuralUi = null;
         this._markSimStateDirty();
+        this._markRenderDirty();
         this._saveProject();
         this._emitUi();
         this._emitMemorySnapshot();

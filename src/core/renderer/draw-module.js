@@ -55,6 +55,7 @@ export function drawModuleInstance(ctx, comp, opts, drawSchematicContentFn) {
         nowMs,
         pressedButtons,
         clockAnim,
+        animState,
         depth,
     } = opts;
 
@@ -204,6 +205,7 @@ export function drawModuleInstance(ctx, comp, opts, drawSchematicContentFn) {
             nowMs,
             pressedButtons,
             clockAnim,
+            animState,
             isRoot: false,
             isSubmoduleStandalone: false,
             standalonePortStates: null,

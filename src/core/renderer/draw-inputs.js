@@ -39,7 +39,10 @@ export function drawClockWaveSymbol(ctx, cx, cy, w, h, color) {
 }
 
 export function drawClockMotorXRay(ctx, opts) {
-    const { boxX, boxW, boxH, closed, info, effInputBg, clockAnim, sx = 1, sy = 1 } = opts;
+    const { boxX, boxW, boxH, closed, info, effInputBg, clockAnim, animState = null, sx = 1, sy = 1 } = opts;
+    if (clockAnim?.running && clockAnim.clockHz !== 0 && animState) {
+        animState.active = true;
+    }
 
     // Outer translucent X-Ray enclosure
     ctx.fillStyle = 'rgba(30, 41, 59, 0.78)';
@@ -259,6 +262,7 @@ export function drawSwitchOrClock(ctx, comp, env) {
         showSwitchInternals,
         showInputBg,
         clockAnim,
+        animState,
     } = env;
 
     const info = pinInfos[0];
@@ -289,7 +293,7 @@ export function drawSwitchOrClock(ctx, comp, env) {
     const effInputBg = resolveTriMode(comp.bgMode, showInputBg);
 
     if (effInputXRay && isClock) {
-        drawClockMotorXRay(ctx, { boxX, boxW, boxH, closed, info, effInputBg, clockAnim, sx, sy });
+        drawClockMotorXRay(ctx, { boxX, boxW, boxH, closed, info, effInputBg, clockAnim, animState, sx, sy });
     } else if (effInputXRay) {
         // Real DTL switch internals: pull-up (+) -> node -> SPST switch -> GND
         ctx.fillStyle = 'rgba(30, 41, 59, 0.78)';
