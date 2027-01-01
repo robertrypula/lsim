@@ -14,6 +14,7 @@ import {
     computeChildViewRect,
 } from './shared.js';
 import { drawDistinctiveGate } from './draw-gates.js';
+import { drawFlipFlopSymbol } from './draw-flipflops.js';
 import {
     drawUprightText,
     drawVisualText,
@@ -84,6 +85,7 @@ export function drawModuleInstance(ctx, comp, frameCtx, scope, isSelected, drawS
     const isEmulated = !!(comp.useEmulation && mod.emulatorId);
 
     const isGate = !!mod.isGate;
+    const isFlipFlop = !!mod.isFlipFlop;
     const effectiveXRay = resolveTriMode(comp.xrayMode, isGate ? showGateInternals : showInternals);
     const effectiveModuleBg = resolveTriMode(comp.bgMode, isGate ? showGateBg : showModuleBg);
     const effectiveShowLabel = resolveTriMode(comp.labelMode, showModuleLabels);
@@ -92,7 +94,7 @@ export function drawModuleInstance(ctx, comp, frameCtx, scope, isSelected, drawS
         ? true
         : comp.symbolMode === 'box'
             ? false
-            : !!showGateSymbols;
+            : (isGate ? !!showGateSymbols : true);
 
     const screenW = metrics.width * effectiveGridPx;
     const screenH = metrics.height * effectiveGridPx;
@@ -122,8 +124,10 @@ export function drawModuleInstance(ctx, comp, frameCtx, scope, isSelected, drawS
     const bw = metrics.width * gs;
     const bh = metrics.height * gs;
 
-    // Render IEEE Std 91/91a-1991 distinctive symbol for Logic Gates when not X-Rayed
-    if (isGate && mod.gateSymbol && effectiveSymbolMode && !canXRay) {
+    // Render schematic symbol for Logic Gates and Latches/Flip-Flops when not X-Rayed
+    const renderGateSym = isGate && !!mod.gateSymbol && effectiveSymbolMode && !canXRay;
+    const renderFfSym = isFlipFlop && !!mod.ffSymbol && effectiveSymbolMode && !canXRay;
+    if (renderGateSym || renderFfSym) {
         if (xrayAutoLod && screenMax < 6) {
             ctx.fillStyle = 'rgba(30, 41, 59, 0.92)';
             ctx.strokeStyle = isSelected ? COLOR_ACCENT : '#94a3b8';
@@ -133,7 +137,7 @@ export function drawModuleInstance(ctx, comp, frameCtx, scope, isSelected, drawS
             ctx.restore();
             return;
         }
-        drawDistinctiveGate(ctx, comp, mod, metrics, {
+        const symOpts = {
             compilation,
             view,
             gridSize: gs,
@@ -148,7 +152,12 @@ export function drawModuleInstance(ctx, comp, frameCtx, scope, isSelected, drawS
             moduleLabelSize,
             sx,
             sy,
-        });
+        };
+        if (renderGateSym) {
+            drawDistinctiveGate(ctx, comp, mod, metrics, symOpts);
+        } else {
+            drawFlipFlopSymbol(ctx, comp, mod, metrics, symOpts);
+        }
         ctx.restore();
         return;
     }

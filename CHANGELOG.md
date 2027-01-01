@@ -2,6 +2,29 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.49] - 2027-01-01
+
+### Added
+- **Built-in Latches & Flip-Flops Library (`src/ics/storage/*`, `src/ics/index.js`):**
+  - Added 5 new real discrete-DTL NAND-based sequential elements alongside existing `DLatch` and `DFlipFlopMS` (formerly `DFlipFlop`, keeping ID `std_d_flip_flop`):
+    - `SRLatch` (`std_sr_latch`): minimal 2-NAND active-low cross-coupled latch (`SN`, `RN` -> `Q`, `QN`; 2 NPNs, 4 diodes).
+    - `DFlipFlopEdgeAsym` (`std_d_ff_edge_asym`): classic 7474 asymmetric 6-NAND positive-edge-triggered D flip-flop using the 3-input lock-out trick (6 NPNs, 13 diodes).
+    - `DFlipFlopEdgeSym` (`std_d_ff_edge_sym`): symmetric 7-gate dual-latch positive-edge-triggered D flip-flop with mirrored `D`/`DN` paths (7 NPNs, 15 diodes).
+    - `JKFlipFlop` (`std_jk_flip_flop`): positive-edge-triggered JK flip-flop with zero race-around (10 NPNs, 20 diodes).
+    - `TFlipFlop` (`std_t_flip_flop`): positive-edge-triggered Toggle flip-flop (10 NPNs, 20 diodes).
+  - Every latch and flip-flop ships with both full discrete DTL X-Ray internals and an optional fast behavioral emulator.
+- **Standard Flip-Flop & Latch Schematic Symbols (`src/core/renderer/draw-flipflops.js`, `src/core/renderer/draw-module.js`, `src/ui/InspectorModulePanel.vue`):**
+  - Added dedicated schematic symbol rendering for all 7 latches and flip-flops with edge-trigger `>` clock notches, active-low inversion bubbles (`QN`, `SN`, `RN`) with overbar labels, variant tags (`SR`, `D`, `D · MS`, `D · ASYM`, `D · SYM`, `JK`, `T`), and per-instance `Symbol | Box` style override in the Inspector.
+
+### Changed
+- **2-Level Sidebar Hierarchy (`src/ui/Sidebar.vue`, `src/ui/PaletteIcon.vue`, `src/core/controller/ui-snapshot.js`):**
+  - Reorganized the left palette into three clear top-level sections: **Primitives** (`DTL Logic`, `Inputs`, `Outputs`, `Memory`, `Schematic`), **My Modules**, and **Built-in** (`Logic Gates`, `Latches & Flip-Flops` with `All | Latches | Flip-Flops` filter chips, and `Standard ICs` for rectangular multi-bit blocks).
+- **Emulator Picker & Structure Stats (`src/ui/ModuleModal.vue`, `src/ics/index.js`, `src/core/compiler.js`, `src/ui/EngineStatsDock.vue`):**
+  - Added a `Latches` category chip (`Latches & Flip-Flops`) to the custom emulator picker in `ModuleModal.vue`.
+  - Added conditional `Flip-Flops` instance count to the `Circuit -> Structure` stats section.
+
+---
+
 ## [0.10.48] - 2027-01-01
 
 ### Fixed

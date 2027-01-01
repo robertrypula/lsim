@@ -1,6 +1,6 @@
 import { isPrimitive, getPrimitiveLayout } from '../model.js';
 import { resolveModuleDef, getModuleMetrics, getComponentWorldPins, isFreeEndpointComp } from '../geometry.js';
-import { STANDARD_MODULES, EMULATORS, LOGIC_GATE_LIST, STANDARD_IC_LIST, STANDARD_MODULE_LIST, isStandardModule } from '../../ics/index.js';
+import { STANDARD_MODULES, EMULATORS, LOGIC_GATE_LIST, FLIP_FLOP_LIST, STANDARD_IC_LIST, STANDARD_MODULE_LIST, isStandardModule } from '../../ics/index.js';
 
 function shallowStatsEqual(a, b) {
     if (!a || !b) return false;
@@ -12,6 +12,7 @@ function shallowStatsEqual(a, b) {
         a.inputs === b.inputs &&
         a.outputs === b.outputs &&
         a.gates === b.gates &&
+        a.flipFlops === b.flipFlops &&
         a.modules === b.modules &&
         a.roms === b.roms &&
         a.rams === b.rams &&
@@ -35,7 +36,7 @@ export const uiSnapshotMethods = {
         const engine = this.compilation?.engine;
         const base = this.compilation?.stats || {
             wires: 0, diodes: 0, inverters: 0, resistors: 0,
-            inputs: 0, outputs: 0, gates: 0, modules: 0,
+            inputs: 0, outputs: 0, gates: 0, flipFlops: 0, modules: 0,
             roms: 0, rams: 0, romSummary: '', ramSummary: '', emulated: 0,
         };
         const activeQueue = engine?.activeCount || 0;
@@ -48,6 +49,7 @@ export const uiSnapshotMethods = {
             inputs: base.inputs ?? 0,
             outputs: base.outputs ?? 0,
             gates: base.gates ?? 0,
+            flipFlops: base.flipFlops ?? 0,
             modules: base.modules ?? 0,
             roms: base.roms,
             rams: base.rams,
@@ -129,6 +131,9 @@ export const uiSnapshotMethods = {
                 isStandard: true,
                 isGate: !!m.isGate,
                 gateSymbol: m.gateSymbol || '',
+                isFlipFlop: !!m.isFlipFlop,
+                ffKind: m.ffKind || '',
+                ffSymbol: m.ffSymbol || '',
                 inputCount: m.isGate ? (EMULATORS[m.emulatorId]?.inPorts?.length || 0) : 0,
                 defaultScaleShift: m.defaultScaleShift ?? 0,
                 emulatorId: m.emulatorId || '',
@@ -138,6 +143,7 @@ export const uiSnapshotMethods = {
         };
 
         const logicGates = LOGIC_GATE_LIST.map(mapStdEntry);
+        const flipFlops = FLIP_FLOP_LIST.map(mapStdEntry);
         const standardIcs = STANDARD_IC_LIST.map(mapStdEntry);
         const standardModules = STANDARD_MODULE_LIST.map(mapStdEntry);
 
@@ -164,6 +170,7 @@ export const uiSnapshotMethods = {
             usageMap,
             modules,
             logicGates,
+            flipFlops,
             standardIcs,
             standardModules,
             hotkeyOverrides,
@@ -294,6 +301,7 @@ export const uiSnapshotMethods = {
             usageMap,
             modules,
             logicGates,
+            flipFlops,
             standardIcs,
             standardModules,
             hotkeyOverrides,
@@ -317,6 +325,7 @@ export const uiSnapshotMethods = {
         return {
             modules,
             logicGates,
+            flipFlops,
             standardIcs,
             standardModules,
             activeStandardModule,

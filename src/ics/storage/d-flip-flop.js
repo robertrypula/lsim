@@ -1,8 +1,11 @@
 import { CircuitBuilder } from '../builder.js';
 
 export function create(lib) {
-    const b = new CircuitBuilder('std_d_flip_flop', 'DFlipFlop', {
-        category: 'Storage',
+    const b = new CircuitBuilder('std_d_flip_flop', 'DFlipFlopMS', {
+        category: 'FlipFlops',
+        isFlipFlop: true,
+        ffKind: 'ff',
+        ffSymbol: 'dff-ms',
         emulatorId: 'D_FLIP_FLOP',
         defaultScaleShift: 1,
     });

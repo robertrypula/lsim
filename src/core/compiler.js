@@ -181,6 +181,7 @@ export function compileProject(
     let inputCount = 0;
     let outputCount = 0;
     let gateCount = 0;
+    let flipFlopCount = 0;
     let moduleInstCount = 0;
     const romSpecs = [];
     const ramSpecs = [];
@@ -200,7 +201,7 @@ export function compileProject(
             wireHygiene: { overlaps: [], redundantSplits: [] },
             stats: {
                 wires: 0, diodes: 0, inverters: 0, resistors: 0,
-                inputs: 0, outputs: 0, gates: 0, modules: 0,
+                inputs: 0, outputs: 0, gates: 0, flipFlops: 0, modules: 0,
                 roms: 0, rams: 0, romSummary: '', ramSummary: '', emulated: 0,
             },
         };
@@ -342,6 +343,7 @@ export function compileProject(
                 const childMod = resolveModuleDef(project, comp.moduleId, STANDARD_MODULES);
                 if (!childMod || ancestors.has(childMod.id)) continue;
                 if (childMod.isGate) gateCount++;
+                else if (childMod.isFlipFlop) flipFlopCount++;
                 else moduleInstCount++;
 
                 const childPath = `${instancePath}/${comp.id}`;
@@ -669,6 +671,7 @@ export function compileProject(
             inputs: inputCount,
             outputs: outputCount,
             gates: gateCount,
+            flipFlops: flipFlopCount,
             modules: moduleInstCount,
             roms: romCount,
             rams: ramCount,

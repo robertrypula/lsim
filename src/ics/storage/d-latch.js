@@ -2,7 +2,10 @@ import { CircuitBuilder } from '../builder.js';
 
 export function create(lib) {
     const b = new CircuitBuilder('std_d_latch', 'DLatch', {
-        category: 'Storage',
+        category: 'FlipFlops',
+        isFlipFlop: true,
+        ffKind: 'latch',
+        ffSymbol: 'dlatch',
         emulatorId: 'D_LATCH',
         defaultScaleShift: 1,
     });

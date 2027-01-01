@@ -1,6 +1,6 @@
 <script setup>
 defineProps({
-    kind: { type: String, required: true }, // 'primitive' | 'gate' | 'module' | 'standard'
+    kind: { type: String, required: true }, // 'primitive' | 'gate' | 'flipflop' | 'module' | 'standard'
     id: { type: String, default: '' },
     group: { type: String, default: '' },
 });
@@ -9,7 +9,7 @@ defineProps({
 <template>
     <span
         class="prim-icon"
-        :class="kind === 'primitive' ? group : kind === 'gate' ? 'gate' : kind === 'module' ? 'mod' : 'std'"
+        :class="kind === 'primitive' ? group : kind === 'gate' ? 'gate' : kind === 'flipflop' ? 'ff' : kind === 'module' ? 'mod' : 'std'"
         aria-hidden="true"
     >
         <template v-if="kind === 'primitive'">
@@ -159,6 +159,41 @@ defineProps({
             </svg>
         </template>
 
+        <template v-else-if="kind === 'flipflop'">
+            <!-- SR Latch (active-low bubbles) -->
+            <svg v-if="id === 'sr'" viewBox="0 0 18 14" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="4.6" y="1.6" width="8.8" height="10.8" rx="1.4" fill="rgba(129,140,248,0.16)" />
+                <line x1="1" y1="4.4" x2="2.6" y2="4.4" />
+                <circle cx="3.6" cy="4.4" r="1" />
+                <line x1="1" y1="9.6" x2="2.6" y2="9.6" />
+                <circle cx="3.6" cy="9.6" r="1" />
+                <line x1="13.4" y1="4.4" x2="17" y2="4.4" />
+                <circle cx="14.4" cy="9.6" r="1" />
+                <line x1="15.4" y1="9.6" x2="17" y2="9.6" />
+                <text x="9" y="8.8" text-anchor="middle" fill="currentColor" stroke="none" font-family="monospace" font-size="5.4" font-weight="700">SR</text>
+            </svg>
+            <!-- D Latch (level-triggered) -->
+            <svg v-else-if="id === 'dlatch'" viewBox="0 0 18 14" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="4.2" y="1.6" width="9.2" height="10.8" rx="1.4" fill="rgba(129,140,248,0.16)" />
+                <line x1="1" y1="4.4" x2="4.2" y2="4.4" />
+                <line x1="1" y1="9.6" x2="4.2" y2="9.6" />
+                <line x1="13.4" y1="4.4" x2="17" y2="4.4" />
+                <circle cx="14.4" cy="9.6" r="1" />
+                <line x1="15.4" y1="9.6" x2="17" y2="9.6" />
+                <text x="8.8" y="8.8" text-anchor="middle" fill="currentColor" stroke="none" font-family="monospace" font-size="6" font-weight="700">D</text>
+            </svg>
+            <!-- Edge-triggered Flip-Flop (clock triangle + Q/QN) -->
+            <svg v-else viewBox="0 0 18 14" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="4.2" y="1.6" width="9.2" height="10.8" rx="1.4" fill="rgba(129,140,248,0.16)" />
+                <line x1="1" y1="4.4" x2="4.2" y2="4.4" />
+                <line x1="1" y1="9.4" x2="4.2" y2="9.4" />
+                <polyline points="4.2,7.8 6.6,9.4 4.2,11" />
+                <line x1="13.4" y1="4.4" x2="17" y2="4.4" />
+                <circle cx="14.4" cy="9.6" r="1" />
+                <line x1="15.4" y1="9.6" x2="17" y2="9.6" />
+            </svg>
+        </template>
+
         <svg v-else-if="kind === 'module'" viewBox="0 0 18 14" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round">
             <rect x="4" y="2" width="10" height="10" rx="1.6" fill="rgba(196,181,253,0.16)" />
             <line x1="1.5" y1="5" x2="4" y2="5" />
@@ -203,6 +238,9 @@ defineProps({
 }
 .prim-icon.gate {
     color: #7dd3fc;
+}
+.prim-icon.ff {
+    color: #a5b4fc;
 }
 .prim-icon.std {
     color: #38bdf8;

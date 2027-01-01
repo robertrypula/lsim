@@ -19,7 +19,8 @@ const emit = defineEmits(['close', 'save', 'delete', 'generatePorts']);
 
 const EMU_FILTER_TABS = [
     { id: 'all', label: 'All' },
-    { id: 'Storage', label: 'Storage' },
+    { id: 'Latches & Flip-Flops', label: 'Latches & FFs' },
+    { id: 'Storage', label: 'Regs' },
     { id: 'Arithmetic', label: 'Arith' },
     { id: 'Mux', label: 'Mux' },
     { id: 'Gates', label: 'Gates' },

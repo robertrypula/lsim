@@ -29,6 +29,11 @@ const isSelectedLogicGate = computed(() =>
     !props.ui.selectedComponent?.isPrimitive && !!props.ui.selectedModuleDef?.isGate
 );
 
+const hasSchematicSymbol = computed(() =>
+    !props.ui.selectedComponent?.isPrimitive &&
+    (!!props.ui.selectedModuleDef?.isGate || !!props.ui.selectedModuleDef?.isFlipFlop)
+);
+
 const selectedModuleShift = computed(() => {
     const c = props.ui.selectedComponent;
     if (!c || c.isPrimitive) return 0;
@@ -82,7 +87,7 @@ const isSymbolModeOverridden = computed(() => {
 const effectiveSymbolModeToggle = computed(() => {
     const m = props.ui.selectedComponent?.symbolMode;
     if (m === 'symbol' || m === 'box') return m;
-    return props.ui.showGateSymbols ? 'symbol' : 'box';
+    return isSelectedLogicGate.value ? (props.ui.showGateSymbols ? 'symbol' : 'box') : 'symbol';
 });
 
 const isScaleTagOverridden = computed(() => {
@@ -194,15 +199,15 @@ function stepModuleScale(dir) {
     </InheritField>
 
     <InheritField
-        v-if="isSelectedLogicGate"
-        label="Gate Style"
+        v-if="hasSchematicSymbol"
+        :label="isSelectedLogicGate ? 'Gate Style' : 'Symbol Style'"
         :inherited="!isSymbolModeOverridden"
         :disabled="effectiveSelectedXRay"
         @toggle="toggleSymbolModeInherit"
     >
         <div
             class="duo-grid"
-            :title="effectiveSelectedXRay ? 'Gate Style applies when X-Ray is hidden' : 'Render gate as logic symbol or standard module box'"
+            :title="effectiveSelectedXRay ? 'Symbol Style applies when X-Ray is hidden' : 'Render as schematic symbol or standard module box'"
         >
             <button
                 v-for="opt in GATE_STYLE_OPTIONS"

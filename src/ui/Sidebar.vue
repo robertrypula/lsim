@@ -17,7 +17,7 @@ const props = defineProps({
 const emit = defineEmits(['place', 'openModule', 'newModule', 'editModule', 'close']);
 const controller = inject('controller');
 
-const GROUPS = [
+const PRIMITIVE_GROUPS = [
     { id: 'logic', title: 'DTL Logic' },
     { id: 'inputs', title: 'Inputs' },
     { id: 'outputs', title: 'Outputs' },
@@ -32,10 +32,16 @@ const GATE_INPUT_FILTERS = [
     { id: 3, label: '3-in', title: '3-input gates' },
 ];
 
+const FF_KIND_FILTERS = [
+    { id: 'all', label: 'All', title: 'All latches & flip-flops' },
+    { id: 'latch', label: 'Latches', title: 'Level-triggered & SR latches' },
+    { id: 'ff', label: 'Flip-Flops', title: 'Clocked flip-flops (MS, Edge, JK, T)' },
+];
+
 const STD_CATEGORIES = [
     { id: 'all', label: 'All' },
     { id: 'Mux', label: 'Mux' },
-    { id: 'Storage', label: 'Storage' },
+    { id: 'Storage', label: 'Registers' },
     { id: 'Arithmetic', label: 'Arith' },
 ];
 
@@ -56,10 +62,15 @@ const searchInputRef = ref(null);
 const gateInputFilter = ref(
     GATE_INPUT_FILTERS.some((f) => f.id === saved.gateInputFilter) ? saved.gateInputFilter : 'all'
 );
+const ffKindFilter = ref(
+    FF_KIND_FILTERS.some((f) => f.id === saved.ffKindFilter) ? saved.ffKindFilter : 'all'
+);
 const stdCategory = ref(
     STD_CATEGORIES.some((c) => c.id === saved.stdCategory) ? saved.stdCategory : 'all'
 );
 const collapsed = ref({
+    primitivesRoot: !!saved.collapsed?.primitivesRoot,
+    builtInRoot: !!saved.collapsed?.builtInRoot,
     logic: !!saved.collapsed?.logic,
     inputs: !!saved.collapsed?.inputs,
     outputs: !!saved.collapsed?.outputs,
@@ -67,11 +78,12 @@ const collapsed = ref({
     schematic: !!saved.collapsed?.schematic,
     myModules: !!saved.collapsed?.myModules,
     logicGates: !!saved.collapsed?.logicGates,
+    flipFlops: !!saved.collapsed?.flipFlops,
     standardIcs: !!saved.collapsed?.standardIcs,
 });
 
 watch(
-    [collapsed, gateInputFilter, stdCategory],
+    [collapsed, gateInputFilter, ffKindFilter, stdCategory],
     () => {
         try {
             localStorage.setItem(
@@ -79,6 +91,7 @@ watch(
                 JSON.stringify({
                     collapsed: collapsed.value,
                     gateInputFilter: gateInputFilter.value,
+                    ffKindFilter: ffKindFilter.value,
                     stdCategory: stdCategory.value,
                 })
             );
@@ -123,11 +136,15 @@ function filteredPrimitives(groupId) {
     });
 }
 
-const visibleGroups = computed(() =>
-    GROUPS.map((g) => ({
+const visiblePrimitiveGroups = computed(() =>
+    PRIMITIVE_GROUPS.map((g) => ({
         ...g,
         items: filteredPrimitives(g.id),
     })).filter((g) => !isSearching.value || g.items.length > 0)
+);
+
+const totalVisiblePrimitives = computed(() =>
+    visiblePrimitiveGroups.value.reduce((acc, g) => acc + g.items.length, 0)
 );
 
 const customModules = computed(() =>
@@ -158,6 +175,23 @@ const filteredLogicGates = computed(() => {
     });
 });
 
+const filteredFlipFlops = computed(() => {
+    const list = props.ui.flipFlops || [];
+    const q = normalizedQuery.value;
+    return list.filter((m) => {
+        if (!q && ffKindFilter.value !== 'all' && m.ffKind !== ffKindFilter.value) {
+            return false;
+        }
+        if (!q) return true;
+        return (
+            m.name.toLowerCase().includes(q) ||
+            (m.ffSymbol && m.ffSymbol.toLowerCase().includes(q)) ||
+            (m.ffKind === 'latch' && 'latch'.includes(q)) ||
+            (m.ffKind === 'ff' && 'flip-flop'.includes(q))
+        );
+    });
+});
+
 const filteredStandardIcs = computed(() => {
     const list = props.ui.standardIcs || [];
     const q = normalizedQuery.value;
@@ -173,12 +207,26 @@ const filteredStandardIcs = computed(() => {
     });
 });
 
+const totalVisibleBuiltIns = computed(() =>
+    (props.ui.logicGates?.length || 0) +
+    (props.ui.flipFlops?.length || 0) +
+    (props.ui.standardIcs?.length || 0)
+);
+
+const hasVisibleBuiltIns = computed(() =>
+    !isSearching.value ||
+    filteredLogicGates.value.length > 0 ||
+    filteredFlipFlops.value.length > 0 ||
+    filteredStandardIcs.value.length > 0
+);
+
 const hasAnySearchMatch = computed(() => {
     if (!isSearching.value) return true;
     return (
-        visibleGroups.value.length > 0 ||
+        visiblePrimitiveGroups.value.length > 0 ||
         filteredCustomModules.value.length > 0 ||
         filteredLogicGates.value.length > 0 ||
+        filteredFlipFlops.value.length > 0 ||
         filteredStandardIcs.value.length > 0
     );
 });
@@ -211,17 +259,17 @@ defineExpose({ focusSearch });
         <!-- Sticky Quick Filter Bar -->
         <div class="search-bar">
             <div class="search-input-wrap">
-                <svg class="search-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-                    <circle cx="7" cy="7" r="4.5" />
-                    <line x1="10.4" y1="10.4" x2="14" y2="14" stroke-linecap="round" />
+                <svg class="search-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                    <circle cx="7" cy="7" r="4.6" />
+                    <line x1="10.6" y1="10.6" x2="14" y2="14" />
                 </svg>
                 <input
                     ref="searchInputRef"
                     v-model="searchQuery"
-                    class="search-input"
                     type="text"
-                    placeholder="Filter components & ICs…"
-                    aria-label="Filter components and ICs"
+                    class="search-input"
+                    placeholder="Filter components..."
+                    aria-label="Filter components"
                     @keydown="onSearchKeyDown"
                 />
                 <button
@@ -257,160 +305,108 @@ defineExpose({ focusSearch });
             :class="{ 'fade-y-top': fadeStart, 'fade-y-bottom': fadeEnd }"
         >
             <div ref="scrollRef" class="sidebar">
-                <!-- Primitive Groups -->
-                <div v-for="g in visibleGroups" :key="g.id" class="section">
-                    <div class="section-head">
-                        <button class="section-toggle grow" @click="toggleSection(g.id)">
-                            <span class="chevron">{{ isSectionOpen(g.id) ? '▾' : '▸' }}</span>
-                            <span class="section-title">{{ g.title }}</span>
-                            <span class="section-count">{{ g.items.length }}</span>
+                <!-- ======================================================= -->
+                <!-- TOP LEVEL 1: PRIMITIVES                                 -->
+                <!-- ======================================================= -->
+                <div v-if="!isSearching || visiblePrimitiveGroups.length > 0" class="root-group">
+                    <div class="root-head">
+                        <button class="section-toggle grow" @click="toggleSection('primitivesRoot')">
+                            <span class="chevron">{{ isSectionOpen('primitivesRoot') ? '▾' : '▸' }}</span>
+                            <span class="root-title">Primitives</span>
+                            <span class="section-count">{{ totalVisiblePrimitives }}</span>
                         </button>
                     </div>
 
-                    <div v-if="isSectionOpen(g.id)" class="section-body">
-                        <div class="palette-list">
-                        <button
-                            v-for="p in g.items"
-                            :key="p.id"
-                            class="palette-item"
-                            :class="{ active: ui.tool === 'place' && ui.placeModuleId === p.id }"
-                            :disabled="ui.isReadOnlyView"
-                            :title="`${p.name} (${p.shortcut.toUpperCase()})`"
-                            @click="emit('place', p.id)"
-                        >
-                            <PaletteIcon kind="primitive" :id="p.id" :group="p.group" />
-                            <span class="label">{{ p.name }}</span>
-                            <kbd
-                                :class="{ overridden: !!getHotkeyOverride(ui, p.shortcut) }"
-                                :title="formatHotkeyOverrideTitle(ui, p.shortcut, `Shortcut ${p.shortcut.toUpperCase()}`)"
-                                @click.stop.prevent="getHotkeyOverride(ui, p.shortcut) && controller.focusHotkeyOverride(p.shortcut)"
-                            >{{ p.shortcut.toUpperCase() }}</kbd>
-                        </button>
+                    <div v-if="isSectionOpen('primitivesRoot')" class="sub-sections">
+                        <div v-for="g in visiblePrimitiveGroups" :key="g.id" class="sub-section">
+                            <div class="section-head sub-head">
+                                <button class="section-toggle grow" @click="toggleSection(g.id)">
+                                    <span class="chevron">{{ isSectionOpen(g.id) ? '▾' : '▸' }}</span>
+                                    <span class="section-title">{{ g.title }}</span>
+                                    <span class="section-count">{{ g.items.length }}</span>
+                                </button>
+                            </div>
+
+                            <div v-if="isSectionOpen(g.id)" class="section-body">
+                                <div class="palette-list">
+                                    <button
+                                        v-for="p in g.items"
+                                        :key="p.id"
+                                        class="palette-item"
+                                        :class="{ active: ui.tool === 'place' && ui.placeModuleId === p.id }"
+                                        :disabled="ui.isReadOnlyView"
+                                        :title="`${p.name} (${p.shortcut.toUpperCase()})`"
+                                        @click="emit('place', p.id)"
+                                    >
+                                        <PaletteIcon kind="primitive" :id="p.id" :group="p.group" />
+                                        <span class="label">{{ p.name }}</span>
+                                        <kbd
+                                            :class="{ overridden: !!getHotkeyOverride(ui, p.shortcut) }"
+                                            :title="formatHotkeyOverrideTitle(ui, p.shortcut, `Shortcut ${p.shortcut.toUpperCase()}`)"
+                                            @click.stop.prevent="getHotkeyOverride(ui, p.shortcut) && controller.focusHotkeyOverride(p.shortcut)"
+                                        >{{ p.shortcut.toUpperCase() }}</kbd>
+                                    </button>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
 
-                <!-- My Modules (Prioritized above Standard ICs for growing multi-variant CPU projects) -->
-                <div v-if="!isSearching || filteredCustomModules.length > 0" class="section">
-                    <div class="section-head">
+                <!-- ======================================================= -->
+                <!-- TOP LEVEL 2: MY MODULES                                 -->
+                <!-- ======================================================= -->
+                <div v-if="!isSearching || filteredCustomModules.length > 0" class="root-group">
+                    <div class="root-head root-head-mod">
                         <button class="section-toggle grow" @click="toggleSection('myModules')">
                             <span class="chevron">{{ isSectionOpen('myModules') ? '▾' : '▸' }}</span>
-                            <span class="section-title">My Modules</span>
+                            <span class="root-title">My Modules</span>
                             <span class="section-count">{{ filteredCustomModules.length }}</span>
                         </button>
                         <button class="btn tiny" title="Create new custom module" @click="emit('newModule')">+ New</button>
                     </div>
 
                     <div v-if="isSectionOpen('myModules')" class="section-body">
-                        <div class="palette-list">
-                        <div
-                            v-for="m in filteredCustomModules"
-                            :key="m.id"
-                            class="module-row"
-                        >
-                            <button
-                                class="palette-item grow"
-                                :class="{ active: ui.tool === 'place' && ui.placeModuleId === m.id }"
-                                :disabled="ui.isReadOnlyView || m.id === ui.activeModuleId"
-                                :title="m.id === ui.activeModuleId ? 'Cannot place a module inside itself' : `Place ${m.name}`"
-                                @click="emit('place', m.id)"
-                            >
-                                <PaletteIcon kind="module" />
-                                <span class="label">{{ m.name }}</span>
-                                <span v-if="m.usageCount > 0" class="usage-tag" :title="formatUsageTitle(m)">×{{ m.usageCount }}</span>
-                                <span v-if="m.defaultScaleShift !== 0" class="scale-tag">{{ formatScaleMultiplier(moduleScaleFromShift(m.defaultScaleShift)) }}</span>
-                            </button>
-                            <button
-                                class="icon-btn"
-                                title="Edit schematic"
-                                aria-label="Edit schematic"
-                                @click="emit('openModule', m.id)"
-                            >
-                                <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <path d="M11.3 2.5l2.2 2.2-7.8 7.8-2.9.7.7-2.9 7.8-7.8z" />
-                                    <path d="M9.8 4l2.2 2.2" />
-                                </svg>
-                            </button>
-                            <button
-                                class="icon-btn gear-btn"
-                                title="Module settings"
-                                aria-label="Module settings"
-                                @click="emit('editModule', m)"
-                            >
-                                ⚙
-                            </button>
-                        </div>
                         <div v-if="filteredCustomModules.length === 0" class="empty-hint">
-                            No custom modules yet. Click "+ New" or Fork a Standard IC.
-                        </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Logic Gates (Built-in compact DTL gates) -->
-                <div v-if="!isSearching || filteredLogicGates.length > 0" class="section">
-                    <div class="section-head">
-                        <button class="section-toggle grow" @click="toggleSection('logicGates')">
-                            <span class="chevron">{{ isSectionOpen('logicGates') ? '▾' : '▸' }}</span>
-                            <span class="section-title">Logic Gates</span>
-                            <span class="section-count">{{ filteredLogicGates.length }}</span>
-                        </button>
-                    </div>
-
-                    <div v-if="isSectionOpen('logicGates')" class="section-body">
-                        <div v-if="!isSearching" class="cat-chips">
-                            <button
-                                v-for="f in GATE_INPUT_FILTERS"
-                                :key="f.id"
-                                class="cat-chip"
-                                :class="{ active: gateInputFilter === f.id }"
-                                :title="f.title"
-                                @click="gateInputFilter = f.id"
-                            >
-                                {{ f.label }}
-                            </button>
+                            No custom modules yet. Click <strong>+ New</strong> or fork any Built-in component below.
                         </div>
 
-                        <div class="palette-list">
+                        <div v-else class="palette-list">
                             <div
-                                v-for="m in filteredLogicGates"
+                                v-for="m in filteredCustomModules"
                                 :key="m.id"
                                 class="module-row"
                             >
                                 <button
                                     class="palette-item grow"
                                     :class="{ active: ui.tool === 'place' && ui.placeModuleId === m.id }"
-                                    :disabled="ui.isReadOnlyView"
-                                    :title="`Place ${m.name} logic gate`"
+                                    :disabled="ui.isReadOnlyView || m.id === ui.activeModuleId"
+                                    :title="`Place ${m.name} (${formatScaleMultiplier(moduleScaleFromShift(m.defaultScaleShift))})`"
                                     @click="emit('place', m.id)"
                                 >
-                                    <PaletteIcon kind="gate" :id="m.gateSymbol" />
+                                    <PaletteIcon kind="module" />
                                     <span class="label">{{ m.name }}</span>
                                     <span v-if="m.usageCount > 0" class="usage-tag" :title="formatUsageTitle(m)">×{{ m.usageCount }}</span>
+                                    <span v-if="m.defaultScaleShift !== 0" class="scale-tag">{{ formatScaleMultiplier(moduleScaleFromShift(m.defaultScaleShift)) }}</span>
                                 </button>
                                 <button
                                     class="icon-btn"
-                                    title="View discrete DTL internals (read-only)"
-                                    aria-label="View internals"
+                                    title="Edit schematic"
+                                    aria-label="Edit schematic"
                                     @click="emit('openModule', m.id)"
                                 >
                                     <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <path d="M1.5 8s2.4-4.2 6.5-4.2S14.5 8 14.5 8s-2.4 4.2-6.5 4.2S1.5 8 1.5 8z" />
-                                        <circle cx="8" cy="8" r="1.9" />
+                                        <path d="M11.3 2.3l2.4 2.4-8.2 8.2-3 .6.6-3 8.2-8.2z" />
                                     </svg>
                                 </button>
                                 <button
                                     class="icon-btn"
-                                    title="Fork into My Modules to customize"
-                                    aria-label="Fork into My Modules"
-                                    @click="controller.forkStandardModule(m.id)"
+                                    title="Module settings & delete"
+                                    aria-label="Module settings"
+                                    @click="emit('editModule', m)"
                                 >
-                                    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <circle cx="4.5" cy="3.5" r="1.7" />
-                                        <circle cx="11.5" cy="3.5" r="1.7" />
-                                        <circle cx="8" cy="12.5" r="1.7" />
-                                        <path d="M4.5 5.2v1.3c0 1.4 1.2 2 3.5 2s3.5-.6 3.5-2V5.2" />
-                                        <line x1="8" y1="8.5" x2="8" y2="10.8" />
+                                    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <circle cx="8" cy="8" r="2.2" />
+                                        <path d="M8 2v1.6M8 12.4V14M2 8h1.6M12.4 8H14M3.8 3.8l1.1 1.1M11.1 11.1l1.1 1.1M12.2 3.8l-1.1 1.1M4.9 11.1l-1.1 1.1" />
                                     </svg>
                                 </button>
                             </div>
@@ -418,72 +414,228 @@ defineExpose({ focusSearch });
                     </div>
                 </div>
 
-                <!-- Standard ICs (Collapsible + Quick Category Filter Chips) -->
-                <div v-if="!isSearching || filteredStandardIcs.length > 0" class="section">
-                    <div class="section-head">
-                        <button class="section-toggle grow" @click="toggleSection('standardIcs')">
-                            <span class="chevron">{{ isSectionOpen('standardIcs') ? '▾' : '▸' }}</span>
-                            <span class="section-title">Standard ICs</span>
-                            <span class="section-count">{{ filteredStandardIcs.length }}</span>
+                <!-- ======================================================= -->
+                <!-- TOP LEVEL 3: BUILT-IN (Composed from Discrete DTL)      -->
+                <!-- ======================================================= -->
+                <div v-if="hasVisibleBuiltIns" class="root-group">
+                    <div class="root-head root-head-builtin">
+                        <button class="section-toggle grow" @click="toggleSection('builtInRoot')">
+                            <span class="chevron">{{ isSectionOpen('builtInRoot') ? '▾' : '▸' }}</span>
+                            <span class="root-title">Built-in</span>
+                            <span class="section-count">{{ totalVisibleBuiltIns }}</span>
                         </button>
-                        <span class="std-tag">Built-in</span>
                     </div>
 
-                    <div v-if="isSectionOpen('standardIcs')" class="section-body">
-                        <div v-if="!isSearching" class="cat-chips">
-                            <button
-                                v-for="cat in STD_CATEGORIES"
-                                :key="cat.id"
-                                class="cat-chip"
-                                :class="{ active: stdCategory === cat.id }"
-                                @click="stdCategory = cat.id"
-                            >
-                                {{ cat.label }}
-                            </button>
+                    <div v-if="isSectionOpen('builtInRoot')" class="sub-sections">
+                        <!-- Built-in Sub 1: Logic Gates -->
+                        <div v-if="!isSearching || filteredLogicGates.length > 0" class="sub-section">
+                            <div class="section-head sub-head">
+                                <button class="section-toggle grow" @click="toggleSection('logicGates')">
+                                    <span class="chevron">{{ isSectionOpen('logicGates') ? '▾' : '▸' }}</span>
+                                    <span class="section-title">Logic Gates</span>
+                                    <span class="section-count">{{ filteredLogicGates.length }}</span>
+                                </button>
+                            </div>
+
+                            <div v-if="isSectionOpen('logicGates')" class="section-body">
+                                <div v-if="!isSearching" class="cat-chips">
+                                    <button
+                                        v-for="f in GATE_INPUT_FILTERS"
+                                        :key="f.id"
+                                        class="cat-chip"
+                                        :class="{ active: gateInputFilter === f.id }"
+                                        :title="f.title"
+                                        @click="gateInputFilter = f.id"
+                                    >
+                                        {{ f.label }}
+                                    </button>
+                                </div>
+
+                                <div class="palette-list">
+                                    <div
+                                        v-for="m in filteredLogicGates"
+                                        :key="m.id"
+                                        class="module-row"
+                                    >
+                                        <button
+                                            class="palette-item grow"
+                                            :class="{ active: ui.tool === 'place' && ui.placeModuleId === m.id }"
+                                            :disabled="ui.isReadOnlyView"
+                                            :title="`Place ${m.name} logic gate`"
+                                            @click="emit('place', m.id)"
+                                        >
+                                            <PaletteIcon kind="gate" :id="m.gateSymbol" />
+                                            <span class="label">{{ m.name }}</span>
+                                            <span v-if="m.usageCount > 0" class="usage-tag" :title="formatUsageTitle(m)">×{{ m.usageCount }}</span>
+                                        </button>
+                                        <button
+                                            class="icon-btn"
+                                            title="View discrete DTL internals (read-only)"
+                                            aria-label="View internals"
+                                            @click="emit('openModule', m.id)"
+                                        >
+                                            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M1.5 8s2.4-4.2 6.5-4.2S14.5 8 14.5 8s-2.4 4.2-6.5 4.2S1.5 8 1.5 8z" />
+                                                <circle cx="8" cy="8" r="1.9" />
+                                            </svg>
+                                        </button>
+                                        <button
+                                            class="icon-btn"
+                                            title="Fork into My Modules to customize"
+                                            aria-label="Fork into My Modules"
+                                            @click="controller.forkStandardModule(m.id)"
+                                        >
+                                            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <circle cx="4.5" cy="3.5" r="1.7" />
+                                                <circle cx="11.5" cy="3.5" r="1.7" />
+                                                <circle cx="8" cy="12.5" r="1.7" />
+                                                <path d="M4.5 5.2v1.3c0 1.4 1.2 2 3.5 2s3.5-.6 3.5-2V5.2" />
+                                                <line x1="8" y1="8.5" x2="8" y2="10.8" />
+                                            </svg>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
 
-                        <div class="palette-list">
-                            <div
-                                v-for="m in filteredStandardIcs"
-                                :key="m.id"
-                                class="module-row"
-                            >
-                                <button
-                                    class="palette-item grow"
-                                    :class="{ active: ui.tool === 'place' && ui.placeModuleId === m.id }"
-                                    :disabled="ui.isReadOnlyView"
-                                    :title="`Place ${m.name} (${m.category})`"
-                                    @click="emit('place', m.id)"
-                                >
-                                    <PaletteIcon kind="standard" />
-                                    <span class="label">{{ m.name }}</span>
-                                    <span v-if="m.usageCount > 0" class="usage-tag" :title="formatUsageTitle(m)">×{{ m.usageCount }}</span>
+                        <!-- Built-in Sub 2: Latches & Flip-Flops -->
+                        <div v-if="!isSearching || filteredFlipFlops.length > 0" class="sub-section">
+                            <div class="section-head sub-head">
+                                <button class="section-toggle grow" @click="toggleSection('flipFlops')">
+                                    <span class="chevron">{{ isSectionOpen('flipFlops') ? '▾' : '▸' }}</span>
+                                    <span class="section-title">Latches &amp; Flip-Flops</span>
+                                    <span class="section-count">{{ filteredFlipFlops.length }}</span>
                                 </button>
-                                <button
-                                    class="icon-btn"
-                                    title="View discrete DTL internals (read-only)"
-                                    aria-label="View internals"
-                                    @click="emit('openModule', m.id)"
-                                >
-                                    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <path d="M1.5 8s2.4-4.2 6.5-4.2S14.5 8 14.5 8s-2.4 4.2-6.5 4.2S1.5 8 1.5 8z" />
-                                        <circle cx="8" cy="8" r="1.9" />
-                                    </svg>
+                            </div>
+
+                            <div v-if="isSectionOpen('flipFlops')" class="section-body">
+                                <div v-if="!isSearching" class="cat-chips">
+                                    <button
+                                        v-for="f in FF_KIND_FILTERS"
+                                        :key="f.id"
+                                        class="cat-chip"
+                                        :class="{ active: ffKindFilter === f.id }"
+                                        :title="f.title"
+                                        @click="ffKindFilter = f.id"
+                                    >
+                                        {{ f.label }}
+                                    </button>
+                                </div>
+
+                                <div class="palette-list">
+                                    <div
+                                        v-for="m in filteredFlipFlops"
+                                        :key="m.id"
+                                        class="module-row"
+                                    >
+                                        <button
+                                            class="palette-item grow"
+                                            :class="{ active: ui.tool === 'place' && ui.placeModuleId === m.id }"
+                                            :disabled="ui.isReadOnlyView"
+                                            :title="`Place ${m.name}`"
+                                            @click="emit('place', m.id)"
+                                        >
+                                            <PaletteIcon kind="flipflop" :id="m.ffSymbol" />
+                                            <span class="label">{{ m.name }}</span>
+                                            <span v-if="m.usageCount > 0" class="usage-tag" :title="formatUsageTitle(m)">×{{ m.usageCount }}</span>
+                                        </button>
+                                        <button
+                                            class="icon-btn"
+                                            title="View discrete DTL internals (read-only)"
+                                            aria-label="View internals"
+                                            @click="emit('openModule', m.id)"
+                                        >
+                                            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M1.5 8s2.4-4.2 6.5-4.2S14.5 8 14.5 8s-2.4 4.2-6.5 4.2S1.5 8 1.5 8z" />
+                                                <circle cx="8" cy="8" r="1.9" />
+                                            </svg>
+                                        </button>
+                                        <button
+                                            class="icon-btn"
+                                            title="Fork into My Modules to customize"
+                                            aria-label="Fork into My Modules"
+                                            @click="controller.forkStandardModule(m.id)"
+                                        >
+                                            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <circle cx="4.5" cy="3.5" r="1.7" />
+                                                <circle cx="11.5" cy="3.5" r="1.7" />
+                                                <circle cx="8" cy="12.5" r="1.7" />
+                                                <path d="M4.5 5.2v1.3c0 1.4 1.2 2 3.5 2s3.5-.6 3.5-2V5.2" />
+                                                <line x1="8" y1="8.5" x2="8" y2="10.8" />
+                                            </svg>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Built-in Sub 3: Standard ICs (Rectangular Multi-Bit Modules) -->
+                        <div v-if="!isSearching || filteredStandardIcs.length > 0" class="sub-section">
+                            <div class="section-head sub-head">
+                                <button class="section-toggle grow" @click="toggleSection('standardIcs')">
+                                    <span class="chevron">{{ isSectionOpen('standardIcs') ? '▾' : '▸' }}</span>
+                                    <span class="section-title">Standard ICs</span>
+                                    <span class="section-count">{{ filteredStandardIcs.length }}</span>
                                 </button>
-                                <button
-                                    class="icon-btn"
-                                    title="Fork into My Modules to customize"
-                                    aria-label="Fork into My Modules"
-                                    @click="controller.forkStandardModule(m.id)"
-                                >
-                                    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <circle cx="4.5" cy="3.5" r="1.7" />
-                                        <circle cx="11.5" cy="3.5" r="1.7" />
-                                        <circle cx="8" cy="12.5" r="1.7" />
-                                        <path d="M4.5 5.2v1.3c0 1.4 1.2 2 3.5 2s3.5-.6 3.5-2V5.2" />
-                                        <line x1="8" y1="8.5" x2="8" y2="10.8" />
-                                    </svg>
-                                </button>
+                            </div>
+
+                            <div v-if="isSectionOpen('standardIcs')" class="section-body">
+                                <div v-if="!isSearching" class="cat-chips">
+                                    <button
+                                        v-for="cat in STD_CATEGORIES"
+                                        :key="cat.id"
+                                        class="cat-chip"
+                                        :class="{ active: stdCategory === cat.id }"
+                                        @click="stdCategory = cat.id"
+                                    >
+                                        {{ cat.label }}
+                                    </button>
+                                </div>
+
+                                <div class="palette-list">
+                                    <div
+                                        v-for="m in filteredStandardIcs"
+                                        :key="m.id"
+                                        class="module-row"
+                                    >
+                                        <button
+                                            class="palette-item grow"
+                                            :class="{ active: ui.tool === 'place' && ui.placeModuleId === m.id }"
+                                            :disabled="ui.isReadOnlyView"
+                                            :title="`Place ${m.name} (${m.category})`"
+                                            @click="emit('place', m.id)"
+                                        >
+                                            <PaletteIcon kind="standard" />
+                                            <span class="label">{{ m.name }}</span>
+                                            <span v-if="m.usageCount > 0" class="usage-tag" :title="formatUsageTitle(m)">×{{ m.usageCount }}</span>
+                                        </button>
+                                        <button
+                                            class="icon-btn"
+                                            title="View discrete DTL internals (read-only)"
+                                            aria-label="View internals"
+                                            @click="emit('openModule', m.id)"
+                                        >
+                                            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M1.5 8s2.4-4.2 6.5-4.2S14.5 8 14.5 8s-2.4 4.2-6.5 4.2S1.5 8 1.5 8z" />
+                                                <circle cx="8" cy="8" r="1.9" />
+                                            </svg>
+                                        </button>
+                                        <button
+                                            class="icon-btn"
+                                            title="Fork into My Modules to customize"
+                                            aria-label="Fork into My Modules"
+                                            @click="controller.forkStandardModule(m.id)"
+                                        >
+                                            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <circle cx="4.5" cy="3.5" r="1.7" />
+                                                <circle cx="11.5" cy="3.5" r="1.7" />
+                                                <circle cx="8" cy="12.5" r="1.7" />
+                                                <path d="M4.5 5.2v1.3c0 1.4 1.2 2 3.5 2s3.5-.6 3.5-2V5.2" />
+                                                <line x1="8" y1="8.5" x2="8" y2="10.8" />
+                                            </svg>
+                                        </button>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -492,7 +644,6 @@ defineExpose({ focusSearch });
                 <div v-if="!hasAnySearchMatch" class="empty-hint center">
                     No components match "{{ searchQuery }}".
                 </div>
-
             </div>
         </div>
     </aside>
@@ -602,29 +753,72 @@ defineExpose({ focusSearch });
     gap: 0;
     overflow-y: auto;
 }
-.section {
+/* Top-level category groups (Primitives, My Modules, Built-in) */
+.root-group {
     display: flex;
     flex-direction: column;
-    border-bottom: 1px solid rgba(51, 65, 85, 0.55);
+    border-bottom: 1px solid rgba(51, 65, 85, 0.85);
+}
+.root-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 31px;
+    padding: 3px 8px;
+    background: rgba(15, 23, 42, 0.65);
+    border-left: 2px solid rgba(148, 163, 184, 0.45);
+    transition: background 0.12s;
+}
+.root-head:hover {
+    background: rgba(30, 41, 59, 0.78);
+}
+.root-head-mod {
+    border-left-color: rgba(196, 181, 253, 0.7);
+}
+.root-head-builtin {
+    border-left-color: rgba(56, 189, 248, 0.7);
+}
+.root-title {
+    font-size: 10.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.7px;
+    color: #cbd5e1;
+}
+.sub-sections {
+    display: flex;
+    flex-direction: column;
+    padding-left: 6px;
+    border-left: 1px solid rgba(51, 65, 85, 0.45);
+    margin-left: 7px;
+}
+.sub-section {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid rgba(51, 65, 85, 0.4);
+}
+.sub-section:first-child {
+    border-top: none;
 }
 .section-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    min-height: 29px;
-    padding: 3px 8px;
-    background: rgba(15, 23, 42, 0.22);
+    min-height: 27px;
+    padding: 2px 7px 2px 4px;
+    background: transparent;
     transition: background 0.12s;
 }
 .section-head:hover {
-    background: rgba(30, 41, 59, 0.55);
+    background: rgba(30, 41, 59, 0.48);
 }
 .section-body {
     display: flex;
     flex-direction: column;
     gap: 4px;
-    padding: 4px 8px 9px;
+    padding: 3px 7px 8px 6px;
 }
 .section-toggle {
     background: transparent;
@@ -642,7 +836,8 @@ defineExpose({ focusSearch });
     flex: 1;
     min-width: 0;
 }
-.section-head:hover .section-toggle {
+.section-head:hover .section-toggle,
+.root-head:hover .section-toggle {
     color: var(--text);
 }
 .chevron {
@@ -655,7 +850,7 @@ defineExpose({ focusSearch });
     font-size: 10px;
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.6px;
+    letter-spacing: 0.55px;
     color: inherit;
 }
 .section-count {
@@ -666,16 +861,6 @@ defineExpose({ focusSearch });
     border-radius: 999px;
     padding: 0 5px;
     line-height: 15px;
-}
-.std-tag {
-    font-size: 9px;
-    font-family: monospace;
-    color: #7dd3fc;
-    background: rgba(56, 189, 248, 0.14);
-    border: 1px solid rgba(56, 189, 248, 0.35);
-    border-radius: 3px;
-    padding: 1px 4px;
-    flex-shrink: 0;
 }
 .cat-chips {
     display: flex;
@@ -757,56 +942,48 @@ defineExpose({ focusSearch });
     color: #93c5fd;
     background: rgba(56, 189, 248, 0.12);
     border: 1px solid rgba(56, 189, 248, 0.28);
-    border-radius: 999px;
-    padding: 0 5px;
-    line-height: 15px;
-    font-family: 'JetBrains Mono', monospace;
-    flex-shrink: 0;
+    border-radius: 3px;
+    padding: 0 4px;
+    font-family: monospace;
 }
 .scale-tag {
     font-size: 10px;
     color: var(--muted);
-    font-family: 'JetBrains Mono', monospace;
-    flex-shrink: 0;
+    font-family: monospace;
 }
 .module-row {
     display: flex;
     gap: 3px;
+    align-items: center;
 }
 .icon-btn {
-    width: 25px;
+    width: 24px;
+    height: 27px;
+    padding: 0;
+    flex-shrink: 0;
     background: var(--panel);
     border: 1px solid var(--border);
     border-radius: 5px;
-    padding: 0;
+    color: var(--muted);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    flex-shrink: 0;
     cursor: pointer;
-    color: var(--muted);
-    transition: color 0.12s, border-color 0.12s, background 0.12s;
+    transition: background 0.12s, border-color 0.12s, color 0.12s;
 }
 .icon-btn:hover {
     color: var(--text);
     border-color: #475569;
     background: #253349;
 }
-.gear-btn {
-    font-size: 13px;
-    line-height: 1;
-}
-.btn.tiny {
-    padding: 2px 7px;
-    font-size: 11px;
-}
 .empty-hint {
     font-size: 11px;
     color: var(--muted);
-    padding: 4px 2px;
+    line-height: 1.4;
+    padding: 2px 2px;
 }
 .empty-hint.center {
     text-align: center;
-    padding: 12px 6px;
+    padding: 16px 10px;
 }
 </style>
