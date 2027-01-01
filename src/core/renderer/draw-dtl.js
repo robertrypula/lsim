@@ -692,42 +692,50 @@ export function drawInverter(ctx, comp, env) {
     ctx.lineWidth = (on || transitioning) && fx !== 'off' ? Math.max(1.4, r * 0.15) : Math.max(1.2, r * 0.13);
     ctx.stroke();
 
-    // Animated blue C-B-E conduction triangle when delay is elapsing, or steady conduction hint when ON
+    // Physically aligned C -> Base-bar -> E conduction channel glow (swells/pinches in place, no scissors)
     if (transitioning && !hasErr) {
-        const wFrac = Math.max(0.06, condLevel);
-        const midX = r * 0.65;
-        const midY = r * 0.085;
-        const halfDx = r * 0.1;
-        const halfDy = -r * 0.665;
-        const cX = midX + halfDx * wFrac;
-        const cY = midY + halfDy * wFrac;
-        const eX = midX - halfDx * wFrac;
-        const eY = midY - halfDy * wFrac;
-
-        ctx.fillStyle = `rgba(56, 189, 248, ${(0.22 + condLevel * 0.46).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.moveTo(-r * 0.38, 0);
-        ctx.lineTo(cX, cY);
-        ctx.lineTo(eX, eY);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.strokeStyle = `rgba(125, 211, 252, ${(0.45 + condLevel * 0.45).toFixed(3)})`;
-        ctx.lineWidth = Math.max(1.1, Math.min(2.8, r * (0.1 + condLevel * 0.16)));
+        const lvl = Math.max(0.05, condLevel);
         ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        // Outer soft conduction halo along exact Collector -> Base -> Emitter path
+        ctx.strokeStyle = `rgba(56, 189, 248, ${(0.14 + lvl * 0.36).toFixed(3)})`;
+        ctx.lineWidth = Math.max(2.0, Math.min(7.5, r * (0.14 + lvl * 0.38)));
         ctx.beginPath();
-        ctx.moveTo(cX, cY);
-        ctx.lineTo(-r * 0.38, 0);
-        ctx.lineTo(eX, eY);
+        ctx.moveTo(r * 0.76, -r * 0.58);
+        ctx.lineTo(-r * 0.44, -r * 0.24);
+        ctx.lineTo(-r * 0.44, r * 0.24);
+        ctx.lineTo(r * 0.56, r * 0.76);
+        ctx.stroke();
+
+        // Crisp inner conduction core along the same C -> B -> E channel
+        ctx.strokeStyle = `rgba(125, 211, 252, ${(0.32 + lvl * 0.56).toFixed(3)})`;
+        ctx.lineWidth = Math.max(1.0, Math.min(3.4, r * (0.07 + lvl * 0.18)));
+        ctx.beginPath();
+        ctx.moveTo(r * 0.76, -r * 0.58);
+        ctx.lineTo(-r * 0.44, -r * 0.24);
+        ctx.lineTo(-r * 0.44, r * 0.24);
+        ctx.lineTo(r * 0.56, r * 0.76);
+        ctx.stroke();
+
+        // Symmetric base-junction charge indicator along the vertical base plate
+        const barHalf = r * 0.52 * lvl;
+        ctx.strokeStyle = `rgba(56, 189, 248, ${(0.45 + lvl * 0.5).toFixed(3)})`;
+        ctx.lineWidth = Math.max(2.0, Math.min(4.2, r * (0.16 + lvl * 0.16)));
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.45, -barHalf);
+        ctx.lineTo(-r * 0.45, barHalf);
         ctx.stroke();
     } else if ((fx === 'conduction' || fx === 'pulse') && on && !hasErr) {
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
-        ctx.lineWidth = Math.max(1.5, Math.min(2.6, r * 0.19));
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.36)';
+        ctx.lineWidth = Math.max(1.6, Math.min(3.0, r * 0.22));
         ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
         ctx.beginPath();
-        ctx.moveTo(r * 0.75, -r * 0.58);
-        ctx.lineTo(-r * 0.38, 0);
-        ctx.lineTo(r * 0.55, r * 0.75);
+        ctx.moveTo(r * 0.76, -r * 0.58);
+        ctx.lineTo(-r * 0.44, -r * 0.24);
+        ctx.lineTo(-r * 0.44, r * 0.24);
+        ctx.lineTo(r * 0.56, r * 0.76);
         ctx.stroke();
     }
 

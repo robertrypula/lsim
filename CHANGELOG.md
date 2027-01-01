@@ -2,6 +2,23 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.34] - 2027-01-01
+
+### Added
+- **Global `After Place` Tool Setting (`src/core/controller/*`, `src/ui/Toolbar.vue`, `src/ui/App.vue`):**
+  - Added a persisted global `afterPlaceTool` setting (`Keep | Select | Hand`) in the `Build` tab (defaulting to **`Select`** on mobile touch screens and **`Keep`** on desktop) so placing a component or diagonal diode can automatically switch back to `Select` or `Hand` instead of stamping duplicates on every tap.
+
+### Changed
+- **Redesigned NPN Transistor Conduction Channel Animation (`src/core/renderer/draw-dtl.js`):**
+  - Replaced the scissor-like expanding triangle inside NPN Inverters with a glowing blue conduction channel pinned directly along the real Collector -> Base bar -> Emitter path, swelling in width with a symmetric base-junction charge bar as turn-ON delay elapses and pinching shut during turn-OFF, settling seamlessly into the steady ON conduction glow.
+
+### Fixed
+- **Mobile Blurred-Canvas & Popover Touch-Through (`src/ui/App.vue`, `src/core/controller/pointer.js`, `src/ui/Toolbar.vue`, `src/ui/StepSplitButton.vue`):**
+  - Blocked pointer events on `.sim-canvas` (`pointer-events: none`) and aborted active touch/drag gestures (`controller.cancelPointerInteraction()`) whenever a mobile overlay drawer or modal blurs/covers the canvas.
+  - Added `touch-action: none` and pointer-event swallowing on `.drawer-backdrop` (closing cleanly on `pointerup`) and capture-phase canvas click interception when dismissing toolbar popovers (`Clock`, `Speed`, `Timing`, `X-Ray`, `Labels`, `Step`) so closing an overlay never places or drags elements underneath.
+
+---
+
 ## [0.10.33] - 2027-01-01
 
 ### Added

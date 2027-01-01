@@ -129,6 +129,32 @@ export const pointerMethods = {
         };
     },
 
+    cancelPointerInteraction() {
+        for (const pid of this._activePointers.keys()) {
+            if (this.canvas?.hasPointerCapture?.(pid)) {
+                try {
+                    this.canvas.releasePointerCapture(pid);
+                } catch {
+                    // Ignore release errors
+                }
+            }
+        }
+        this._activePointers.clear();
+        this._abortActivePointerAction();
+        this._pointer.mode = null;
+        this._pointer.activePointerId = null;
+        this._releaseAllButtons();
+    },
+
+    _applyAfterPlaceTool() {
+        if (this.afterPlaceTool === 'select' || this.afterPlaceTool === 'hand') {
+            this.tool = this.afterPlaceTool;
+            this.placeModuleId = null;
+            this.ghost = null;
+            this.snapPreview = null;
+        }
+    },
+
     _abortActivePointerAction() {
         const mode = this._pointer.mode;
         if (this._pointerPressedButtonId) {
@@ -307,6 +333,7 @@ export const pointerMethods = {
             mod.wires = cleanWires(mod.wires);
             this.clearSelection();
             this.selection.components.add(comp.id);
+            this._applyAfterPlaceTool();
             this.recompile();
             return;
         }
@@ -842,6 +869,7 @@ export const pointerMethods = {
             mod.wires = cleanWires(mod.wires);
             this.clearSelection();
             this.selection.components.add(comp.id);
+            this._applyAfterPlaceTool();
             this.recompile();
         }
 

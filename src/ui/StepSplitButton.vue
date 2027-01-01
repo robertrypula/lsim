@@ -74,6 +74,10 @@ function close() {
 function handleDocPointerDown(e) {
     if (menuOpen.value && rootRef.value && !rootRef.value.contains(e.target)) {
         menuOpen.value = false;
+        if (e.target?.closest?.('.canvas-wrap')) {
+            e.stopPropagation();
+            e.preventDefault();
+        }
     }
 }
 
@@ -84,12 +88,12 @@ function handleDocKeyDown(e) {
 }
 
 onMounted(() => {
-    window.addEventListener('pointerdown', handleDocPointerDown);
+    window.addEventListener('pointerdown', handleDocPointerDown, true);
     window.addEventListener('keydown', handleDocKeyDown);
 });
 
 onBeforeUnmount(() => {
-    window.removeEventListener('pointerdown', handleDocPointerDown);
+    window.removeEventListener('pointerdown', handleDocPointerDown, true);
     window.removeEventListener('keydown', handleDocKeyDown);
 });
 

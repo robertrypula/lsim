@@ -110,6 +110,7 @@ watch(
 const tabsFade = useScrollFade(tabsRef, 'x');
 
 const modalOpen = ref(false);
+const isCanvasBlocked = computed(() => (isMobile.value && (showSidebar.value || showInspector.value)) || modalOpen.value);
 const modalMode = ref('create');
 const modalModuleId = ref(null);
 const modalModule = computed(() => {
@@ -131,6 +132,10 @@ const controller = new SimulatorController(
         zoomPercent.value = z;
     }
 );
+
+watch(isCanvasBlocked, (blocked) => {
+    if (blocked) controller.cancelPointerInteraction();
+});
 ui.value = controller.getUiSnapshot();
 
 const activeHint = computed(() => {
@@ -413,6 +418,7 @@ function handleImport(text) {
             @set-bus-lanes="(n) => controller.setBusLanes(n)"
             @set-bus-pitch="(p) => controller.setBusPitch(p)"
             @set-grid-snap="(v) => controller.setGridSnap(v)"
+            @set-after-place-tool="(m) => controller.setAfterPlaceTool(m)"
             @clean-wires="controller.cleanActiveWires()"
             @toggle-run="controller.toggleRun()"
             @step-delta="controller.stepDelta()"
@@ -457,7 +463,10 @@ function handleImport(text) {
             <div
                 v-if="isMobile && (showSidebar || showInspector)"
                 class="drawer-backdrop"
-                @click="closeMobileDrawers"
+                @pointerdown.stop.prevent
+                @pointermove.stop.prevent
+                @pointerup.stop.prevent="closeMobileDrawers"
+                @click.stop.prevent
             ></div>
 
             <template v-if="showSidebar">
@@ -574,7 +583,7 @@ function handleImport(text) {
                 </div>
 
                 <div class="canvas-wrap">
-                    <canvas ref="canvasRef" class="sim-canvas" :class="{ 'tool-hand': ui.tool === 'hand' }"></canvas>
+                    <canvas ref="canvasRef" class="sim-canvas" :class="{ 'tool-hand': ui.tool === 'hand', 'is-blocked': isCanvasBlocked }"></canvas>
 
                     <!-- Floating Top-Right ERC Errors & Status Notifications -->
                     <CanvasNotifications
@@ -812,6 +821,7 @@ function handleImport(text) {
     z-index: 24;
     background: rgba(2, 6, 23, 0.56);
     backdrop-filter: blur(2px);
+    touch-action: none;
 }
 .v-resizer {
     width: 4px;
@@ -970,6 +980,9 @@ function handleImport(text) {
 }
 .sim-canvas.tool-hand:active {
     cursor: grabbing;
+}
+.sim-canvas.is-blocked {
+    pointer-events: none;
 }
 .canvas-float-bar {
     position: absolute;

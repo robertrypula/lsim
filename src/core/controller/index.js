@@ -40,6 +40,7 @@ export class SimulatorController {
             window.innerWidth <= 768 &&
             (window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window);
         this.tool = isMobileTouch ? 'hand' : 'select';
+        this.afterPlaceTool = isMobileTouch ? 'select' : 'keep'; // 'keep' | 'select' | 'hand'
         this.placeModuleId = null;
         this.placeRotation = 0;
         this.placeFlipX = false;
@@ -294,6 +295,14 @@ export class SimulatorController {
         this.diodeDraft = null;
         this.marquee = null;
         this.ghost = null;
+        this._emitUi();
+    }
+
+    setAfterPlaceTool(mode) {
+        if (!['keep', 'select', 'hand'].includes(mode)) return;
+        if (this.afterPlaceTool === mode) return;
+        this.afterPlaceTool = mode;
+        this._saveProject();
         this._emitUi();
     }
 

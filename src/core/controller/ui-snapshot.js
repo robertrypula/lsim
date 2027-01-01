@@ -231,6 +231,7 @@ export const uiSnapshotMethods = {
             diodeDelayHL: this.diodeDelayHL,
             diodeDelayLH: this.diodeDelayLH,
             gridSnap: this.gridSnap,
+            afterPlaceTool: this.afterPlaceTool,
             clockHz: this.clockHz,
             clockCount: this.compilation?.clocks?.length || 0,
             hotkeyOverrides,

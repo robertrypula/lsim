@@ -27,6 +27,7 @@ const emit = defineEmits([
     'setBusLanes',
     'setBusPitch',
     'setGridSnap',
+    'setAfterPlaceTool',
     'cleanWires',
     'toggleRun',
     'stepDelta',
@@ -102,6 +103,12 @@ const GRID_SNAP_PRESETS = [
     { value: 2, label: '2' },
     { value: 4, label: '4' },
     { value: 8, label: '8' },
+];
+
+const AFTER_PLACE_OPTIONS = [
+    { value: 'keep', label: 'Keep', title: 'Stay in Place mode to stamp multiple components' },
+    { value: 'select', label: 'Select', title: 'Switch to Select tool immediately after placing a component' },
+    { value: 'hand', label: 'Hand', title: 'Switch to Hand pan tool immediately after placing a component' },
 ];
 
 const tabRowRef = ref(null);
@@ -237,6 +244,10 @@ function handleDocPointerDown(e) {
         const inPop = popoversRef.value?.containsTarget(e.target);
         if (!inClock && !inSpeed && !inTiming && !inXray && !inMod && !inComp && !inPop) {
             openPopover.value = null;
+            if (e.target?.closest?.('.canvas-wrap')) {
+                e.stopPropagation();
+                e.preventDefault();
+            }
         }
     }
 }
@@ -248,13 +259,13 @@ function handleDocKeyDown(e) {
 }
 
 onMounted(() => {
-    window.addEventListener('pointerdown', handleDocPointerDown);
+    window.addEventListener('pointerdown', handleDocPointerDown, true);
     window.addEventListener('keydown', handleDocKeyDown);
     window.addEventListener('resize', closePopovers);
 });
 
 onBeforeUnmount(() => {
-    window.removeEventListener('pointerdown', handleDocPointerDown);
+    window.removeEventListener('pointerdown', handleDocPointerDown, true);
     window.removeEventListener('keydown', handleDocKeyDown);
     window.removeEventListener('resize', closePopovers);
     if (pulseTimer) clearTimeout(pulseTimer);
@@ -637,6 +648,27 @@ function handleFile(e) {
                                 <span>Clean Wires</span>
                                 <span v-if="ui.wireIssuesCount > 0" class="count-tag">{{ ui.wireIssuesCount }}</span>
                             </button>
+                        </div>
+
+                        <div class="sep"></div>
+
+                        <div class="rgroup">
+                            <span class="rgroup-lbl">After Place</span>
+                            <div class="split-pair">
+                                <button
+                                    v-for="(opt, idx) in AFTER_PLACE_OPTIONS"
+                                    :key="opt.value"
+                                    class="btn rbtn"
+                                    :class="[
+                                        idx === 0 ? 'pair-left' : idx === AFTER_PLACE_OPTIONS.length - 1 ? 'pair-right' : 'pair-mid',
+                                        { active: ui.afterPlaceTool === opt.value },
+                                    ]"
+                                    :title="opt.title"
+                                    @click="emit('setAfterPlaceTool', opt.value)"
+                                >
+                                    {{ opt.label }}
+                                </button>
+                            </div>
                         </div>
                     </template>
 

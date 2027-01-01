@@ -41,6 +41,7 @@ export const persistenceMethods = {
             diodeDelayHL: this.diodeDelayHL,
             diodeDelayLH: this.diodeDelayLH,
             gridSnap: this.gridSnap,
+            afterPlaceTool: this.afterPlaceTool,
             busLanes: this.busLanes,
             busPitch: this.busPitch,
             showInternals: !!this.showInternals,
@@ -109,6 +110,9 @@ export const persistenceMethods = {
         }
         if (Number.isFinite(Number(s.gridSnap)) && Number(s.gridSnap) >= 1) {
             this.gridSnap = Math.max(1, Math.min(16, Math.round(Number(s.gridSnap))));
+        }
+        if (['keep', 'select', 'hand'].includes(s.afterPlaceTool)) {
+            this.afterPlaceTool = s.afterPlaceTool;
         }
         if (Number.isFinite(Number(s.busLanes)) && Number(s.busLanes) >= 1) {
             this.busLanes = Math.max(1, Math.min(32, Math.round(Number(s.busLanes))));
