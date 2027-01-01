@@ -1,4 +1,4 @@
-import { SimEngine, NodeType } from './engine.js';
+import { SimEngine, NodeType, DEFAULT_TIMING, clampDelayNs } from './engine.js';
 import { PRIMITIVES, PinRole, isPrimitive } from './model.js';
 import {
     resolveModuleDef,
@@ -166,6 +166,7 @@ export function compileProject(
         behavioralStates = new Map(),
         portTestStates = new Map(),
         prevWireStateByPos = null,
+        timing = DEFAULT_TIMING,
     } = {}
 ) {
     const dsu = new DisjointSet();
@@ -296,10 +297,25 @@ export function compileProject(
                         isBuiltInMemory: true,
                     });
                 } else if (prim.nodeType !== undefined) {
+                    const isDiode = prim.nodeType === NodeType.DIODE;
+                    const globalHL = isDiode
+                        ? clampDelayNs(timing?.diodeDelayHL, DEFAULT_TIMING.diodeDelayHL)
+                        : clampDelayNs(timing?.npnDelayHL, DEFAULT_TIMING.npnDelayHL);
+                    const globalLH = isDiode
+                        ? clampDelayNs(timing?.diodeDelayLH, DEFAULT_TIMING.diodeDelayLH)
+                        : clampDelayNs(timing?.npnDelayLH, DEFAULT_TIMING.npnDelayLH);
+                    const delayHL = comp.delayHL !== null && comp.delayHL !== undefined
+                        ? clampDelayNs(comp.delayHL, globalHL)
+                        : globalHL;
+                    const delayLH = comp.delayLH !== null && comp.delayLH !== undefined
+                        ? clampDelayNs(comp.delayLH, globalLH)
+                        : globalLH;
                     pendingPrimitives.push({
                         type: prim.nodeType,
                         inDsu: pinDsu[0],
                         outDsu: pinDsu[1],
+                        delayHL,
+                        delayLH,
                     });
                 }
             } else {
@@ -488,7 +504,7 @@ export function compileProject(
         if (p.type === NodeType.DIODE && floatingWires.has(inWid)) {
             continue;
         }
-        engine.addNode(p.type, inWid, outWid);
+        engine.addNode(p.type, inWid, outWid, p.delayHL, p.delayLH);
         if (p.type === NodeType.DIODE) diodeCount++;
         else if (p.type === NodeType.INVERTER) inverterCount++;
     }
@@ -585,7 +601,7 @@ export function compileProject(
         }
     }
 
-    engine.compile({ initialWireStates });
+    engine.compile({ initialWireStates, timedMode: timing?.mode === 'timed' });
     engine.propagate(256);
 
     return {

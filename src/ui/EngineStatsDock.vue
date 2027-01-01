@@ -39,6 +39,14 @@ function formatHz(hz) {
     if (hz >= 1000) return `${(hz / 1000).toFixed(1)} kHz`;
     return `${hz} Hz`;
 }
+
+function formatNs(ns) {
+    const v = Number(ns) || 0;
+    if (v >= 1e9) return `${(v / 1e9).toFixed(2)} s`;
+    if (v >= 1e6) return `${(v / 1e6).toFixed(2)} ms`;
+    if (v >= 1e3) return `${(v / 1e3).toFixed(2)} us`;
+    return `${Math.round(v)} ns`;
+}
 </script>
 
 <template>
@@ -77,8 +85,20 @@ function formatHz(hz) {
                     {{ stats.isOscillating ? 'OSCILLATING' : stats.isPropagating ? 'PROPAGATING' : 'STABLE' }}
                 </strong>
             </div>
+            <div class="stat-row">
+                <span>Timing</span>
+                <strong :class="stats.timedMode ? 'text-timed' : ''">
+                    {{ stats.timedMode ? 'Timed (ns)' : 'Fast (Δ)' }}
+                </strong>
+            </div>
             <div class="stat-row"><span>Actual Clock</span><strong>{{ formatHz(stats.clockActualHz) }}</strong></div>
-            <div class="stat-row"><span>Last Settle</span><strong>{{ stats.lastSettleDeltas }} Δ</strong></div>
+            <div class="stat-row">
+                <span>Last Settle</span>
+                <strong>
+                    {{ stats.lastSettleDeltas }} Δ<template v-if="stats.timedMode"> ({{ formatNs(stats.lastSettleTimeNs) }})</template>
+                </strong>
+            </div>
+            <div v-if="stats.timedMode" class="stat-row"><span>Sim Time</span><strong>{{ formatNs(stats.simTimeNs) }}</strong></div>
             <div class="stat-row"><span>Speed</span><strong>{{ stats.deltasPerSec.toLocaleString() }} Δ/s</strong></div>
         </div>
     </div>
@@ -181,5 +201,8 @@ function formatHz(hz) {
 }
 .text-ok {
     color: #4ade80 !important;
+}
+.text-timed {
+    color: #d8b4fe !important;
 }
 </style>

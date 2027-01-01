@@ -3,6 +3,7 @@ import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useScrollFade } from './use-scroll-fade.js';
 import { getHotkeyOverride, formatHotkeyOverrideTitle } from './hotkey-helpers.js';
 import { APP_VERSION } from '../version.js';
+import { DEFAULT_TIMING } from '../core/engine.js';
 import StepSplitButton from './StepSplitButton.vue';
 import ToolbarPopovers from './ToolbarPopovers.vue';
 
@@ -32,6 +33,9 @@ const emit = defineEmits([
     'stepFullClock',
     'setSimRate',
     'setClockHz',
+    'setSimTimingMode',
+    'setGlobalDelay',
+    'applyTimingPreset',
     'resetStates',
     'toggleShowInternals',
     'setXrayMaxDepth',
@@ -129,8 +133,9 @@ const stripFade = useScrollFade(stripRef, 'x');
 const fileInput = ref(null);
 
 
-const openPopover = ref(null); // 'xrayModules' | 'modLabels' | 'compLabels' | null
+const openPopover = ref(null); // 'timing' | 'xrayModules' | 'modLabels' | 'compLabels' | null
 const popoverPos = ref({ top: 0, left: 0 });
+const timingSplitRef = ref(null);
 const xrayModSplitRef = ref(null);
 const modLabelSplitRef = ref(null);
 const compLabelSplitRef = ref(null);
@@ -139,6 +144,12 @@ const pulseSimTarget = ref('');
 let pulseTimer = null;
 
 const hasClock = computed(() => (props.ui.clockCount || 0) > 0);
+const hasCustomDelays = computed(() =>
+    props.ui.npnDelayHL !== DEFAULT_TIMING.npnDelayHL ||
+    props.ui.npnDelayLH !== DEFAULT_TIMING.npnDelayLH ||
+    props.ui.diodeDelayHL !== DEFAULT_TIMING.diodeDelayHL ||
+    props.ui.diodeDelayLH !== DEFAULT_TIMING.diodeDelayLH
+);
 
 
 const clockPillLabel = computed(() => {
@@ -202,14 +213,23 @@ function toggleLabelPopover(kind) {
     }
     stepSplitRef.value?.close();
     const anchorEl =
-        kind === 'xrayModules'
-            ? xrayModSplitRef.value
-            : kind === 'modLabels'
-                ? modLabelSplitRef.value
-                : compLabelSplitRef.value;
+        kind === 'timing'
+            ? timingSplitRef.value
+            : kind === 'xrayModules'
+                ? xrayModSplitRef.value
+                : kind === 'modLabels'
+                    ? modLabelSplitRef.value
+                    : compLabelSplitRef.value;
     if (!anchorEl) return;
     const rect = anchorEl.getBoundingClientRect();
-    const popW = kind === 'xrayModules' ? 238 : kind === 'modLabels' ? 234 : 226;
+    const popW =
+        kind === 'timing'
+            ? 264
+            : kind === 'xrayModules'
+                ? 238
+                : kind === 'modLabels'
+                    ? 234
+                    : 226;
     const left = Math.max(8, Math.min(window.innerWidth - popW - 8, rect.left));
     popoverPos.value = { top: Math.round(rect.bottom + 5), left: Math.round(left) };
     openPopover.value = kind;
@@ -222,11 +242,12 @@ function closePopovers() {
 
 function handleDocPointerDown(e) {
     if (openPopover.value) {
+        const inTiming = timingSplitRef.value?.contains(e.target);
         const inXray = xrayModSplitRef.value?.contains(e.target);
         const inMod = modLabelSplitRef.value?.contains(e.target);
         const inComp = compLabelSplitRef.value?.contains(e.target);
         const inPop = popoversRef.value?.containsTarget(e.target);
-        if (!inXray && !inMod && !inComp && !inPop) {
+        if (!inTiming && !inXray && !inMod && !inComp && !inPop) {
             openPopover.value = null;
         }
     }
@@ -452,6 +473,14 @@ function handleFile(e) {
 
                     <div class="group status-bar">
                         <button
+                            v-if="ui.simTimingMode === 'timed'"
+                            class="pill sim-pill sim-timed"
+                            :title="`Timed propagation active (NPN ${ui.npnDelayHL}/${ui.npnDelayLH} ns, Diode ${ui.diodeDelayHL}/${ui.diodeDelayLH} ns) - click to adjust`"
+                            @click="jumpToSimControl('timing')"
+                        >
+                            <span>TIMED</span>
+                        </button>
+                        <button
                             class="pill sim-pill"
                             :class="deltaPillSlow ? 'sim-slow' : 'sim-idle'"
                             title="Propagation speed - click to adjust in Sim tab"
@@ -664,6 +693,46 @@ function handleFile(e) {
                         <div class="sep"></div>
 
                         <div class="rgroup">
+                            <span class="rgroup-lbl">Timing</span>
+                            <div
+                                ref="timingSplitRef"
+                                class="split-pair"
+                                :class="{ 'pulse-ring': pulseSimTarget === 'timing' }"
+                            >
+                                <button
+                                    class="btn rbtn pair-left"
+                                    :class="{ active: ui.simTimingMode === 'delta' }"
+                                    title="Fast unit-delta mode (zero overhead, max simulation speed)"
+                                    @click="emit('setSimTimingMode', 'delta')"
+                                >
+                                    Fast
+                                </button>
+                                <button
+                                    class="btn rbtn pair-mid"
+                                    :class="{ active: ui.simTimingMode === 'timed' }"
+                                    :title="`Timed propagation mode (NPN ${ui.npnDelayHL}/${ui.npnDelayLH} ns, Diode ${ui.diodeDelayHL}/${ui.diodeDelayLH} ns)`"
+                                    @click="emit('setSimTimingMode', 'timed')"
+                                >
+                                    Timed
+                                </button>
+                                <button
+                                    class="btn rbtn pair-caret"
+                                    :class="{
+                                        active: openPopover === 'timing',
+                                        'has-cap': hasCustomDelays,
+                                    }"
+                                    title="Configure global NPN & Diode HIGH -> LOW / LOW -> HIGH propagation delays"
+                                    aria-label="Propagation delay settings"
+                                    @click.stop="toggleLabelPopover('timing')"
+                                >
+                                    ▾
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="sep"></div>
+
+                        <div class="rgroup">
                             <span class="rgroup-lbl">State</span>
                             <button
                                 class="btn rbtn"
@@ -856,6 +925,9 @@ function handleFile(e) {
             @set-module-label-size="(v) => emit('setModuleLabelSize', v)"
             @set-comp-label-side="(s) => emit('setCompLabelSide', s)"
             @set-comp-label-size="(v) => emit('setCompLabelSize', v)"
+            @set-sim-timing-mode="(m) => emit('setSimTimingMode', m)"
+            @set-global-delay="(p) => emit('setGlobalDelay', p)"
+            @apply-timing-preset="(p) => emit('applyTimingPreset', p)"
         />
     </header>
 </template>
@@ -1221,7 +1293,9 @@ function handleFile(e) {
         border-color: var(--border);
     }
 }
-.tb-select.pulse-ring {
+.tb-select.pulse-ring,
+.split-pair.pulse-ring {
+    border-radius: 5px;
     animation: clockFreqPulse 1.15s ease-out;
 }
 .btn.warn {
@@ -1279,6 +1353,15 @@ function handleFile(e) {
 }
 .sim-pill.sim-slow:hover {
     background: rgba(56, 189, 248, 0.25);
+}
+.sim-pill.sim-timed {
+    background: rgba(168, 85, 247, 0.18);
+    border: 1px solid rgba(192, 132, 252, 0.55);
+    color: #e9d5ff;
+}
+.sim-pill.sim-timed:hover {
+    background: rgba(168, 85, 247, 0.28);
+    border-color: #d8b4fe;
 }
 .sim-pill.sim-idle {
     background: rgba(148, 163, 184, 0.12);

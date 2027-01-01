@@ -1,6 +1,11 @@
 /**
  * High-speed Pure-DTL (WeakHigh = 1, HardLow = 0) Event-Driven Simulation Engine.
  *
+ * - Supports two execution modes:
+ *   1. Fast (`timedMode = false`): zero-overhead unit-delta propagation (`stepDelta()`).
+ *   2. Timed (`timedMode = true`): event-driven TypedArray min-heap with separate
+ *      asymmetric HIGH -> LOW and LOW -> HIGH delays per NPN Inverter and Diode,
+ *      plus inertial glitch cancellation.
  * - Every active wire defaults to WeakHigh (1) when lowCount === 0, and drops to
  *   HardLow (0) whenever one or more diodes, inverters, external drivers, or behavioral
  *   outputs pull it to ground.
@@ -16,10 +21,27 @@ export const NodeType = Object.freeze({
     DIODE: 1,    // Pulls out LOW (1) when in === 0 (cathode = in, anode = out)
 });
 
+export const MIN_DELAY_NS = 0;
+export const MAX_DELAY_NS = 10000;
+
+export const DEFAULT_TIMING = Object.freeze({
+    mode: 'delta',    // 'delta' | 'timed'
+    npnDelayHL: 20,   // ns: NPN turns ON, pulls output HIGH -> LOW
+    npnDelayLH: 80,   // ns: NPN turns OFF, pull-up rises LOW -> HIGH
+    diodeDelayHL: 5,  // ns: Diode conducts, pulls base HIGH -> LOW
+    diodeDelayLH: 15, // ns: Diode releases, base pull-up rises LOW -> HIGH
+});
+
+export function clampDelayNs(val, fallback = 0) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(MIN_DELAY_NS, Math.min(MAX_DELAY_NS, Math.round(n)));
+}
+
 export class SimEngine {
     constructor() {
         this._numWires = 0;
-        this._tempNodes = [];      // { type, inWire, outWire }
+        this._tempNodes = [];      // { type, inWire, outWire, delayHL, delayLH }
         this._tempBehavioral = []; // { inWires, outWires, emulate, state }
         this._tempExt = [];        // { wireId, initialPull }
         this._wireClamped = [];    // boolean[] (floating or ERC error clamp to 0)
@@ -27,6 +49,7 @@ export class SimEngine {
         this.numWires = 0;
         this.numPrimitives = 0;
         this.totalNodes = 0;
+        this.timedMode = false;
 
         this.wireState = new Uint8Array(0);
         this.lowCount = new Uint16Array(0);
@@ -35,6 +58,20 @@ export class SimEngine {
         this.nodeIn = new Int32Array(0);
         this.nodeOut = new Int32Array(0);
         this.nodePulls = new Uint8Array(0);
+
+        // Timed-mode per-node asymmetric delays & inertial scheduling tables
+        this.nodeDelayHL = new Uint16Array(0);
+        this.nodeDelayLH = new Uint16Array(0);
+        this.nodePendingPull = new Uint8Array(0);
+        this.behPending = new Uint8Array(0);
+        this.nodeGen = new Uint32Array(0);
+
+        this._heapCap = 0;
+        this._heapSize = 0;
+        this._heapTime = new Float64Array(0);
+        this._heapNode = new Int32Array(0);
+        this._heapGen = new Uint32Array(0);
+        this._batchNodes = new Int32Array(0);
 
         this.behavioralNodes = [];
 
@@ -57,9 +94,13 @@ export class SimEngine {
         this.isWireDirty = new Uint8Array(0);
 
         this.deltaCount = 0;
+        this.simTime = 0;
         this.isOscillating = false;
         this.lastSettleDeltas = 0;
+        this.lastSettleTimeNs = 0;
         this._burstDeltas = 0;
+        this._burstActive = false;
+        this._burstStartTime = 0;
     }
 
     // --- 1. Build Phase ---
@@ -74,9 +115,15 @@ export class SimEngine {
         if (wireId >= 0) this._wireClamped[wireId] = true;
     }
 
-    addNode(type, inWire, outWire) {
+    addNode(type, inWire, outWire, delayHL = 1, delayLH = 1) {
         const id = this._tempNodes.length;
-        this._tempNodes.push({ type, inWire, outWire });
+        this._tempNodes.push({
+            type,
+            inWire,
+            outWire,
+            delayHL: clampDelayNs(delayHL, 1),
+            delayLH: clampDelayNs(delayLH, 1),
+        });
         return id;
     }
 
@@ -94,7 +141,7 @@ export class SimEngine {
 
     // --- 2. Compile Phase ---
 
-    compile({ initialWireStates = null } = {}) {
+    compile({ initialWireStates = null, timedMode = false } = {}) {
         const numWires = this._numWires;
         const numPrimitives = this._tempNodes.length;
         const numBehavioral = this._tempBehavioral.length;
@@ -103,6 +150,7 @@ export class SimEngine {
         this.numWires = numWires;
         this.numPrimitives = numPrimitives;
         this.totalNodes = totalNodes;
+        this.timedMode = !!timedMode;
 
         this.wireState = new Uint8Array(numWires);
         this.wireState.fill(1);
@@ -146,6 +194,34 @@ export class SimEngine {
         this.nodeOut = new Int32Array(numPrimitives);
         this.nodePulls = new Uint8Array(numPrimitives);
 
+        if (this.timedMode) {
+            this.nodeDelayHL = new Uint16Array(numPrimitives);
+            this.nodeDelayLH = new Uint16Array(numPrimitives);
+            this.nodePendingPull = new Uint8Array(numPrimitives);
+            this.nodePendingPull.fill(255);
+            this.behPending = new Uint8Array(numBehavioral);
+            this.nodeGen = new Uint32Array(totalNodes);
+
+            this._heapCap = Math.max(64, totalNodes * 2);
+            this._heapSize = 0;
+            this._heapTime = new Float64Array(this._heapCap);
+            this._heapNode = new Int32Array(this._heapCap);
+            this._heapGen = new Uint32Array(this._heapCap);
+            this._batchNodes = new Int32Array(Math.max(16, totalNodes));
+        } else {
+            this.nodeDelayHL = new Uint16Array(0);
+            this.nodeDelayLH = new Uint16Array(0);
+            this.nodePendingPull = new Uint8Array(0);
+            this.behPending = new Uint8Array(0);
+            this.nodeGen = new Uint32Array(0);
+            this._heapCap = 0;
+            this._heapSize = 0;
+            this._heapTime = new Float64Array(0);
+            this._heapNode = new Int32Array(0);
+            this._heapGen = new Uint32Array(0);
+            this._batchNodes = new Int32Array(0);
+        }
+
         const fanoutCounts = new Int32Array(numWires);
         let totalConnections = 0;
 
@@ -154,6 +230,10 @@ export class SimEngine {
             this.nodeType[i] = n.type;
             this.nodeIn[i] = n.inWire;
             this.nodeOut[i] = n.outWire;
+            if (this.timedMode) {
+                this.nodeDelayHL[i] = n.delayHL;
+                this.nodeDelayLH[i] = n.delayLH;
+            }
             fanoutCounts[n.inWire]++;
             totalConnections++;
         }
@@ -216,10 +296,17 @@ export class SimEngine {
             }
         }
 
-        this.activeQueue = new Int32Array(totalNodes);
-        this.nextQueue = new Int32Array(totalNodes);
-        this.inActiveQueue = new Uint8Array(totalNodes);
-        this.inNextQueue = new Uint8Array(totalNodes);
+        if (!this.timedMode) {
+            this.activeQueue = new Int32Array(totalNodes);
+            this.nextQueue = new Int32Array(totalNodes);
+            this.inActiveQueue = new Uint8Array(totalNodes);
+            this.inNextQueue = new Uint8Array(totalNodes);
+        } else {
+            this.activeQueue = new Int32Array(0);
+            this.nextQueue = new Int32Array(0);
+            this.inActiveQueue = new Uint8Array(0);
+            this.inNextQueue = new Uint8Array(0);
+        }
 
         const maxPending = numPrimitives + totalBehavioralOutputs;
         this.pendingWireId = new Int32Array(maxPending);
@@ -261,8 +348,19 @@ export class SimEngine {
         }
 
         this.activeCount = 0;
+        this.deltaCount = 0;
+        this.simTime = 0;
+        this.isOscillating = false;
+        this.lastSettleDeltas = 0;
+        this.lastSettleTimeNs = 0;
+        this._burstDeltas = 0;
+        this._burstActive = false;
+        this._burstStartTime = 0;
+
         const enqueue = (target) => {
-            if (this.inActiveQueue[target] === 0) {
+            if (this.timedMode) {
+                this._scheduleTimedNode(target);
+            } else if (this.inActiveQueue[target] === 0) {
                 this.inActiveQueue[target] = 1;
                 this.activeQueue[this.activeCount++] = target;
             }
@@ -286,15 +384,139 @@ export class SimEngine {
             }
         }
 
-        this.deltaCount = 0;
-        this.isOscillating = false;
-        this.lastSettleDeltas = 0;
-        this._burstDeltas = 0;
-
         this._tempNodes = [];
         this._tempBehavioral = [];
         this._tempExt = [];
         this._wireClamped = [];
+    }
+
+    // --- 2b. Timed Event Heap Helpers (allocated & used only when timedMode === true) ---
+
+    _growHeap() {
+        const nextCap = Math.max(64, this._heapCap * 2);
+        const nextTime = new Float64Array(nextCap);
+        const nextNode = new Int32Array(nextCap);
+        const nextGen = new Uint32Array(nextCap);
+        nextTime.set(this._heapTime);
+        nextNode.set(this._heapNode);
+        nextGen.set(this._heapGen);
+        this._heapTime = nextTime;
+        this._heapNode = nextNode;
+        this._heapGen = nextGen;
+        this._heapCap = nextCap;
+    }
+
+    _heapPush(time, nid, gen) {
+        if (this._heapSize >= this._heapCap) {
+            this._growHeap();
+        }
+        const hTime = this._heapTime;
+        const hNode = this._heapNode;
+        const hGen = this._heapGen;
+
+        let idx = this._heapSize++;
+        while (idx > 0) {
+            const parent = (idx - 1) >> 1;
+            const pt = hTime[parent];
+            if (time < pt || (time === pt && nid < hNode[parent])) {
+                hTime[idx] = pt;
+                hNode[idx] = hNode[parent];
+                hGen[idx] = hGen[parent];
+                idx = parent;
+            } else {
+                break;
+            }
+        }
+        hTime[idx] = time;
+        hNode[idx] = nid;
+        hGen[idx] = gen;
+    }
+
+    _heapPop() {
+        const size = --this._heapSize;
+        if (size <= 0) return;
+
+        const hTime = this._heapTime;
+        const hNode = this._heapNode;
+        const hGen = this._heapGen;
+
+        const lastTime = hTime[size];
+        const lastNode = hNode[size];
+        const lastGen = hGen[size];
+
+        let idx = 0;
+        const half = size >> 1;
+        while (idx < half) {
+            let best = (idx << 1) + 1;
+            const right = best + 1;
+            if (right < size) {
+                const rt = hTime[right];
+                const bt = hTime[best];
+                if (rt < bt || (rt === bt && hNode[right] < hNode[best])) {
+                    best = right;
+                }
+            }
+            const bt = hTime[best];
+            if (bt < lastTime || (bt === lastTime && hNode[best] < lastNode)) {
+                hTime[idx] = bt;
+                hNode[idx] = hNode[best];
+                hGen[idx] = hGen[best];
+                idx = best;
+            } else {
+                break;
+            }
+        }
+        hTime[idx] = lastTime;
+        hNode[idx] = lastNode;
+        hGen[idx] = lastGen;
+    }
+
+    _scheduleTimedNode(nid, immediate = false) {
+        if (nid < this.numPrimitives) {
+            const targetPull = this.wireState[this.nodeIn[nid]] ^ this.nodeType[nid];
+            const curPull = this.nodePulls[nid];
+            const pend = this.nodePendingPull[nid];
+
+            if (targetPull === curPull) {
+                // Inertial delay: input returned before scheduled edge fired -> cancel pending event
+                if (pend !== 255) {
+                    this.nodePendingPull[nid] = 255;
+                    this.nodeGen[nid] = (this.nodeGen[nid] + 1) >>> 0;
+                    this.activeCount--;
+                }
+                return;
+            }
+            if (pend === targetPull) return;
+
+            const delay = immediate
+                ? 0
+                : targetPull === 1
+                    ? this.nodeDelayHL[nid]
+                    : this.nodeDelayLH[nid];
+
+            if (!this._burstActive) {
+                this._burstActive = true;
+                this._burstStartTime = this.simTime;
+            }
+            this.nodePendingPull[nid] = targetPull;
+            const gen = (this.nodeGen[nid] + 1) >>> 0;
+            this.nodeGen[nid] = gen;
+            this.activeCount++;
+            this._heapPush(this.simTime + delay, nid, gen);
+        } else {
+            const b = nid - this.numPrimitives;
+            if (this.behPending[b] === 0) {
+                if (!this._burstActive) {
+                    this._burstActive = true;
+                    this._burstStartTime = this.simTime;
+                }
+                this.behPending[b] = 1;
+                const gen = (this.nodeGen[nid] + 1) >>> 0;
+                this.nodeGen[nid] = gen;
+                this.activeCount++;
+                this._heapPush(this.simTime + (immediate ? 0 : 1), nid, gen);
+            }
+        }
     }
 
     // --- 3. Simulation Phase ---
@@ -302,7 +524,9 @@ export class SimEngine {
     triggerBehavioralNode(behavioralIdx) {
         if (behavioralIdx < 0 || behavioralIdx >= this.behavioralNodes.length) return;
         const nid = this.numPrimitives + behavioralIdx;
-        if (this.inActiveQueue[nid] === 0) {
+        if (this.timedMode) {
+            this._scheduleTimedNode(nid, true);
+        } else if (this.inActiveQueue[nid] === 0) {
             this.inActiveQueue[nid] = 1;
             this.activeQueue[this.activeCount++] = nid;
         }
@@ -324,6 +548,14 @@ export class SimEngine {
         const start = this.fanoutOffsets[wid];
         const end = this.fanoutOffsets[wid + 1];
         const fanout = this.fanoutNodes;
+
+        if (this.timedMode) {
+            for (let i = start; i < end; i++) {
+                this._scheduleTimedNode(fanout[i]);
+            }
+            return;
+        }
+
         const inAct = this.inActiveQueue;
         const actQ = this.activeQueue;
 
@@ -336,7 +568,140 @@ export class SimEngine {
         }
     }
 
+    _stepTimed() {
+        if (this.activeCount === 0) {
+            this._heapSize = 0;
+            return false;
+        }
+
+        const hTime = this._heapTime;
+        const hNode = this._heapNode;
+        const hGen = this._heapGen;
+        const nodeGen = this.nodeGen;
+
+        // Discard stale / cancelled inertial entries at heap head
+        while (this._heapSize > 0 && hGen[0] !== nodeGen[hNode[0]]) {
+            this._heapPop();
+        }
+        if (this._heapSize === 0) {
+            this.activeCount = 0;
+            return false;
+        }
+
+        const nextTime = hTime[0];
+        this.simTime = nextTime;
+        this.deltaCount++;
+
+        const numPrim = this.numPrimitives;
+        const pendingPull = this.nodePendingPull;
+        const behPending = this.behPending;
+        const batchNodes = this._batchNodes;
+        let batchCount = 0;
+
+        // Pop all valid events scheduled at this exact timestamp
+        while (this._heapSize > 0 && hTime[0] === nextTime) {
+            const nid = hNode[0];
+            const gen = hGen[0];
+            this._heapPop();
+            if (gen !== nodeGen[nid]) continue;
+
+            if (nid < numPrim) {
+                pendingPull[nid] = 255;
+            } else {
+                behPending[nid - numPrim] = 0;
+            }
+            this.activeCount--;
+            batchNodes[batchCount++] = nid;
+        }
+
+        const wires = this.wireState;
+        const nType = this.nodeType;
+        const nIn = this.nodeIn;
+        const nOut = this.nodeOut;
+        const pulls = this.nodePulls;
+        const pWire = this.pendingWireId;
+        const pDelta = this.pendingDelta;
+
+        let pendingCount = 0;
+
+        for (let i = 0; i < batchCount; i++) {
+            const nid = batchNodes[i];
+            if (nid < numPrim) {
+                const nextPull = wires[nIn[nid]] ^ nType[nid];
+                if (pulls[nid] !== nextPull) {
+                    pulls[nid] = nextPull;
+                    pWire[pendingCount] = nOut[nid];
+                    pDelta[pendingCount] = (nextPull << 1) - 1;
+                    pendingCount++;
+                }
+            } else {
+                const node = this.behavioralNodes[nid - numPrim];
+                node.emulate(wires, node.inWires, node.outBuf, node.state);
+
+                const outWires = node.outWires;
+                const outBuf = node.outBuf;
+                const outPulls = node.outPulls;
+                for (let k = 0; k < outWires.length; k++) {
+                    const outWid = outWires[k];
+                    if (outWid < 0) continue;
+                    const nextPull = outBuf[k] === 0 ? 1 : 0;
+                    if (outPulls[k] !== nextPull) {
+                        outPulls[k] = nextPull;
+                        pWire[pendingCount] = outWid;
+                        pDelta[pendingCount] = (nextPull << 1) - 1;
+                        pendingCount++;
+                    }
+                }
+            }
+        }
+
+        let dirtyCount = 0;
+        const lowCount = this.lowCount;
+        const isDirty = this.isWireDirty;
+        const dirtyWires = this.dirtyWires;
+
+        for (let i = 0; i < pendingCount; i++) {
+            const wid = pWire[i];
+            lowCount[wid] += pDelta[i];
+            if (isDirty[wid] === 0) {
+                isDirty[wid] = 1;
+                dirtyWires[dirtyCount++] = wid;
+            }
+        }
+
+        const offsets = this.fanoutOffsets;
+        const fanout = this.fanoutNodes;
+        let anyChanged = false;
+
+        for (let i = 0; i < dirtyCount; i++) {
+            const wid = dirtyWires[i];
+            isDirty[wid] = 0;
+
+            const nextState = lowCount[wid] === 0 ? 1 : 0;
+            if (wires[wid] !== nextState) {
+                wires[wid] = nextState;
+                anyChanged = true;
+
+                const start = offsets[wid];
+                const end = offsets[wid + 1];
+                for (let f = start; f < end; f++) {
+                    this._scheduleTimedNode(fanout[f]);
+                }
+            }
+        }
+
+        if (this.activeCount === 0) {
+            this._heapSize = 0;
+        }
+
+        return anyChanged;
+    }
+
     stepDelta() {
+        if (this.timedMode) {
+            return this._stepTimed();
+        }
+
         const activeCount = this.activeCount;
         if (activeCount === 0) return false;
 
@@ -442,6 +807,7 @@ export class SimEngine {
     propagate(maxIterations = 512) {
         if (this.activeCount === 0) {
             this.isOscillating = false;
+            this._burstActive = false;
             return 0;
         }
 
@@ -454,7 +820,11 @@ export class SimEngine {
         this._burstDeltas += steps;
         if (this.activeCount === 0) {
             this.lastSettleDeltas = this._burstDeltas;
+            this.lastSettleTimeNs = this.timedMode
+                ? Math.max(0, this.simTime - this._burstStartTime)
+                : 0;
             this._burstDeltas = 0;
+            this._burstActive = false;
             this.isOscillating = false;
         } else if (this._burstDeltas >= 64) {
             this.isOscillating = true;

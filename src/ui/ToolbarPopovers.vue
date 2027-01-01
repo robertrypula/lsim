@@ -1,5 +1,6 @@
 <script setup>
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
+import { DEFAULT_TIMING, clampDelayNs } from '../core/engine.js';
 
 const props = defineProps({
     openPopover: { type: String, default: null },
@@ -15,7 +16,72 @@ const emit = defineEmits([
     'setModuleLabelSize',
     'setCompLabelSide',
     'setCompLabelSize',
+    'setSimTimingMode',
+    'setGlobalDelay',
+    'applyTimingPreset',
 ]);
+
+const TIMING_PRESETS = [
+    {
+        id: 'dtl',
+        label: 'DTL Typical',
+        title: 'Realistic discrete BC337 + 4.7k pull-up (NPN 20/80 ns, Diode 5/15 ns)',
+        npnDelayHL: 20,
+        npnDelayLH: 80,
+        diodeDelayHL: 5,
+        diodeDelayLH: 15,
+    },
+    {
+        id: 'sym',
+        label: 'Symmetric',
+        title: 'Equal 10 ns rise and fall delays for both NPN and Diode',
+        npnDelayHL: 10,
+        npnDelayLH: 10,
+        diodeDelayHL: 10,
+        diodeDelayLH: 10,
+    },
+    {
+        id: 'slow-rise',
+        label: 'Slow Rise',
+        title: 'Heavy RC pull-up skew (NPN 10/120 ns, Diode 5/30 ns)',
+        npnDelayHL: 10,
+        npnDelayLH: 120,
+        diodeDelayHL: 5,
+        diodeDelayLH: 30,
+    },
+];
+
+const hasCustomDelays = computed(() =>
+    props.ui.npnDelayHL !== DEFAULT_TIMING.npnDelayHL ||
+    props.ui.npnDelayLH !== DEFAULT_TIMING.npnDelayLH ||
+    props.ui.diodeDelayHL !== DEFAULT_TIMING.diodeDelayHL ||
+    props.ui.diodeDelayLH !== DEFAULT_TIMING.diodeDelayLH
+);
+
+function delayStepSize(cur, dir) {
+    if (dir > 0) {
+        if (cur < 10) return 1;
+        if (cur < 100) return 5;
+        if (cur < 500) return 25;
+        return 100;
+    }
+    if (cur <= 10) return 1;
+    if (cur <= 100) return 5;
+    if (cur <= 500) return 25;
+    return 100;
+}
+
+function stepDelay(key, dir) {
+    const cur = Number(props.ui[key]) || 0;
+    const step = delayStepSize(cur, dir);
+    emit('setGlobalDelay', { key, value: clampDelayNs(cur + dir * step, cur) });
+}
+
+function commitDelayInput(key, raw) {
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return;
+    emit('setGlobalDelay', { key, value: clampDelayNs(n, DEFAULT_TIMING[key]) });
+}
 
 const MODULE_LABEL_ANCHORS = [
     { id: 'top-left', glyph: '↖', title: 'Top-Left' },
@@ -84,6 +150,122 @@ defineExpose({ containsTarget });
 
 <template>
     <Teleport to="body">
+        <div
+            v-if="openPopover === 'timing'"
+            ref="popoverElRef"
+            class="label-popover"
+            :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '264px' }"
+        >
+            <div class="pop-head">
+                <span class="pop-title">Propagation Delays (ns)</span>
+                <button
+                    v-if="hasCustomDelays"
+                    class="pop-reset"
+                    @click="emit('applyTimingPreset', TIMING_PRESETS[0])"
+                >
+                    Reset
+                </button>
+            </div>
+
+            <div v-if="ui.simTimingMode !== 'timed'" class="pop-mode-banner">
+                <span>Currently in Fast (Δ) mode.</span>
+                <button class="pop-reset" @click="emit('setSimTimingMode', 'timed')">Enable Timed</button>
+            </div>
+
+            <div class="pop-section">
+                <span class="pop-lbl">NPN Inverter</span>
+                <div class="delay-row">
+                    <span class="delay-dir">HIGH -&gt; LOW</span>
+                    <div class="pop-stepper compact">
+                        <button class="pop-step-btn" :disabled="ui.npnDelayHL <= 0" @click="stepDelay('npnDelayHL', -1)">−</button>
+                        <input
+                            class="pop-num-input"
+                            type="number"
+                            min="0"
+                            max="10000"
+                            :value="ui.npnDelayHL"
+                            @change="commitDelayInput('npnDelayHL', $event.target.value)"
+                        />
+                        <button class="pop-step-btn" :disabled="ui.npnDelayHL >= 10000" @click="stepDelay('npnDelayHL', 1)">+</button>
+                    </div>
+                </div>
+                <div class="delay-row">
+                    <span class="delay-dir">LOW -&gt; HIGH</span>
+                    <div class="pop-stepper compact">
+                        <button class="pop-step-btn" :disabled="ui.npnDelayLH <= 0" @click="stepDelay('npnDelayLH', -1)">−</button>
+                        <input
+                            class="pop-num-input"
+                            type="number"
+                            min="0"
+                            max="10000"
+                            :value="ui.npnDelayLH"
+                            @change="commitDelayInput('npnDelayLH', $event.target.value)"
+                        />
+                        <button class="pop-step-btn" :disabled="ui.npnDelayLH >= 10000" @click="stepDelay('npnDelayLH', 1)">+</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="pop-section">
+                <span class="pop-lbl">Diode</span>
+                <div class="delay-row">
+                    <span class="delay-dir">HIGH -&gt; LOW</span>
+                    <div class="pop-stepper compact">
+                        <button class="pop-step-btn" :disabled="ui.diodeDelayHL <= 0" @click="stepDelay('diodeDelayHL', -1)">−</button>
+                        <input
+                            class="pop-num-input"
+                            type="number"
+                            min="0"
+                            max="10000"
+                            :value="ui.diodeDelayHL"
+                            @change="commitDelayInput('diodeDelayHL', $event.target.value)"
+                        />
+                        <button class="pop-step-btn" :disabled="ui.diodeDelayHL >= 10000" @click="stepDelay('diodeDelayHL', 1)">+</button>
+                    </div>
+                </div>
+                <div class="delay-row">
+                    <span class="delay-dir">LOW -&gt; HIGH</span>
+                    <div class="pop-stepper compact">
+                        <button class="pop-step-btn" :disabled="ui.diodeDelayLH <= 0" @click="stepDelay('diodeDelayLH', -1)">−</button>
+                        <input
+                            class="pop-num-input"
+                            type="number"
+                            min="0"
+                            max="10000"
+                            :value="ui.diodeDelayLH"
+                            @change="commitDelayInput('diodeDelayLH', $event.target.value)"
+                        />
+                        <button class="pop-step-btn" :disabled="ui.diodeDelayLH >= 10000" @click="stepDelay('diodeDelayLH', 1)">+</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="pop-section">
+                <span class="pop-lbl">Presets</span>
+                <div class="pop-tri">
+                    <button
+                        v-for="p in TIMING_PRESETS"
+                        :key="p.id"
+                        class="btn"
+                        :class="{
+                            active:
+                                ui.npnDelayHL === p.npnDelayHL &&
+                                ui.npnDelayLH === p.npnDelayLH &&
+                                ui.diodeDelayHL === p.diodeDelayHL &&
+                                ui.diodeDelayLH === p.diodeDelayLH,
+                        }"
+                        :title="p.title"
+                        @click="emit('applyTimingPreset', p)"
+                    >
+                        {{ p.label }}
+                    </button>
+                </div>
+                <span class="pop-note">
+                    Per-component overrides available in the Inspector for any Diode or NPN Inverter.
+                </span>
+            </div>
+        </div>
+
         <div
             v-if="openPopover === 'xrayModules'"
             ref="popoverElRef"
@@ -402,5 +584,68 @@ defineExpose({ containsTarget });
     font-size: 10.5px;
     line-height: 1.35;
     color: var(--muted);
+}
+.pop-mode-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 7px;
+    border-radius: 5px;
+    background: rgba(56, 189, 248, 0.08);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    font-size: 11px;
+    color: var(--muted);
+}
+.delay-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.delay-dir {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    color: #cbd5e1;
+    white-space: nowrap;
+}
+.pop-stepper.compact {
+    width: 124px;
+    height: 24px;
+    flex-shrink: 0;
+}
+.pop-stepper.compact .pop-step-btn {
+    width: 24px;
+    font-size: 13px;
+}
+.pop-num-input {
+    flex: 1;
+    min-width: 0;
+    width: 100%;
+    height: 100%;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text);
+    text-align: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    padding: 0 2px;
+    -moz-appearance: textfield;
+}
+.pop-num-input::-webkit-inner-spin-button,
+.pop-num-input::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+.pop-tri {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3px;
+}
+.pop-tri .btn {
+    height: 24px;
+    padding: 0 4px;
+    font-size: 10.5px;
 }
 </style>

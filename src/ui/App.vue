@@ -420,6 +420,9 @@ function handleImport(text) {
             @step-full-clock="controller.stepFullClock()"
             @set-sim-rate="(v) => controller.setSimRate(v)"
             @set-clock-hz="(v) => controller.setClockHz(v)"
+            @set-sim-timing-mode="(m) => controller.setSimTimingMode(m)"
+            @set-global-delay="({ key, value }) => controller.setGlobalDelay(key, value)"
+            @apply-timing-preset="(p) => controller.applyTimingPreset(p)"
             @reset-states="controller.resetSimulationStates()"
             @toggle-show-internals="controller.toggleShowInternals()"
             @set-xray-max-depth="(d) => controller.setXrayMaxDepth(d)"
@@ -744,6 +747,7 @@ function handleImport(text) {
                         @open-memory="(id) => controller.openMemoryDrawer(id)"
                         @fork-standard="(id) => controller.forkStandardModule(id)"
                         @focus-hotkey="(k) => controller.focusHotkeyOverride(k)"
+                        @set-sim-timing-mode="(m) => controller.setSimTimingMode(m)"
                         @close="closeMobileDrawers"
                     />
                 </div>

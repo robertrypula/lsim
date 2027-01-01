@@ -2,6 +2,23 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.28] - 2026-12-31
+
+### Added
+- **Dual-Mode Engine with Asymmetric Propagation Delays (`src/core/engine.js`, `src/core/compiler.js`):**
+  - Added two simulation timing modes: **`Fast (Δ)`** (original zero-overhead unit-delta engine for maximum CPU throughput) and **`Timed (ns)`** (event-driven TypedArray binary min-heap with inertial glitch rejection and `0-10000 ns` integer delays).
+  - Separate asymmetric **`HIGH -> LOW`** (`t_HL`) and **`LOW -> HIGH`** (`t_LH`) propagation delays for **NPN Inverters** (defaults `20 ns` / `80 ns`) and **Diodes** (defaults `5 ns` / `15 ns`).
+  - Tracks exact simulated elapsed time (`simTimeNs`) and critical-path burst settling time (`lastSettleTimeNs`) in Timed mode.
+- **Global Timing Controls & Presets (`src/ui/Toolbar.vue`, `src/ui/ToolbarPopovers.vue`, `src/core/controller/*`):**
+  - Added `Sim -> Timing` **`[Fast | Timed | ▾]`** control with a teleported **`Propagation Delays (ns)`** popover for global NPN and Diode `HIGH -> LOW` / `LOW -> HIGH` settings plus quick presets (`DTL Typical`, `Symmetric`, `Slow Rise`).
+  - Added a clickable **`TIMED`** indicator pill in the top status bar whenever Timed mode is active, and persisted all timing settings in project JSON (`lsim_project_v10`).
+- **Per-Component Delay Overrides (`src/ui/Inspector.vue`, `src/core/controller/selection.js`):**
+  - Added chain-link **`Delay HIGH -> LOW (ns)`** and **`Delay LOW -> HIGH (ns)`** `InheritField` overrides (with auto-unlink, editable numeric inputs, and steppers) for both `DIODE` and `INVERTER` components, plus a 1-click `Enable Timed` shortcut when inspecting delays in Fast mode.
+- **Timing Telemetry (`src/ui/EngineStatsDock.vue`, `src/core/controller/ui-snapshot.js`):**
+  - Added `Timing` mode indicator, `Sim Time` readout (`ns` / `us` / `ms` / `s`), and `Last Settle` duration (`N Δ (X ns)`) in Engine Stats when Timed mode is active.
+
+---
+
 ## [0.10.27] - 2026-12-31
 
 ### Fixed

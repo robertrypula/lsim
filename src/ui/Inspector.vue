@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue';
 import { DISPLAY_COLOR_LIST, MIN_PRIM_SCALE, MAX_PRIM_SCALE, normalizePrimScale } from '../core/model.js';
+import { DEFAULT_TIMING, clampDelayNs } from '../core/engine.js';
 import {
     MIN_MODULE_SCALE_SHIFT,
     MAX_MODULE_SCALE_SHIFT,
@@ -22,7 +23,7 @@ const props = defineProps({
     mobile: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(['updateComp', 'rotate', 'flip', 'reverseDiode', 'duplicate', 'delete', 'openModule', 'openMemory', 'forkStandard', 'focusHotkey', 'close']);
+const emit = defineEmits(['updateComp', 'rotate', 'flip', 'reverseDiode', 'duplicate', 'delete', 'openModule', 'openMemory', 'forkStandard', 'focusHotkey', 'setSimTimingMode', 'close']);
 
 const netlifyDeploy = isNetlifyDeploy();
 const scrollRef = ref(null);
@@ -175,6 +176,59 @@ function toggleScaleTagInherit() {
 
 function toggleFxInherit() {
     emit('updateComp', { fxMode: isFxOverridden.value ? 'inherit' : effectiveFxMode.value });
+}
+
+const isDelayHLOverridden = computed(() => {
+    const v = props.ui.selectedComponent?.delayHL;
+    return v !== null && v !== undefined && Number.isFinite(Number(v));
+});
+
+const isDelayLHOverridden = computed(() => {
+    const v = props.ui.selectedComponent?.delayLH;
+    return v !== null && v !== undefined && Number.isFinite(Number(v));
+});
+
+const effectiveDelayHL = computed(() => {
+    const c = props.ui.selectedComponent;
+    if (!c) return 0;
+    if (isDelayHLOverridden.value) return Number(c.delayHL);
+    return c.moduleId === 'DIODE'
+        ? (props.ui.diodeDelayHL ?? DEFAULT_TIMING.diodeDelayHL)
+        : (props.ui.npnDelayHL ?? DEFAULT_TIMING.npnDelayHL);
+});
+
+const effectiveDelayLH = computed(() => {
+    const c = props.ui.selectedComponent;
+    if (!c) return 0;
+    if (isDelayLHOverridden.value) return Number(c.delayLH);
+    return c.moduleId === 'DIODE'
+        ? (props.ui.diodeDelayLH ?? DEFAULT_TIMING.diodeDelayLH)
+        : (props.ui.npnDelayLH ?? DEFAULT_TIMING.npnDelayLH);
+});
+
+function toggleDelayHLInherit() {
+    emit('updateComp', { delayHL: isDelayHLOverridden.value ? null : effectiveDelayHL.value });
+}
+
+function toggleDelayLHInherit() {
+    emit('updateComp', { delayLH: isDelayLHOverridden.value ? null : effectiveDelayLH.value });
+}
+
+function stepCompDelay(field, dir) {
+    const cur = field === 'delayHL' ? effectiveDelayHL.value : effectiveDelayLH.value;
+    let step;
+    if (dir > 0) {
+        step = cur < 10 ? 1 : cur < 100 ? 5 : cur < 500 ? 25 : 100;
+    } else {
+        step = cur <= 10 ? 1 : cur <= 100 ? 5 : cur <= 500 ? 25 : 100;
+    }
+    emit('updateComp', { [field]: clampDelayNs(cur + dir * step, cur) });
+}
+
+function commitCompDelay(field, raw) {
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return;
+    emit('updateComp', { [field]: clampDelayNs(n, 0) });
 }
 
 
@@ -762,25 +816,69 @@ function resetDims() {
                     </InheritField>
                 </template>
 
-                <!-- Activity (DIODE, INVERTER) -->
-                <InheritField
-                    v-if="isCenteredSymPrim"
-                    label="Activity"
-                    :inherited="!isFxOverridden"
-                    @toggle="toggleFxInherit"
-                >
-                    <div class="tri-grid">
-                        <button
-                            v-for="m in FX_MODES"
-                            :key="m.value"
-                            class="btn"
-                            :class="{ active: effectiveFxMode === m.value }"
-                            @click="emit('updateComp', { fxMode: m.value })"
-                        >
-                            {{ m.label }}
-                        </button>
+                <!-- Propagation Delays & Activity (DIODE, INVERTER) -->
+                <template v-if="isCenteredSymPrim">
+                    <InheritField
+                        label="Delay HIGH -> LOW (ns)"
+                        :inherited="!isDelayHLOverridden"
+                        @toggle="toggleDelayHLInherit"
+                    >
+                        <div class="stepper">
+                            <button class="step-btn" :disabled="effectiveDelayHL <= 0" @click="stepCompDelay('delayHL', -1)">−</button>
+                            <input
+                                class="step-num-input"
+                                type="number"
+                                min="0"
+                                max="10000"
+                                :value="effectiveDelayHL"
+                                @change="commitCompDelay('delayHL', $event.target.value)"
+                            />
+                            <button class="step-btn" :disabled="effectiveDelayHL >= 10000" @click="stepCompDelay('delayHL', 1)">+</button>
+                        </div>
+                    </InheritField>
+
+                    <InheritField
+                        label="Delay LOW -> HIGH (ns)"
+                        :inherited="!isDelayLHOverridden"
+                        @toggle="toggleDelayLHInherit"
+                    >
+                        <div class="stepper">
+                            <button class="step-btn" :disabled="effectiveDelayLH <= 0" @click="stepCompDelay('delayLH', -1)">−</button>
+                            <input
+                                class="step-num-input"
+                                type="number"
+                                min="0"
+                                max="10000"
+                                :value="effectiveDelayLH"
+                                @change="commitCompDelay('delayLH', $event.target.value)"
+                            />
+                            <button class="step-btn" :disabled="effectiveDelayLH >= 10000" @click="stepCompDelay('delayLH', 1)">+</button>
+                        </div>
+                    </InheritField>
+
+                    <div v-if="ui.simTimingMode !== 'timed'" class="timing-hint-row">
+                        <span class="tiny-hint">Delays apply in Timed mode.</span>
+                        <button class="link-btn" @click="emit('setSimTimingMode', 'timed')">Enable Timed</button>
                     </div>
-                </InheritField>
+
+                    <InheritField
+                        label="Activity"
+                        :inherited="!isFxOverridden"
+                        @toggle="toggleFxInherit"
+                    >
+                        <div class="tri-grid">
+                            <button
+                                v-for="m in FX_MODES"
+                                :key="m.value"
+                                class="btn"
+                                :class="{ active: effectiveFxMode === m.value }"
+                                @click="emit('updateComp', { fxMode: m.value })"
+                            >
+                                {{ m.label }}
+                            </button>
+                        </div>
+                    </InheritField>
+                </template>
 
                 <div v-if="ui.selectedComponent.moduleId === 'DIODE'" class="tiny-hint">
                     Drag blue pin handles to angle freely, or click-drag when placing a diode.
@@ -1178,6 +1276,32 @@ function resetDims() {
     text-align: center;
     font-family: monospace;
     font-size: 11px;
+}
+.step-num-input {
+    flex: 1;
+    min-width: 0;
+    width: 100%;
+    height: 24px;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text);
+    text-align: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    padding: 0 2px;
+    -moz-appearance: textfield;
+}
+.step-num-input::-webkit-inner-spin-button,
+.step-num-input::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+.timing-hint-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
 }
 .hotkey-row {
     display: flex;

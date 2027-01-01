@@ -1,6 +1,7 @@
 import { isPrimitive } from '../model.js';
 import { resolveModuleDef, wouldCreateCycle } from '../geometry.js';
 import { compileProject } from '../compiler.js';
+import { DEFAULT_TIMING, clampDelayNs } from '../engine.js';
 import { STANDARD_MODULES, isStandardModule } from '../../ics/index.js';
 import { persistenceMethods } from './persistence.js';
 import { clipboardMethods } from './clipboard.js';
@@ -83,6 +84,11 @@ export class SimulatorController {
         this.running = true;
         this.stepMode = 'delta';
         this.simRate = 100000; // Default fast; supports 0.5 Δ/s slow-motion up to MAX
+        this.simTimingMode = DEFAULT_TIMING.mode;
+        this.npnDelayHL = DEFAULT_TIMING.npnDelayHL;
+        this.npnDelayLH = DEFAULT_TIMING.npnDelayLH;
+        this.diodeDelayHL = DEFAULT_TIMING.diodeDelayHL;
+        this.diodeDelayLH = DEFAULT_TIMING.diodeDelayLH;
         this._deltaAccum = 0;
         this.clockHz = 2;      // 0 = Manual, >0 = target Hz, -1 = MAX (uncapped!)
         this._clockAccum = 0;
@@ -206,6 +212,13 @@ export class SimulatorController {
             behavioralStates: this.behavioralStates,
             portTestStates: this.standalonePortStates,
             prevWireStateByPos,
+            timing: {
+                mode: this.simTimingMode,
+                npnDelayHL: this.npnDelayHL,
+                npnDelayLH: this.npnDelayLH,
+                diodeDelayHL: this.diodeDelayHL,
+                diodeDelayLH: this.diodeDelayLH,
+            },
         });
 
         if (this.standalonePortStates.size > 0 && this.compilation?.standaloneInputPorts) {
@@ -405,6 +418,31 @@ export class SimulatorController {
             this._saveProject();
             this._emitUi();
         }
+    }
+
+    setSimTimingMode(mode) {
+        if (mode !== 'delta' && mode !== 'timed') return;
+        if (this.simTimingMode === mode) return;
+        this.simTimingMode = mode;
+        this.recompile({ warmRestart: true });
+    }
+
+    setGlobalDelay(key, val) {
+        const validKeys = ['npnDelayHL', 'npnDelayLH', 'diodeDelayHL', 'diodeDelayLH'];
+        if (!validKeys.includes(key)) return;
+        const clamped = clampDelayNs(val, DEFAULT_TIMING[key]);
+        if (this[key] === clamped) return;
+        this[key] = clamped;
+        this.recompile({ warmRestart: true });
+    }
+
+    applyTimingPreset(preset) {
+        if (!preset || typeof preset !== 'object') return;
+        if (preset.npnDelayHL !== undefined) this.npnDelayHL = clampDelayNs(preset.npnDelayHL, DEFAULT_TIMING.npnDelayHL);
+        if (preset.npnDelayLH !== undefined) this.npnDelayLH = clampDelayNs(preset.npnDelayLH, DEFAULT_TIMING.npnDelayLH);
+        if (preset.diodeDelayHL !== undefined) this.diodeDelayHL = clampDelayNs(preset.diodeDelayHL, DEFAULT_TIMING.diodeDelayHL);
+        if (preset.diodeDelayLH !== undefined) this.diodeDelayLH = clampDelayNs(preset.diodeDelayLH, DEFAULT_TIMING.diodeDelayLH);
+        this.recompile({ warmRestart: true });
     }
 }
 

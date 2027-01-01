@@ -12,6 +12,7 @@ import {
 } from '../geometry.js';
 import { clampDataBits, formatWord } from '../memory-format.js';
 import { STANDARD_MODULES } from '../../ics/index.js';
+import { clampDelayNs } from '../engine.js';
 
 export function createEmptySelection() {
     return {
@@ -227,6 +228,22 @@ export const selectionMethods = {
         }
         if (patch.scaleTagMode !== undefined) comp.scaleTagMode = patch.scaleTagMode;
         if (patch.fxMode !== undefined) comp.fxMode = patch.fxMode;
+        if (patch.delayHL !== undefined) {
+            if (patch.delayHL === null || patch.delayHL === 'inherit') {
+                delete comp.delayHL;
+            } else {
+                const n = Number(patch.delayHL);
+                if (Number.isFinite(n)) comp.delayHL = clampDelayNs(n, 0);
+            }
+        }
+        if (patch.delayLH !== undefined) {
+            if (patch.delayLH === null || patch.delayLH === 'inherit') {
+                delete comp.delayLH;
+            } else {
+                const n = Number(patch.delayLH);
+                if (Number.isFinite(n)) comp.delayLH = clampDelayNs(n, 0);
+            }
+        }
         if (patch.props) {
             const nextProps = { ...(comp.props || {}), ...patch.props };
             if (typeof nextProps.hotkey === 'string') {

@@ -1,6 +1,7 @@
 import { createBlankProject, createStarterProject } from '../model.js';
 import { resolveModuleDef } from '../geometry.js';
 import { STANDARD_MODULES } from '../../ics/index.js';
+import { DEFAULT_TIMING, clampDelayNs } from '../engine.js';
 
 const STORAGE_KEY = 'lsim_project_v10';
 
@@ -32,6 +33,11 @@ export const persistenceMethods = {
             stepMode: this.stepMode,
             clockHz: this.clockHz,
             simRate: this.simRate,
+            simTimingMode: this.simTimingMode,
+            npnDelayHL: this.npnDelayHL,
+            npnDelayLH: this.npnDelayLH,
+            diodeDelayHL: this.diodeDelayHL,
+            diodeDelayLH: this.diodeDelayLH,
             gridSnap: this.gridSnap,
             busLanes: this.busLanes,
             busPitch: this.busPitch,
@@ -70,6 +76,21 @@ export const persistenceMethods = {
         if (Number.isFinite(Number(s.simRate)) && Number(s.simRate) > 0) {
             this.simRate = Math.max(0.25, Math.min(10000000, Number(s.simRate)));
             this._deltaAccum = 0;
+        }
+        if (s.simTimingMode === 'delta' || s.simTimingMode === 'timed') {
+            this.simTimingMode = s.simTimingMode;
+        }
+        if (Number.isFinite(Number(s.npnDelayHL))) {
+            this.npnDelayHL = clampDelayNs(s.npnDelayHL, DEFAULT_TIMING.npnDelayHL);
+        }
+        if (Number.isFinite(Number(s.npnDelayLH))) {
+            this.npnDelayLH = clampDelayNs(s.npnDelayLH, DEFAULT_TIMING.npnDelayLH);
+        }
+        if (Number.isFinite(Number(s.diodeDelayHL))) {
+            this.diodeDelayHL = clampDelayNs(s.diodeDelayHL, DEFAULT_TIMING.diodeDelayHL);
+        }
+        if (Number.isFinite(Number(s.diodeDelayLH))) {
+            this.diodeDelayLH = clampDelayNs(s.diodeDelayLH, DEFAULT_TIMING.diodeDelayLH);
         }
         if (Number.isFinite(Number(s.gridSnap)) && Number(s.gridSnap) >= 1) {
             this.gridSnap = Math.max(1, Math.min(16, Math.round(Number(s.gridSnap))));
