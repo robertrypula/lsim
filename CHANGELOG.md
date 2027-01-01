@@ -2,6 +2,15 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.50] - 2027-01-01
+
+### Changed
+- **Refined 2-Level Sidebar Nesting (`src/ui/Sidebar.vue`):**
+  - Replaced the vertical left guide line on second-level accordions with a subtle recessed dark surface (`inset` top depth shadow) and clean padding indentation, letting sub-header hover bars run full width cleanly.
+  - Added color-coded family micro-dots on second-level accordion headers (`DTL Logic`, `Inputs`, `Outputs`, `Memory`, `Schematic`, `Logic Gates`, `Latches & Flip-Flops`, `Standard ICs`) and a soft open-state header tint so level-1 vs. level-2 hierarchy reads naturally without extra borders.
+
+---
+
 ## [0.10.49] - 2027-01-01
 
 ### Added

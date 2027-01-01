@@ -318,10 +318,16 @@ defineExpose({ focusSearch });
                     </div>
 
                     <div v-if="isSectionOpen('primitivesRoot')" class="sub-sections">
-                        <div v-for="g in visiblePrimitiveGroups" :key="g.id" class="sub-section">
+                        <div
+                            v-for="g in visiblePrimitiveGroups"
+                            :key="g.id"
+                            class="sub-section"
+                            :class="{ 'is-open': isSectionOpen(g.id) }"
+                        >
                             <div class="section-head sub-head">
                                 <button class="section-toggle grow" @click="toggleSection(g.id)">
                                     <span class="chevron">{{ isSectionOpen(g.id) ? '▾' : '▸' }}</span>
+                                    <span class="sub-dot" :class="`dot-${g.id}`" aria-hidden="true"></span>
                                     <span class="section-title">{{ g.title }}</span>
                                     <span class="section-count">{{ g.items.length }}</span>
                                 </button>
@@ -365,7 +371,7 @@ defineExpose({ focusSearch });
                         <button class="btn tiny" title="Create new custom module" @click="emit('newModule')">+ New</button>
                     </div>
 
-                    <div v-if="isSectionOpen('myModules')" class="section-body">
+                    <div v-if="isSectionOpen('myModules')" class="section-body mod-body">
                         <div v-if="filteredCustomModules.length === 0" class="empty-hint">
                             No custom modules yet. Click <strong>+ New</strong> or fork any Built-in component below.
                         </div>
@@ -428,10 +434,15 @@ defineExpose({ focusSearch });
 
                     <div v-if="isSectionOpen('builtInRoot')" class="sub-sections">
                         <!-- Built-in Sub 1: Logic Gates -->
-                        <div v-if="!isSearching || filteredLogicGates.length > 0" class="sub-section">
+                        <div
+                            v-if="!isSearching || filteredLogicGates.length > 0"
+                            class="sub-section"
+                            :class="{ 'is-open': isSectionOpen('logicGates') }"
+                        >
                             <div class="section-head sub-head">
                                 <button class="section-toggle grow" @click="toggleSection('logicGates')">
                                     <span class="chevron">{{ isSectionOpen('logicGates') ? '▾' : '▸' }}</span>
+                                    <span class="sub-dot dot-gate" aria-hidden="true"></span>
                                     <span class="section-title">Logic Gates</span>
                                     <span class="section-count">{{ filteredLogicGates.length }}</span>
                                 </button>
@@ -499,10 +510,15 @@ defineExpose({ focusSearch });
                         </div>
 
                         <!-- Built-in Sub 2: Latches & Flip-Flops -->
-                        <div v-if="!isSearching || filteredFlipFlops.length > 0" class="sub-section">
+                        <div
+                            v-if="!isSearching || filteredFlipFlops.length > 0"
+                            class="sub-section"
+                            :class="{ 'is-open': isSectionOpen('flipFlops') }"
+                        >
                             <div class="section-head sub-head">
                                 <button class="section-toggle grow" @click="toggleSection('flipFlops')">
                                     <span class="chevron">{{ isSectionOpen('flipFlops') ? '▾' : '▸' }}</span>
+                                    <span class="sub-dot dot-ff" aria-hidden="true"></span>
                                     <span class="section-title">Latches &amp; Flip-Flops</span>
                                     <span class="section-count">{{ filteredFlipFlops.length }}</span>
                                 </button>
@@ -570,10 +586,15 @@ defineExpose({ focusSearch });
                         </div>
 
                         <!-- Built-in Sub 3: Standard ICs (Rectangular Multi-Bit Modules) -->
-                        <div v-if="!isSearching || filteredStandardIcs.length > 0" class="sub-section">
+                        <div
+                            v-if="!isSearching || filteredStandardIcs.length > 0"
+                            class="sub-section"
+                            :class="{ 'is-open': isSectionOpen('standardIcs') }"
+                        >
                             <div class="section-head sub-head">
                                 <button class="section-toggle grow" @click="toggleSection('standardIcs')">
                                     <span class="chevron">{{ isSectionOpen('standardIcs') ? '▾' : '▸' }}</span>
+                                    <span class="sub-dot dot-std" aria-hidden="true"></span>
                                     <span class="section-title">Standard ICs</span>
                                     <span class="section-count">{{ filteredStandardIcs.length }}</span>
                                 </button>
@@ -766,40 +787,44 @@ defineExpose({ focusSearch });
     gap: 6px;
     min-height: 31px;
     padding: 3px 8px;
-    background: rgba(15, 23, 42, 0.65);
-    border-left: 2px solid rgba(148, 163, 184, 0.45);
+    background: linear-gradient(180deg, rgba(24, 35, 58, 0.92), rgba(15, 23, 42, 0.88));
+    border-left: 2px solid rgba(74, 222, 128, 0.65);
     transition: background 0.12s;
 }
 .root-head:hover {
-    background: rgba(30, 41, 59, 0.78);
+    background: linear-gradient(180deg, rgba(30, 44, 72, 0.96), rgba(20, 31, 54, 0.94));
 }
 .root-head-mod {
-    border-left-color: rgba(196, 181, 253, 0.7);
+    border-left-color: rgba(196, 181, 253, 0.78);
 }
 .root-head-builtin {
-    border-left-color: rgba(56, 189, 248, 0.7);
+    border-left-color: rgba(56, 189, 248, 0.78);
 }
 .root-title {
     font-size: 10.5px;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.7px;
-    color: #cbd5e1;
+    color: #e2e8f0;
 }
+/* Recessed nested tray for second-level groups (depth via surface tone + inset shadow, no harsh line) */
 .sub-sections {
     display: flex;
     flex-direction: column;
-    padding-left: 6px;
-    border-left: 1px solid rgba(51, 65, 85, 0.45);
-    margin-left: 7px;
+    background: rgba(9, 14, 26, 0.44);
+    box-shadow: inset 0 5px 8px -5px rgba(2, 6, 23, 0.78);
 }
 .sub-section {
     display: flex;
     flex-direction: column;
-    border-top: 1px solid rgba(51, 65, 85, 0.4);
+    border-top: 1px solid rgba(30, 41, 59, 0.82);
+    transition: background 0.14s;
 }
 .sub-section:first-child {
     border-top: none;
+}
+.sub-section.is-open {
+    background: rgba(15, 23, 42, 0.34);
 }
 .section-head {
     display: flex;
@@ -807,18 +832,71 @@ defineExpose({ focusSearch });
     justify-content: space-between;
     gap: 6px;
     min-height: 27px;
-    padding: 2px 7px 2px 4px;
+    padding: 2px 8px 2px 15px;
     background: transparent;
-    transition: background 0.12s;
+    transition: background 0.12s, color 0.12s;
 }
-.section-head:hover {
-    background: rgba(30, 41, 59, 0.48);
+.sub-section.is-open > .sub-head {
+    background: rgba(30, 41, 59, 0.28);
+}
+.section-head:hover,
+.sub-section.is-open > .sub-head:hover {
+    background: rgba(30, 41, 59, 0.56);
+}
+.sub-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 999px;
+    flex-shrink: 0;
+    opacity: 0.78;
+    transition: opacity 0.12s, transform 0.12s;
+}
+.sub-section.is-open .sub-dot,
+.section-head:hover .sub-dot {
+    opacity: 1;
+}
+.dot-logic {
+    background: #4ade80;
+    box-shadow: 0 0 5px rgba(74, 222, 128, 0.45);
+}
+.dot-inputs {
+    background: #38bdf8;
+    box-shadow: 0 0 5px rgba(56, 189, 248, 0.45);
+}
+.dot-outputs {
+    background: #34d399;
+    box-shadow: 0 0 5px rgba(52, 211, 153, 0.45);
+}
+.dot-mem {
+    background: #c4b5fd;
+    box-shadow: 0 0 5px rgba(196, 181, 253, 0.45);
+}
+.dot-schematic {
+    background: #fde68a;
+    box-shadow: 0 0 5px rgba(253, 230, 138, 0.45);
+}
+.dot-gate {
+    background: #7dd3fc;
+    box-shadow: 0 0 5px rgba(125, 211, 252, 0.45);
+}
+.dot-ff {
+    background: #a5b4fc;
+    box-shadow: 0 0 5px rgba(165, 180, 252, 0.5);
+}
+.dot-std {
+    background: #38bdf8;
+    box-shadow: 0 0 5px rgba(56, 189, 248, 0.45);
 }
 .section-body {
     display: flex;
     flex-direction: column;
     gap: 4px;
-    padding: 3px 7px 8px 6px;
+    padding: 4px 8px 9px 15px;
+}
+.section-body.mod-body {
+    padding: 6px 8px 9px 10px;
+    background: rgba(9, 14, 26, 0.36);
+    box-shadow: inset 0 5px 8px -5px rgba(2, 6, 23, 0.72);
 }
 .section-toggle {
     background: transparent;
