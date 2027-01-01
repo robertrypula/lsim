@@ -62,6 +62,8 @@ export class SimEngine {
         // Timed-mode per-node asymmetric delays & inertial scheduling tables
         this.nodeDelayHL = new Uint16Array(0);
         this.nodeDelayLH = new Uint16Array(0);
+        this.nodeSchedStart = new Float64Array(0);
+        this.nodeSchedEnd = new Float64Array(0);
         this.nodePendingPull = new Uint8Array(0);
         this.behPending = new Uint8Array(0);
         this.nodeGen = new Uint32Array(0);
@@ -197,6 +199,8 @@ export class SimEngine {
         if (this.timedMode) {
             this.nodeDelayHL = new Uint16Array(numPrimitives);
             this.nodeDelayLH = new Uint16Array(numPrimitives);
+            this.nodeSchedStart = new Float64Array(numPrimitives);
+            this.nodeSchedEnd = new Float64Array(numPrimitives);
             this.nodePendingPull = new Uint8Array(numPrimitives);
             this.nodePendingPull.fill(255);
             this.behPending = new Uint8Array(numBehavioral);
@@ -211,6 +215,8 @@ export class SimEngine {
         } else {
             this.nodeDelayHL = new Uint16Array(0);
             this.nodeDelayLH = new Uint16Array(0);
+            this.nodeSchedStart = new Float64Array(0);
+            this.nodeSchedEnd = new Float64Array(0);
             this.nodePendingPull = new Uint8Array(0);
             this.behPending = new Uint8Array(0);
             this.nodeGen = new Uint32Array(0);
@@ -499,6 +505,8 @@ export class SimEngine {
                 this._burstStartTime = this.simTime;
             }
             this.nodePendingPull[nid] = targetPull;
+            this.nodeSchedStart[nid] = this.simTime;
+            this.nodeSchedEnd[nid] = this.simTime + delay;
             const gen = (this.nodeGen[nid] + 1) >>> 0;
             this.nodeGen[nid] = gen;
             this.activeCount++;
@@ -823,6 +831,78 @@ export class SimEngine {
             this.lastSettleTimeNs = this.timedMode
                 ? Math.max(0, this.simTime - this._burstStartTime)
                 : 0;
+            this._burstDeltas = 0;
+            this._burstActive = false;
+            this.isOscillating = false;
+        } else if (this._burstDeltas >= 64) {
+            this.isOscillating = true;
+        }
+
+        return steps;
+    }
+
+    getPrimitiveConductionLevel(nid) {
+        if (nid < 0 || nid >= this.numPrimitives) {
+            return { stateOn: false, level: 0, transitioning: false };
+        }
+        const stateOn = this.nodePulls[nid] === 1;
+        if (!this.timedMode) {
+            return { stateOn, level: stateOn ? 1 : 0, transitioning: false };
+        }
+        const pend = this.nodePendingPull[nid];
+        if (pend === 255) {
+            return { stateOn, level: stateOn ? 1 : 0, transitioning: false };
+        }
+        const start = this.nodeSchedStart[nid];
+        const end = this.nodeSchedEnd[nid];
+        const span = end - start;
+        const progress = span > 0
+            ? Math.max(0, Math.min(1, (this.simTime - start) / span))
+            : 1;
+        return {
+            stateOn,
+            level: pend === 1 ? progress : 1 - progress,
+            transitioning: true,
+        };
+    }
+
+    advanceTime(deltaNs, maxSteps = 1024) {
+        if (!this.timedMode) {
+            return this.propagate(maxSteps);
+        }
+        if (this.activeCount === 0) {
+            this.isOscillating = false;
+            this._burstActive = false;
+            return 0;
+        }
+
+        const targetTime = this.simTime + Math.max(0, Number(deltaNs) || 0);
+        const hTime = this._heapTime;
+        const hNode = this._heapNode;
+        const hGen = this._heapGen;
+        const nodeGen = this.nodeGen;
+
+        let steps = 0;
+        while (this.activeCount > 0 && steps < maxSteps) {
+            while (this._heapSize > 0 && hGen[0] !== nodeGen[hNode[0]]) {
+                this._heapPop();
+            }
+            if (this._heapSize === 0) {
+                this.activeCount = 0;
+                break;
+            }
+            if (hTime[0] > targetTime) {
+                this.simTime = targetTime;
+                break;
+            }
+            this._stepTimed();
+            steps++;
+        }
+
+        this._burstDeltas += steps;
+        if (this.activeCount === 0) {
+            this.lastSettleDeltas = this._burstDeltas;
+            this.lastSettleTimeNs = Math.max(0, this.simTime - this._burstStartTime);
             this._burstDeltas = 0;
             this._burstActive = false;
             this.isOscillating = false;

@@ -311,11 +311,14 @@ export function compileProject(
                         ? clampDelayNs(comp.delayLH, globalLH)
                         : globalLH;
                     pendingPrimitives.push({
+                        instancePath,
+                        compId: comp.id,
                         type: prim.nodeType,
                         inDsu: pinDsu[0],
                         outDsu: pinDsu[1],
                         delayHL,
                         delayLH,
+                        nodeId: -1,
                     });
                 }
             } else {
@@ -504,7 +507,7 @@ export function compileProject(
         if (p.type === NodeType.DIODE && floatingWires.has(inWid)) {
             continue;
         }
-        engine.addNode(p.type, inWid, outWid, p.delayHL, p.delayLH);
+        p.nodeId = engine.addNode(p.type, inWid, outWid, p.delayHL, p.delayLH);
         if (p.type === NodeType.DIODE) diodeCount++;
         else if (p.type === NodeType.INVERTER) inverterCount++;
     }
@@ -531,11 +534,19 @@ export function compileProject(
             moduleId: raw.moduleId,
             pointToEngineId,
             wireToEngineId,
+            compToPrimNodeId: new Map(),
             compToExtDriverId: new Map(),
             compToBehavioralIdx: new Map(),
             compToBehavioralState: new Map(),
             junctionDots: raw.junctionDots,
         });
+    }
+
+    for (const p of pendingPrimitives) {
+        if (p.nodeId >= 0) {
+            const view = instanceViews.get(p.instancePath);
+            if (view) view.compToPrimNodeId.set(p.compId, p.nodeId);
+        }
     }
 
     let romCount = 0;

@@ -48,7 +48,10 @@ export const simulationMethods = {
 
     stepHalfClock() {
         if (!this.compilation?.clocks?.length) return;
-        const slowManualWave = this.clockHz === 0 && this.running && this.simRate <= 60;
+        const isSmoothSlow = this.simTimingMode === 'timed'
+            ? this.timedSpeed > 0
+            : this.simRate <= 60;
+        const slowManualWave = this.clockHz === 0 && this.running && isSmoothSlow;
         if (!slowManualWave) {
             this.running = false;
         }
@@ -88,6 +91,14 @@ export const simulationMethods = {
         this._emitUi();
     },
 
+    setTimedSpeed(val) {
+        const n = Number(val);
+        if (!Number.isFinite(n)) return;
+        this.timedSpeed = n <= 0 ? -1 : Math.max(1, Math.min(1e9, n));
+        this._saveProject();
+        this._emitUi();
+    },
+
     setClockHz(val) {
         const n = Number(val);
         if (!Number.isFinite(n)) return;
@@ -116,7 +127,28 @@ export const simulationMethods = {
             const hasClocks = this.compilation.clocks.length > 0;
             const frameStart = performance.now();
 
-            if (hasClocks && this.clockHz !== 0 && this.simRate > 60) {
+            const useSmoothTimed = engine.timedMode && this.timedSpeed > 0;
+            const useFastInterleaved = hasClocks && this.clockHz !== 0 && (
+                engine.timedMode ? this.timedSpeed <= 0 : this.simRate > 60
+            );
+
+            if (useSmoothTimed) {
+                // Smooth real-time nanosecond progression for visual delay waves
+                if (hasClocks && this.clockHz > 0) {
+                    this._clockAccum += dt * this.clockHz * 2;
+                    if (this._clockAccum >= 1) {
+                        this._clockAccum %= 1;
+                        this._toggleClocksFast();
+                        this._syncClockPropsToModel();
+                    }
+                }
+                if (engine.activeCount > 0) {
+                    const steps = engine.advanceTime(dt * this.timedSpeed, 1024);
+                    this._deltasSinceStat += steps;
+                } else {
+                    engine.isOscillating = false;
+                }
+            } else if (useFastInterleaved) {
                 // High-speed interleaved clock + propagation mode (supports up to 100kHz+ & MAX!)
                 let targetHalfEdges;
                 if (this.clockHz < 0) {
@@ -163,7 +195,10 @@ export const simulationMethods = {
                     }
                 }
 
-                if (engine.activeCount > 0) {
+                if (engine.activeCount > 0 && engine.timedMode && this.timedSpeed <= 0) {
+                    const steps = engine.propagate(1024);
+                    this._deltasSinceStat += steps;
+                } else if (engine.activeCount > 0) {
                     this._deltaAccum += dt * this.simRate;
                     if (this._deltaAccum >= 1) {
                         const want = Math.floor(this._deltaAccum);

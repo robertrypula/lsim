@@ -216,6 +216,7 @@ export const uiSnapshotMethods = {
             stepMode: this.stepMode,
             simRate: this.simRate,
             simTimingMode: this.simTimingMode,
+            timedSpeed: this.timedSpeed,
             npnDelayHL: this.npnDelayHL,
             npnDelayLH: this.npnDelayLH,
             diodeDelayHL: this.diodeDelayHL,

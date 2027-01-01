@@ -32,6 +32,7 @@ const emit = defineEmits([
     'stepHalfClock',
     'stepFullClock',
     'setSimRate',
+    'setTimedSpeed',
     'setClockHz',
     'setSimTimingMode',
     'setGlobalDelay',
@@ -110,6 +111,18 @@ const SPEED_PRESETS = [
     { value: 5000000, label: 'MAX Δ/s' },
 ];
 
+const TIMED_SPEED_PRESETS = [
+    { value: 10, label: '10 ns/s (Ultra Slow)' },
+    { value: 25, label: '25 ns/s (Slow)' },
+    { value: 50, label: '50 ns/s (Wave)' },
+    { value: 100, label: '100 ns/s (Wave)' },
+    { value: 250, label: '250 ns/s' },
+    { value: 1000, label: '1 us/s' },
+    { value: 10000, label: '10 us/s' },
+    { value: 1000000, label: '1 ms/s' },
+    { value: -1, label: 'MAX (Instant)' },
+];
+
 const CLOCK_PRESETS = [
     { value: 0, label: 'Manual' },
     { value: 0.5, label: '0.5 Hz' },
@@ -163,13 +176,24 @@ const clockPillLabel = computed(() => {
 const clockPillLive = computed(() => props.ui.running && props.ui.clockHz !== 0);
 
 const deltaPillLabel = computed(() => {
+    if (props.ui.simTimingMode === 'timed') {
+        const ts = props.ui.timedSpeed;
+        if (ts <= 0) return 'MAX ns/s';
+        if (ts >= 1000000) return `${Math.round(ts / 1000000)} ms/s`;
+        if (ts >= 1000) return `${Math.round(ts / 1000)} us/s`;
+        return `${ts} ns/s`;
+    }
     const rate = props.ui.simRate;
     if (rate >= 5000000) return 'MAX Δ/s';
     if (rate >= 1000) return `${Math.round(rate / 1000)}k Δ/s`;
     return `${rate} Δ/s`;
 });
 
-const deltaPillSlow = computed(() => props.ui.simRate <= 60);
+const deltaPillSlow = computed(() =>
+    props.ui.simTimingMode === 'timed'
+        ? props.ui.timedSpeed > 0
+        : props.ui.simRate <= 60
+);
 
 watch(
     () => props.activeTab,
@@ -675,7 +699,28 @@ function handleFile(e) {
 
                         <div class="rgroup">
                             <span class="rgroup-lbl">Propagation</span>
-                            <label class="inline-field" title="Propagation speed (use 0.5-5 Δ/s for slow-motion wave stepping)">
+                            <label
+                                v-if="ui.simTimingMode === 'timed'"
+                                class="inline-field"
+                                title="Timed propagation speed in ns/s (use 10-250 ns/s to watch asymmetric delays animate smoothly)"
+                            >
+                                <span>Speed</span>
+                                <select
+                                    class="tb-select"
+                                    :class="{ 'pulse-ring': pulseSimTarget === 'speed' }"
+                                    :value="ui.timedSpeed"
+                                    @change="emit('setTimedSpeed', Number($event.target.value))"
+                                >
+                                    <option v-for="p in TIMED_SPEED_PRESETS" :key="p.value" :value="p.value">
+                                        {{ p.label }}
+                                    </option>
+                                </select>
+                            </label>
+                            <label
+                                v-else
+                                class="inline-field"
+                                title="Propagation speed (use 0.5-5 Δ/s for slow-motion wave stepping)"
+                            >
                                 <span>Speed</span>
                                 <select
                                     class="tb-select"

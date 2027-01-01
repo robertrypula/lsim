@@ -85,6 +85,7 @@ export class SimulatorController {
         this.stepMode = 'delta';
         this.simRate = 100000; // Default fast; supports 0.5 Δ/s slow-motion up to MAX
         this.simTimingMode = DEFAULT_TIMING.mode;
+        this.timedSpeed = 100; // ns/s in Timed mode (-1 = MAX instant)
         this.npnDelayHL = DEFAULT_TIMING.npnDelayHL;
         this.npnDelayLH = DEFAULT_TIMING.npnDelayLH;
         this.diodeDelayHL = DEFAULT_TIMING.diodeDelayHL;

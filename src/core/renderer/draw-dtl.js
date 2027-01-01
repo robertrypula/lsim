@@ -149,6 +149,15 @@ export function drawMinimalGndRight(ctx, x, y, u) {
     ctx.stroke();
 }
 
+function getNodeConductionVisual(view, compilation, comp, fallbackOn) {
+    const engine = compilation?.engine;
+    const nid = view?.compToPrimNodeId?.get(comp.id);
+    if (!engine || nid === undefined) {
+        return { stateOn: fallbackOn, level: fallbackOn ? 1 : 0, transitioning: false };
+    }
+    return engine.getPrimitiveConductionLevel(nid);
+}
+
 export function drawFreeDiode(ctx, comp, opts) {
     const {
         compilation,
@@ -165,7 +174,13 @@ export function drawFreeDiode(ctx, comp, opts) {
     const inInfo = getPointNetInfo(view, compilation, comp.x, comp.y);
     const outInfo = getPointNetInfo(view, compilation, comp.x2, comp.y2);
     const hasErr = inInfo.isError || outInfo.isError;
-    const conducting = !hasErr && !inInfo.isFloating && inInfo.val === 0 && !outInfo.isFloating;
+    const rawConducting = !hasErr && !inInfo.isFloating && inInfo.val === 0 && !outInfo.isFloating;
+    const cond = hasErr
+        ? { stateOn: false, level: 0, transitioning: false }
+        : getNodeConductionVisual(view, compilation, comp, rawConducting);
+    const conducting = cond.stateOn;
+    const condLevel = cond.level;
+    const transitioning = cond.transitioning;
     const fx = (comp.fxMode && comp.fxMode !== 'inherit') ? comp.fxMode : (transistorFx || 'pulse');
 
     const pulse = (fx === 'pulse' && view)
@@ -221,6 +236,9 @@ export function drawFreeDiode(ctx, comp, opts) {
         fillStyle = pulse.toActive
             ? `rgba(34, 197, 94, ${(0.24 + pulse.alpha * 0.34).toFixed(3)})`
             : `rgba(56, 189, 248, ${(pulse.alpha * 0.32).toFixed(3)})`;
+    } else if (transitioning) {
+        const gAlpha = (condLevel * (fx === 'off' ? 0.14 : 0.22)).toFixed(3);
+        fillStyle = `rgba(34, 197, 94, ${gAlpha})`;
     } else if (conducting) {
         fillStyle = fx === 'off' ? 'rgba(34, 197, 94, 0.14)' : 'rgba(34, 197, 94, 0.22)';
     }
@@ -242,7 +260,23 @@ export function drawFreeDiode(ctx, comp, opts) {
     ctx.fill();
     ctx.stroke();
 
-    if ((fx === 'conduction' || fx === 'pulse') && conducting && !hasErr) {
+    if (transitioning && !hasErr) {
+        const wFrac = Math.max(0.06, condLevel);
+        ctx.fillStyle = `rgba(56, 189, 248, ${(0.22 + condLevel * 0.46).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.moveTo(b * 0.88, -b * 0.88 * wFrac);
+        ctx.lineTo(b * 0.88, b * 0.88 * wFrac);
+        ctx.lineTo(-b * 0.78, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = `rgba(125, 211, 252, ${(0.45 + condLevel * 0.45).toFixed(3)})`;
+        ctx.lineWidth = Math.max(1.0, b * (0.08 + condLevel * 0.14));
+        ctx.beginPath();
+        ctx.moveTo(b * 0.75, 0);
+        ctx.lineTo(-b * 0.56, 0);
+        ctx.stroke();
+    } else if ((fx === 'conduction' || fx === 'pulse') && conducting && !hasErr) {
         ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
         ctx.lineWidth = Math.max(1.1, b * 0.15);
         ctx.beginPath();
@@ -290,6 +324,7 @@ export function drawFreeDiode(ctx, comp, opts) {
 
 export function drawDiode(ctx, comp, env) {
     const {
+        compilation,
         view,
         gs,
         effectiveGridPx,
@@ -305,7 +340,13 @@ export function drawDiode(ctx, comp, env) {
     const inInfo = pinInfos[0];
     const outInfo = pinInfos[1];
     const hasErr = inInfo.isError || outInfo.isError;
-    const conducting = !hasErr && !inInfo.isFloating && inInfo.val === 0 && !outInfo.isFloating;
+    const rawConducting = !hasErr && !inInfo.isFloating && inInfo.val === 0 && !outInfo.isFloating;
+    const cond = hasErr
+        ? { stateOn: false, level: 0, transitioning: false }
+        : getNodeConductionVisual(view, compilation, comp, rawConducting);
+    const conducting = cond.stateOn;
+    const condLevel = cond.level;
+    const transitioning = cond.transitioning;
 
     const halfW = (layout.halfX || 4) * gs;
     const halfH = (layout.halfY || 2) * gs;
@@ -355,6 +396,9 @@ export function drawDiode(ctx, comp, env) {
         fillStyle = pulse.toActive
             ? `rgba(34, 197, 94, ${(0.24 + pulse.alpha * 0.34).toFixed(3)})`
             : `rgba(56, 189, 248, ${(pulse.alpha * 0.32).toFixed(3)})`;
+    } else if (transitioning) {
+        const gAlpha = (condLevel * (fx === 'off' ? 0.14 : 0.22)).toFixed(3);
+        fillStyle = `rgba(34, 197, 94, ${gAlpha})`;
     } else if (conducting) {
         fillStyle = fx === 'off' ? 'rgba(34, 197, 94, 0.14)' : 'rgba(34, 197, 94, 0.22)';
     }
@@ -376,7 +420,23 @@ export function drawDiode(ctx, comp, env) {
     ctx.fill();
     ctx.stroke();
 
-    if ((fx === 'conduction' || fx === 'pulse') && conducting && !hasErr) {
+    if (transitioning && !hasErr) {
+        const wFrac = Math.max(0.06, condLevel);
+        ctx.fillStyle = `rgba(56, 189, 248, ${(0.22 + condLevel * 0.46).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.moveTo(b * 0.88, -b * 0.88 * wFrac);
+        ctx.lineTo(b * 0.88, b * 0.88 * wFrac);
+        ctx.lineTo(-b * 0.78, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = `rgba(125, 211, 252, ${(0.45 + condLevel * 0.45).toFixed(3)})`;
+        ctx.lineWidth = Math.max(1.0, b * (0.08 + condLevel * 0.14));
+        ctx.beginPath();
+        ctx.moveTo(b * 0.75, 0);
+        ctx.lineTo(-b * 0.56, 0);
+        ctx.stroke();
+    } else if ((fx === 'conduction' || fx === 'pulse') && conducting && !hasErr) {
         ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
         ctx.lineWidth = Math.max(1.2, b * 0.15);
         ctx.beginPath();
@@ -410,6 +470,7 @@ export function drawDiode(ctx, comp, env) {
 
 export function drawInverter(ctx, comp, env) {
     const {
+        compilation,
         view,
         gs,
         effectiveGridPx,
@@ -425,7 +486,12 @@ export function drawInverter(ctx, comp, env) {
     const inInfo = pinInfos[0];
     const outInfo = pinInfos[1];
     const hasErr = inInfo.isError || outInfo.isError;
-    const on = inInfo.val === 1;
+    const cond = hasErr
+        ? { stateOn: false, level: 0, transitioning: false }
+        : getNodeConductionVisual(view, compilation, comp, inInfo.val === 1);
+    const on = cond.stateOn;
+    const condLevel = cond.level;
+    const transitioning = cond.transitioning;
 
     const halfW = (layout.halfX || 4) * gs;
     const halfH = (layout.halfY || 4.4) * gs;
@@ -598,26 +664,63 @@ export function drawInverter(ctx, comp, env) {
 
     // Transistor circle
     const bodyAlpha = fx === 'off' ? 0.14 : 0.22;
-    ctx.fillStyle = pulse.alpha > 0 && !hasErr
-        ? (pulse.toActive
-            ? `rgba(34, 197, 94, ${(0.24 + pulse.alpha * 0.34).toFixed(3)})`
-            : `rgba(56, 189, 248, ${(pulse.alpha * 0.32).toFixed(3)})`)
-        : on
-            ? `rgba(34, 197, 94, ${bodyAlpha})`
-            : '#1e293b';
-    ctx.strokeStyle = hasErr
-        ? COLOR_ERROR
-        : on
-            ? COLOR_HIGH
-            : COLOR_STROKE;
-    ctx.lineWidth = on && fx !== 'off' ? Math.max(1.4, r * 0.15) : Math.max(1.2, r * 0.13);
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fillStyle = '#1e293b';
     ctx.fill();
+
+    if (pulse.alpha > 0 && !hasErr) {
+        ctx.fillStyle = pulse.toActive
+            ? `rgba(34, 197, 94, ${(0.24 + pulse.alpha * 0.34).toFixed(3)})`
+            : `rgba(56, 189, 248, ${(pulse.alpha * 0.32).toFixed(3)})`;
+        ctx.fill();
+    } else if (transitioning && !hasErr) {
+        ctx.fillStyle = `rgba(34, 197, 94, ${(condLevel * bodyAlpha).toFixed(3)})`;
+        ctx.fill();
+    } else if (on && !hasErr) {
+        ctx.fillStyle = `rgba(34, 197, 94, ${bodyAlpha})`;
+        ctx.fill();
+    }
+
+    ctx.strokeStyle = hasErr
+        ? COLOR_ERROR
+        : transitioning
+            ? COLOR_ACCENT
+            : on
+                ? COLOR_HIGH
+                : COLOR_STROKE;
+    ctx.lineWidth = (on || transitioning) && fx !== 'off' ? Math.max(1.4, r * 0.15) : Math.max(1.2, r * 0.13);
     ctx.stroke();
 
-    // Subtle blue conduction hint along Collector -> Emitter path
-    if ((fx === 'conduction' || fx === 'pulse') && on && !hasErr) {
+    // Animated blue C-B-E conduction triangle when delay is elapsing, or steady conduction hint when ON
+    if (transitioning && !hasErr) {
+        const wFrac = Math.max(0.06, condLevel);
+        const midX = r * 0.65;
+        const midY = r * 0.085;
+        const halfDx = r * 0.1;
+        const halfDy = -r * 0.665;
+        const cX = midX + halfDx * wFrac;
+        const cY = midY + halfDy * wFrac;
+        const eX = midX - halfDx * wFrac;
+        const eY = midY - halfDy * wFrac;
+
+        ctx.fillStyle = `rgba(56, 189, 248, ${(0.22 + condLevel * 0.46).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.38, 0);
+        ctx.lineTo(cX, cY);
+        ctx.lineTo(eX, eY);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = `rgba(125, 211, 252, ${(0.45 + condLevel * 0.45).toFixed(3)})`;
+        ctx.lineWidth = Math.max(1.1, Math.min(2.8, r * (0.1 + condLevel * 0.16)));
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cX, cY);
+        ctx.lineTo(-r * 0.38, 0);
+        ctx.lineTo(eX, eY);
+        ctx.stroke();
+    } else if ((fx === 'conduction' || fx === 'pulse') && on && !hasErr) {
         ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
         ctx.lineWidth = Math.max(1.5, Math.min(2.6, r * 0.19));
         ctx.lineCap = 'round';

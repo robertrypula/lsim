@@ -34,6 +34,7 @@ export const persistenceMethods = {
             clockHz: this.clockHz,
             simRate: this.simRate,
             simTimingMode: this.simTimingMode,
+            timedSpeed: this.timedSpeed,
             npnDelayHL: this.npnDelayHL,
             npnDelayLH: this.npnDelayLH,
             diodeDelayHL: this.diodeDelayHL,
@@ -79,6 +80,10 @@ export const persistenceMethods = {
         }
         if (s.simTimingMode === 'delta' || s.simTimingMode === 'timed') {
             this.simTimingMode = s.simTimingMode;
+        }
+        if (Number.isFinite(Number(s.timedSpeed))) {
+            const tsVal = Number(s.timedSpeed);
+            this.timedSpeed = tsVal <= 0 ? -1 : Math.max(1, Math.min(1e9, tsVal));
         }
         if (Number.isFinite(Number(s.npnDelayHL))) {
             this.npnDelayHL = clampDelayNs(s.npnDelayHL, DEFAULT_TIMING.npnDelayHL);

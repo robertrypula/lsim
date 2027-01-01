@@ -45,7 +45,7 @@ function formatNs(ns) {
     if (v >= 1e9) return `${(v / 1e9).toFixed(2)} s`;
     if (v >= 1e6) return `${(v / 1e6).toFixed(2)} ms`;
     if (v >= 1e3) return `${(v / 1e3).toFixed(2)} us`;
-    return `${Math.round(v)} ns`;
+    return Math.abs(v - Math.round(v)) < 0.05 ? `${Math.round(v)} ns` : `${v.toFixed(1)} ns`;
 }
 </script>
 

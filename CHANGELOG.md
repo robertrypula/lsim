@@ -2,6 +2,18 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.29] - 2026-12-31
+
+### Added
+- **Live Animated Delay Visualization on NPN Inverters & Diodes (`src/core/engine.js`, `src/core/compiler.js`, `src/core/renderer/draw-dtl.js`):**
+  - Tracked per-node schedule intervals (`nodeSchedStart` / `nodeSchedEnd`) in Timed mode and mapped every primitive `DIODE` and `INVERTER` (including inside X-Rayed submodules) via `compToPrimNodeId` in `compiler.js`.
+  - Rendered an animated blue conduction triangle inside NPN Inverters (C-B-E wedge) and Diodes (inner triangle) whose width expands (`0 -> 100%`) as turn-ON (`HIGH -> LOW`) delay elapses and shrinks (`100% -> 0%`) as turn-OFF (`LOW -> HIGH`) delay elapses, firing the switch pulse ring right when the output transitions.
+- **Smooth `ns/s` Time-Stepping in Timed Mode (`src/core/engine.js`, `src/core/controller/*`, `src/ui/Toolbar.vue`, `src/ui/App.vue`, `src/ui/EngineStatsDock.vue`):**
+  - Added `SimEngine.advanceTime(deltaNs)` so Timed mode can advance simulated nanoseconds smoothly every 60 FPS frame between scheduled events, making asymmetric rise/fall delays and inertial glitch cancellations directly visible on canvas.
+  - Added `timedSpeed` presets (`10 ns/s` through `1 ms/s` plus `MAX (Instant)`, defaulting to `100 ns/s`) in the `Sim -> Propagation -> Speed` dropdown and top status pill when Timed mode is active, persisted in `lsim_project_v10`.
+
+---
+
 ## [0.10.28] - 2026-12-31
 
 ### Added
