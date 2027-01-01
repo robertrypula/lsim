@@ -14,20 +14,31 @@ const FF_BADGES = {
 
 function drawOverbarPinLabel(ctx, text, x, y, sx, sy, align, fontPx, hasBar) {
     ctx.font = `bold ${fontPx}px monospace`;
-    drawUprightText(ctx, text, x, y, sx, sy, align, 'middle');
-    if (hasBar) {
-        const w = ctx.measureText(text).width;
-        const barY = y - fontPx * 0.56 * sy;
-        const xStart = align === 'left' ? x : align === 'right' ? x - w : x - w / 2;
-        ctx.save();
-        ctx.strokeStyle = ctx.fillStyle;
-        ctx.lineWidth = Math.max(1.0, fontPx * 0.11);
-        ctx.beginPath();
-        ctx.moveTo(xStart, barY);
-        ctx.lineTo(xStart + w, barY);
-        ctx.stroke();
-        ctx.restore();
+    if (!hasBar) {
+        drawUprightText(ctx, text, x, y, sx, sy, align, 'middle');
+        return;
     }
+    ctx.save();
+    ctx.translate(x, y);
+    if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
+    let effAlign = align;
+    if (sx === -1) {
+        if (align === 'left') effAlign = 'right';
+        else if (align === 'right') effAlign = 'left';
+    }
+    ctx.textAlign = effAlign;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, 0, 0);
+    const w = ctx.measureText(text).width;
+    const xStart = effAlign === 'left' ? 0 : effAlign === 'right' ? -w : -w / 2;
+    const barY = -fontPx * 0.56;
+    ctx.strokeStyle = ctx.fillStyle;
+    ctx.lineWidth = Math.max(1.0, fontPx * 0.11);
+    ctx.beginPath();
+    ctx.moveTo(xStart, barY);
+    ctx.lineTo(xStart + w, barY);
+    ctx.stroke();
+    ctx.restore();
 }
 
 /**
@@ -191,22 +202,19 @@ export function drawFlipFlopSymbol(ctx, comp, mod, metrics, opts) {
             drawUprightText(ctx, badge, (bodyL + bodyR) / 2, (bodyTop + bodyBot) / 2, sx, sy, 'center', 'middle');
         }
 
-        // External / module label
+        // Module label (matches draw-gates.js Auto-top & inside/outside placement behavior)
         let labelDrawnInfo = null;
         if (effectiveShowLabel) {
             const customLabel = (comp.props?.label || '').trim();
             const title = customLabel || mod.name;
-            const rawPos = (comp.labelPos && comp.labelPos !== 'inherit') ? comp.labelPos : moduleLabelPos;
-            const effPos = rawPos === 'auto' ? 'top' : rawPos;
-            const effPlace = (comp.labelPlacement && comp.labelPlacement !== 'inherit')
-                ? comp.labelPlacement
-                : (rawPos === 'auto' ? 'outside' : moduleLabelPlacement);
+            const effPos = (comp.labelPos && comp.labelPos !== 'inherit') ? comp.labelPos : moduleLabelPos;
+            const effPlace = (comp.labelPlacement && comp.labelPlacement !== 'inherit') ? comp.labelPlacement : moduleLabelPlacement;
             const fontPx = Math.max(7, Math.round(resolveLabelSizeUnits(comp, moduleLabelSize) * gs));
-            labelDrawnInfo = drawModuleLabel(ctx, title, bw, bh, effPos, effPlace, fontPx, gs, sx, sy, false, isEmulated);
+            labelDrawnInfo = drawModuleLabel(ctx, title, bw, bh, effPos, effPlace, fontPx, gs, sx, sy, true, isEmulated);
         }
 
-        // Corner scale tag
-        if (effectiveShowScaleTag && metrics.shift !== 0 && bw >= 28 && bh >= 18) {
+        // Corner scale tag (only shown when resized away from default scale, matching draw-gates.js)
+        if (effectiveShowScaleTag && metrics.shift !== mod.defaultScaleShift && bw >= 28 && bh >= 18) {
             const scaleText = formatScaleMultiplier(metrics.scale);
             const tagFont = Math.max(7, Math.min(10, Math.round(gs * 0.9)));
             ctx.fillStyle = 'rgba(148, 163, 184, 0.78)';

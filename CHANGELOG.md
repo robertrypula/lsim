@@ -2,6 +2,18 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.51] - 2027-01-01
+
+### Fixed
+- **Proper Gear Icon for Module Settings (`src/ui/Sidebar.vue`):**
+  - Replaced the sun-like circle-and-rays settings SVG on custom module rows with a connected toothed gear/cog silhouette.
+- **Aligned Flip-Flops with Logic Gates for Symbols & X-Ray (`src/core/renderer/draw-module.js`, `src/core/renderer/draw-flipflops.js`, `src/ui/Toolbar.vue`, `src/ui/InspectorModulePanel.vue`):**
+  - Unified built-in Latches & Flip-Flops with Logic Gates under the View tab's **`Symbols`** control (`[ Symbol | Box | X-Ray | BG ]`) so `Symbol`, `Box`, `X-Ray`, and `BG` work identically across both gates and flip-flops, and X-Raying a parent module (such as a Register) preserves clean Flip-Flop symbols inside until `Symbols -> X-Ray` (or a per-instance override) is enabled.
+  - Fixed Inspector inheritance in `InspectorModulePanel.vue` so Flip-Flops inherit `X-Ray`, `X-Ray BG`, and `Symbol Style` from the global `Symbols` state instead of a hardcoded constant.
+  - Aligned `drawFlipFlopSymbol()` label placement (`drawModuleLabel`), default-scale badge suppression (`metrics.shift !== mod.defaultScaleShift`), and flipped overbar positioning (`flipX`/`flipY`) with `drawDistinctiveGate()`.
+
+---
+
 ## [0.10.50] - 2027-01-01
 
 ### Changed

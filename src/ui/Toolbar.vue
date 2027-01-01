@@ -346,7 +346,7 @@ function handleFile(e) {
             <button
                 class="btn rbtn"
                 :class="{ active: ui.showInternals || ui.showGateInternals }"
-                title="Toggle X-Ray view to inspect module and logic gate internals live"
+                title="Toggle X-Ray view to inspect module, flip-flop, and logic gate internals live"
                 @click="controller.toggleLockedXRay()"
             >
                 X-Ray
@@ -1062,12 +1062,12 @@ function handleFile(e) {
                         <div class="sep"></div>
 
                         <div class="rgroup">
-                            <span class="rgroup-lbl">Gates</span>
+                            <span class="rgroup-lbl">Symbols</span>
                             <div class="split-pair">
                                 <button
                                     class="btn rbtn pair-left"
                                     :class="{ active: !ui.showGateInternals && ui.showGateSymbols }"
-                                    title="Render built-in logic gates as standard gate symbols (overridable per gate)"
+                                    title="Render built-in logic gates, latches & flip-flops as schematic symbols (overridable per instance)"
                                     @click="controller.setGateDisplayMode('symbol')"
                                 >
                                     Symbol
@@ -1075,7 +1075,7 @@ function handleFile(e) {
                                 <button
                                     class="btn rbtn pair-mid"
                                     :class="{ active: !ui.showGateInternals && !ui.showGateSymbols }"
-                                    title="Render built-in logic gates as standard module boxes with pin labels (overridable per gate)"
+                                    title="Render built-in logic gates, latches & flip-flops as standard module boxes (overridable per instance)"
                                     @click="controller.setGateDisplayMode('box')"
                                 >
                                     Box
@@ -1083,7 +1083,7 @@ function handleFile(e) {
                                 <button
                                     class="btn rbtn pair-mid"
                                     :class="{ active: ui.showGateInternals }"
-                                    title="X-Ray built-in logic gates to inspect their discrete DTL diodes & NPNs (overridable per gate)"
+                                    title="X-Ray built-in logic gates, latches & flip-flops to inspect internal schematics (overridable per instance)"
                                     @click="controller.setGateDisplayMode('xray')"
                                 >
                                     X-Ray
@@ -1092,7 +1092,7 @@ function handleFile(e) {
                                     class="btn rbtn pair-right"
                                     :class="{ active: ui.showGateInternals && ui.showGateBg }"
                                     :disabled="!ui.showGateInternals"
-                                    title="Background fill inside X-Rayed logic gates (active when Gates X-Ray is on)"
+                                    title="Background fill inside X-Rayed gates, latches & flip-flops (active when Symbols X-Ray is on)"
                                     @click="controller.toggleShowGateBg()"
                                 >
                                     BG

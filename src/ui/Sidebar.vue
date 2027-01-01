@@ -410,9 +410,9 @@ defineExpose({ focusSearch });
                                     aria-label="Module settings"
                                     @click="emit('editModule', m)"
                                 >
-                                    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <circle cx="8" cy="8" r="2.2" />
-                                        <path d="M8 2v1.6M8 12.4V14M2 8h1.6M12.4 8H14M3.8 3.8l1.1 1.1M11.1 11.1l1.1 1.1M12.2 3.8l-1.1 1.1M4.9 11.1l-1.1 1.1" />
+                                    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <circle cx="8" cy="8" r="2.1" />
+                                        <path d="M6.8 1.9h2.4l.4 1.6a4.8 4.8 0 0 1 1.2.5l1.4-.9 1.7 1.7-.9 1.4c.2.4.4.8.5 1.2l1.6.4v2.4l-1.6.4a4.8 4.8 0 0 1-.5 1.2l.9 1.4-1.7 1.7-1.4-.9a4.8 4.8 0 0 1-1.2.5l-.4 1.6H6.8l-.4-1.6a4.8 4.8 0 0 1-1.2-.5l-1.4.9-1.7-1.7.9-1.4a4.8 4.8 0 0 1-.5-1.2l-1.6-.4V6.8l1.6-.4c.1-.4.3-.8.5-1.2l-.9-1.4 1.7-1.7 1.4.9c.4-.2.8-.4 1.2-.5l.4-1.6Z" />
                                     </svg>
                                 </button>
                             </div>

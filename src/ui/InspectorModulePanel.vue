@@ -25,10 +25,6 @@ const GATE_STYLE_OPTIONS = [
     { value: 'box', label: 'Box' },
 ];
 
-const isSelectedLogicGate = computed(() =>
-    !props.ui.selectedComponent?.isPrimitive && !!props.ui.selectedModuleDef?.isGate
-);
-
 const hasSchematicSymbol = computed(() =>
     !props.ui.selectedComponent?.isPrimitive &&
     (!!props.ui.selectedModuleDef?.isGate || !!props.ui.selectedModuleDef?.isFlipFlop)
@@ -50,7 +46,7 @@ const effectiveSelectedXRay = computed(() => {
     if (c.useEmulation && props.ui.selectedModuleDef?.emulatorId) return false;
     if (c.xrayMode === 'show') return true;
     if (c.xrayMode === 'hide') return false;
-    return isSelectedLogicGate.value ? !!props.ui.showGateInternals : !!props.ui.showInternals;
+    return hasSchematicSymbol.value ? !!props.ui.showGateInternals : !!props.ui.showInternals;
 });
 
 const isXRayOverridden = computed(() => {
@@ -62,7 +58,7 @@ const effectiveXRayToggle = computed(() => {
     const c = props.ui.selectedComponent;
     if (!c) return 'hide';
     if (c.xrayMode === 'show' || c.xrayMode === 'hide') return c.xrayMode;
-    const globalFlag = isSelectedLogicGate.value ? props.ui.showGateInternals : props.ui.showInternals;
+    const globalFlag = hasSchematicSymbol.value ? props.ui.showGateInternals : props.ui.showInternals;
     return globalFlag ? 'show' : 'hide';
 });
 
@@ -75,7 +71,7 @@ const effectiveBgToggle = computed(() => {
     const c = props.ui.selectedComponent;
     if (!c) return 'show';
     if (c.bgMode === 'show' || c.bgMode === 'hide') return c.bgMode;
-    const globalFlag = isSelectedLogicGate.value ? props.ui.showGateBg : props.ui.showModuleBg;
+    const globalFlag = hasSchematicSymbol.value ? props.ui.showGateBg : props.ui.showModuleBg;
     return globalFlag ? 'show' : 'hide';
 });
 
@@ -87,7 +83,7 @@ const isSymbolModeOverridden = computed(() => {
 const effectiveSymbolModeToggle = computed(() => {
     const m = props.ui.selectedComponent?.symbolMode;
     if (m === 'symbol' || m === 'box') return m;
-    return isSelectedLogicGate.value ? (props.ui.showGateSymbols ? 'symbol' : 'box') : 'symbol';
+    return props.ui.showGateSymbols ? 'symbol' : 'box';
 });
 
 const isScaleTagOverridden = computed(() => {
@@ -200,7 +196,7 @@ function stepModuleScale(dir) {
 
     <InheritField
         v-if="hasSchematicSymbol"
-        :label="isSelectedLogicGate ? 'Gate Style' : 'Symbol Style'"
+        label="Symbol Style"
         :inherited="!isSymbolModeOverridden"
         :disabled="effectiveSelectedXRay"
         @toggle="toggleSymbolModeInherit"

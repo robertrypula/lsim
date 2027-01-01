@@ -86,15 +86,16 @@ export function drawModuleInstance(ctx, comp, frameCtx, scope, isSelected, drawS
 
     const isGate = !!mod.isGate;
     const isFlipFlop = !!mod.isFlipFlop;
-    const effectiveXRay = resolveTriMode(comp.xrayMode, isGate ? showGateInternals : showInternals);
-    const effectiveModuleBg = resolveTriMode(comp.bgMode, isGate ? showGateBg : showModuleBg);
+    const isSymbolic = isGate || isFlipFlop;
+    const effectiveXRay = resolveTriMode(comp.xrayMode, isSymbolic ? showGateInternals : showInternals);
+    const effectiveModuleBg = resolveTriMode(comp.bgMode, isSymbolic ? showGateBg : showModuleBg);
     const effectiveShowLabel = resolveTriMode(comp.labelMode, showModuleLabels);
     const effectiveShowScaleTag = resolveTriMode(comp.scaleTagMode, showScaleTags);
     const effectiveSymbolMode = comp.symbolMode === 'symbol'
         ? true
         : comp.symbolMode === 'box'
             ? false
-            : (isGate ? !!showGateSymbols : true);
+            : !!showGateSymbols;
 
     const screenW = metrics.width * effectiveGridPx;
     const screenH = metrics.height * effectiveGridPx;
@@ -203,7 +204,7 @@ export function drawModuleInstance(ctx, comp, frameCtx, scope, isSelected, drawS
             effectiveGridPx: effectiveGridPx * metrics.scale,
             viewRect: childViewRect,
             selection: null,
-            showInternals: isGate ? showInternals : effectiveXRay,
+            showInternals: isSymbolic ? showInternals : effectiveXRay,
             showGateInternals: isGate ? effectiveXRay : showGateInternals,
             isRoot: false,
             isSubmoduleStandalone: false,
