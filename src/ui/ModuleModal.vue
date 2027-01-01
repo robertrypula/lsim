@@ -1,6 +1,5 @@
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
-import { EMULATORS, listEmulatorGroups } from '../ics/index.js';
 import {
     MIN_MODULE_SCALE_SHIFT,
     MAX_MODULE_SCALE_SHIFT,
@@ -8,6 +7,7 @@ import {
     moduleScaleFromShift,
     formatScaleMultiplier,
 } from '../core/geometry.js';
+import EmulatorPicker from './EmulatorPicker.vue';
 
 const props = defineProps({
     open: Boolean,
@@ -17,26 +17,13 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'save', 'delete', 'generatePorts']);
 
-const EMU_FILTER_TABS = [
-    { id: 'all', label: 'All' },
-    { id: 'Bistables', label: 'Bistables' },
-    { id: 'Storage', label: 'Regs' },
-    { id: 'Arithmetic', label: 'Arith' },
-    { id: 'Mux', label: 'Mux' },
-    { id: 'Gates', label: 'Gates' },
-];
-
-const emulatorGroups = listEmulatorGroups();
 const name = ref('');
 const defaultScaleShift = ref(0);
 const emulatorId = ref('');
-const emuPickerOpen = ref(false);
-const emuSearch = ref('');
-const emuCategory = ref('all');
 const autoPorts = ref(true);
 const confirmDelete = ref(false);
+const emuPickerRef = ref(null);
 
-const selectedEmulator = computed(() => (emulatorId.value ? EMULATORS[emulatorId.value] : null));
 const usageCount = computed(() => props.moduleData?.usageCount || 0);
 const usedByList = computed(() => props.moduleData?.usedBy || []);
 const scaleMultiplier = computed(() => moduleScaleFromShift(defaultScaleShift.value));
@@ -48,37 +35,12 @@ const scaleDescription = computed(() => {
     return `${1 << -s}x larger than internals`;
 });
 
-const filteredEmulatorGroups = computed(() => {
-    const q = emuSearch.value.trim().toLowerCase();
-    const cat = emuCategory.value;
-    return emulatorGroups
-        .filter((g) => {
-            if (q || cat === 'all') return true;
-            if (cat === 'Gates') return g.label.startsWith('Logic Gates');
-            return g.label === cat;
-        })
-        .map((g) => ({
-            label: g.label,
-            items: q
-                ? g.items.filter(
-                    (e) =>
-                        e.name.toLowerCase().includes(q) ||
-                        e.id.toLowerCase().includes(q) ||
-                        g.label.toLowerCase().includes(q)
-                )
-                : g.items,
-        }))
-        .filter((g) => g.items.length > 0);
-});
-
 watch(
     [() => props.open, () => props.moduleData?.id, () => props.mode],
     () => {
         if (!props.open) return;
         confirmDelete.value = false;
-        emuSearch.value = '';
-        emuCategory.value = 'all';
-        emuPickerOpen.value = false;
+        emuPickerRef.value?.reset();
         if (props.mode === 'edit' && props.moduleData) {
             name.value = props.moduleData.name;
             defaultScaleShift.value = clampModuleScaleShift(props.moduleData.defaultScaleShift ?? 0);
@@ -92,16 +54,6 @@ watch(
     },
     { immediate: true }
 );
-
-function selectEmulator(id) {
-    emulatorId.value = id;
-    emuPickerOpen.value = false;
-}
-
-function clearEmulator() {
-    emulatorId.value = '';
-    emuPickerOpen.value = false;
-}
 
 function stepDefaultScale(dir) {
     // dir = +1 doubles scale (shift - 1), dir = -1 halves scale (shift + 1)
@@ -144,8 +96,8 @@ function handleKeyDown(e) {
     if (props.open && e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        if (emuPickerOpen.value) {
-            emuPickerOpen.value = false;
+        if (emuPickerRef.value?.isOpen()) {
+            emuPickerRef.value.closePicker();
             return;
         }
         emit('close');
@@ -209,109 +161,14 @@ onBeforeUnmount(() => {
                 </div>
             </div>
 
-            <div class="emu-card" :class="{ active: !!selectedEmulator }">
-                <div class="emu-head">
-                    <span class="emu-title">Fast Behavioral Emulator</span>
-                    <span class="emu-opt-tag">{{ selectedEmulator ? 'Attached' : 'Optional' }}</span>
-                </div>
-
-                <!-- Single Clearable Trigger Row -->
-                <div class="emu-trigger-row">
-                    <button
-                        type="button"
-                        class="emu-trigger"
-                        :class="{ open: emuPickerOpen, selected: !!selectedEmulator, 'has-clear': !!selectedEmulator }"
-                        @click="emuPickerOpen = !emuPickerOpen"
-                    >
-                        <span class="emu-trigger-main">
-                            <template v-if="selectedEmulator">
-                                <span class="emu-trigger-name">{{ selectedEmulator.name }}</span>
-                                <code class="emu-id-chip">{{ selectedEmulator.id }}</code>
-                            </template>
-                            <span v-else class="emu-trigger-placeholder">None (pure discrete DTL)</span>
-                        </span>
-                        <span class="emu-caret">{{ emuPickerOpen ? '▴' : '▾' }}</span>
-                    </button>
-                    <button
-                        v-if="selectedEmulator"
-                        type="button"
-                        class="emu-clear-btn"
-                        title="Detach fast emulator (revert to pure discrete DTL)"
-                        aria-label="Detach fast emulator"
-                        @click="clearEmulator"
-                    >
-                        ×
-                    </button>
-                </div>
-
-                <!-- Inline Custom Emulator Picker Widget -->
-                <div v-if="emuPickerOpen" class="emu-picker">
-                    <div class="emu-picker-top">
-                        <input
-                            v-model="emuSearch"
-                            type="text"
-                            class="emu-search-input"
-                            placeholder="Filter emulators..."
-                            aria-label="Filter emulators"
-                        />
-                        <div class="emu-chips">
-                            <button
-                                v-for="tab in EMU_FILTER_TABS"
-                                :key="tab.id"
-                                type="button"
-                                class="emu-chip"
-                                :class="{ active: emuCategory === tab.id }"
-                                @click="emuCategory = tab.id"
-                            >
-                                {{ tab.label }}
-                            </button>
-                        </div>
-                    </div>
-
-                    <div class="emu-list">
-                        <div v-for="g in filteredEmulatorGroups" :key="g.label" class="emu-group">
-                            <div class="emu-group-lbl">{{ g.label }}</div>
-                            <button
-                                v-for="e in g.items"
-                                :key="e.id"
-                                type="button"
-                                class="emu-opt"
-                                :class="{ selected: emulatorId === e.id }"
-                                @click="selectEmulator(e.id)"
-                            >
-                                <span class="emu-opt-name">{{ e.name }}</span>
-                                <span class="emu-opt-meta">
-                                    <code>{{ e.id }}</code>
-                                    <span class="emu-port-count">{{ e.inPorts.length }}→{{ e.outPorts.length }}</span>
-                                </span>
-                            </button>
-                        </div>
-                        <div v-if="filteredEmulatorGroups.length === 0" class="emu-empty">
-                            No emulators match "{{ emuSearch }}".
-                        </div>
-                    </div>
-                </div>
-
-                <div v-if="selectedEmulator" class="emu-info">
-                    <div><strong>Port mapping (by exact PORT label):</strong></div>
-                    <div><code>IN:</code> {{ selectedEmulator.inPorts.join(', ') }}</div>
-                    <div><code>OUT:</code> {{ selectedEmulator.outPorts.join(', ') }}</div>
-
-                    <label v-if="mode === 'create'" class="checkbox-row">
-                        <input v-model="autoPorts" type="checkbox" class="emu-checkbox" />
-                        <span>Auto-generate these PORT components on creation</span>
-                    </label>
-
-                    <button
-                        v-else
-                        type="button"
-                        class="btn"
-                        @click="emit('generatePorts', { id: moduleData.id, emulatorId })"
-                    >
-                        Generate Missing Emulator Ports
-                    </button>
-                </div>
-            </div>
+            <EmulatorPicker
+                ref="emuPickerRef"
+                v-model="emulatorId"
+                v-model:auto-ports="autoPorts"
+                :mode="mode"
+                :module-id="moduleData?.id || ''"
+                @generate-ports="(payload) => emit('generatePorts', payload)"
+            />
 
             <!-- Usage summary in Edit mode -->
             <div v-if="mode === 'edit' && moduleData && !moduleData.isRoot" class="usage-box" :class="{ 'in-use': usageCount > 0 }">
@@ -469,289 +326,6 @@ onBeforeUnmount(() => {
 .step-desc {
     font-size: 11px;
     color: var(--muted);
-}
-.emu-card {
-    background: rgba(167, 139, 250, 0.05);
-    border: 1px solid rgba(167, 139, 250, 0.24);
-    border-radius: 7px;
-    padding: 8px 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 7px;
-    transition: background 0.14s, border-color 0.14s;
-}
-.emu-card.active {
-    background: rgba(167, 139, 250, 0.12);
-    border-color: rgba(196, 181, 253, 0.55);
-}
-.emu-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-}
-.emu-title {
-    font-size: 11px;
-    font-weight: 600;
-    color: #c4b5fd;
-}
-.emu-opt-tag {
-    font-size: 9.5px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.45px;
-    color: #a78bfa;
-    opacity: 0.85;
-}
-.emu-card.active .emu-opt-tag {
-    color: #ddd6fe;
-    opacity: 1;
-}
-.emu-checkbox {
-    accent-color: #a78bfa;
-    width: 14px;
-    height: 14px;
-    margin: 0;
-    flex-shrink: 0;
-    cursor: pointer;
-}
-.emu-trigger-row {
-    display: flex;
-    align-items: stretch;
-    width: 100%;
-}
-.emu-trigger {
-    flex: 1;
-    min-width: 0;
-    min-height: 30px;
-    padding: 4px 8px;
-    background: #0f172a;
-    border: 1px solid rgba(167, 139, 250, 0.36);
-    border-radius: 6px;
-    color: var(--text);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    cursor: pointer;
-    text-align: left;
-    transition: border-color 0.12s, background 0.12s;
-}
-.emu-trigger.has-clear {
-    border-top-right-radius: 0;
-    border-bottom-right-radius: 0;
-}
-.emu-trigger:hover,
-.emu-trigger.open {
-    border-color: #c4b5fd;
-    background: #131f35;
-    position: relative;
-    z-index: 1;
-}
-.emu-clear-btn {
-    width: 30px;
-    flex-shrink: 0;
-    margin-left: -1px;
-    background: #0f172a;
-    border: 1px solid rgba(167, 139, 250, 0.36);
-    border-radius: 0 6px 6px 0;
-    color: #c4b5fd;
-    font-size: 16px;
-    line-height: 1;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: background 0.12s, border-color 0.12s, color 0.12s;
-}
-.emu-clear-btn:hover {
-    background: rgba(239, 68, 68, 0.18);
-    border-color: rgba(248, 113, 113, 0.65);
-    color: #fecaca;
-    position: relative;
-    z-index: 2;
-}
-.emu-trigger-main {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-    flex-wrap: wrap;
-}
-.emu-trigger-name {
-    font-size: 12px;
-    font-weight: 600;
-    color: #f1f5f9;
-}
-.emu-trigger-placeholder {
-    font-size: 12px;
-    color: var(--muted);
-}
-.emu-id-chip {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 10px;
-    color: #c4b5fd;
-    background: rgba(167, 139, 250, 0.16);
-    border: 1px solid rgba(167, 139, 250, 0.35);
-    border-radius: 4px;
-    padding: 1px 5px;
-}
-.emu-caret {
-    font-size: 11px;
-    color: #c4b5fd;
-    flex-shrink: 0;
-}
-.emu-picker {
-    background: #0b1324;
-    border: 1px solid rgba(167, 139, 250, 0.38);
-    border-radius: 6px;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-}
-.emu-picker-top {
-    padding: 6px;
-    background: #101b30;
-    border-bottom: 1px solid rgba(51, 65, 85, 0.75);
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-}
-.emu-search-input {
-    width: 100%;
-    height: 26px;
-    padding: 0 8px;
-    background: #0f172a;
-    border: 1px solid var(--border);
-    border-radius: 5px;
-    color: var(--text);
-    font-size: 11.5px;
-    outline: none;
-}
-.emu-search-input:focus {
-    border-color: #a78bfa;
-}
-.emu-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-}
-.emu-chip {
-    height: 20px;
-    padding: 0 7px;
-    border-radius: 999px;
-    border: 1px solid var(--border);
-    background: rgba(30, 41, 59, 0.75);
-    color: var(--muted);
-    font-size: 10.5px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 0.12s, border-color 0.12s, color 0.12s;
-}
-.emu-chip:hover {
-    color: var(--text);
-    border-color: #64748b;
-}
-.emu-chip.active {
-    background: rgba(167, 139, 250, 0.22);
-    border-color: rgba(196, 181, 253, 0.65);
-    color: #ede9fe;
-}
-.emu-list {
-    max-height: 172px;
-    overflow-y: auto;
-    padding: 4px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
-.emu-group {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-}
-.emu-group-lbl {
-    font-size: 9.5px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.55px;
-    color: #94a3b8;
-    padding: 3px 6px 1px;
-}
-.emu-opt {
-    width: 100%;
-    padding: 5px 7px;
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: 5px;
-    color: var(--text);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    cursor: pointer;
-    text-align: left;
-    transition: background 0.1s, border-color 0.1s;
-}
-.emu-opt:hover {
-    background: rgba(30, 41, 59, 0.85);
-    border-color: rgba(71, 85, 105, 0.7);
-}
-.emu-opt.selected {
-    background: rgba(167, 139, 250, 0.2);
-    border-color: rgba(196, 181, 253, 0.62);
-}
-.emu-opt-name {
-    font-size: 11.5px;
-    font-weight: 500;
-    color: #e2e8f0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.emu-opt-meta {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    flex-shrink: 0;
-}
-.emu-opt-meta code {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 10px;
-    color: #c4b5fd;
-}
-.emu-port-count {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 9.5px;
-    color: #64748b;
-}
-.emu-empty {
-    padding: 12px 8px;
-    text-align: center;
-    font-size: 11.5px;
-    color: var(--muted);
-}
-.emu-info {
-    background: rgba(15, 23, 42, 0.85);
-    border: 1px solid rgba(167, 139, 250, 0.28);
-    border-radius: 6px;
-    padding: 8px 10px;
-    font-size: 11px;
-    color: var(--muted);
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-}
-.emu-info code {
-    color: #c4b5fd;
-}
-.checkbox-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--text);
-    margin-top: 3px;
-    cursor: pointer;
 }
 .usage-box {
     background: #0f172a;

@@ -2,6 +2,18 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.57] - 2027-01-01
+
+### Changed
+- **Deduplicated Built-in Sidebar Sections (`src/ui/BuiltInPaletteSection.vue`, `src/ui/Sidebar.vue`):**
+  - Extracted `BuiltInPaletteSection.vue` to render `Logic Gates`, `Bistables`, and `Standard ICs` from one shared component (eliminating 3x duplicated row templates, filter chips, and View/Fork SVG markup, reducing `Sidebar.vue` from ~1,060 lines to ~690 lines).
+- **Extracted Fast Emulator Picker Widget (`src/ui/EmulatorPicker.vue`, `src/ui/ModuleModal.vue`):**
+  - Moved the searchable, category-filtered, clearable fast behavioral emulator picker and its styling into `EmulatorPicker.vue`, reducing `ModuleModal.vue` from ~827 lines to ~410 lines while preserving `Escape`-to-close-picker-first behavior.
+- **Extracted Pure Canvas Hints Builder (`src/ui/canvas-hints.js`, `src/ui/App.vue`):**
+  - Moved `buildCanvasHint()` out of `App.vue` into `src/ui/canvas-hints.js`, removing ~140 lines of pure UI copy logic and the unused `PRIMITIVES` import from `App.vue`.
+
+---
+
 ## [0.10.56] - 2027-01-01
 
 ### Changed

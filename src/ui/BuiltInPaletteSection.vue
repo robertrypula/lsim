@@ -1,0 +1,319 @@
+<script setup>
+import { inject } from 'vue';
+import PaletteIcon from './PaletteIcon.vue';
+
+const props = defineProps({
+    title: { type: String, required: true },
+    swatchClass: { type: String, required: true },
+    open: { type: Boolean, default: true },
+    items: { type: Array, default: () => [] },
+    isSearching: { type: Boolean, default: false },
+    filters: { type: Array, default: () => [] },
+    activeFilter: { type: [String, Number], default: 'all' },
+    iconKind: { type: String, required: true }, // 'gate' | 'flipflop' | 'standard'
+    iconIdField: { type: String, default: '' },
+    activePlaceId: { type: String, default: '' },
+    isReadOnly: { type: Boolean, default: false },
+});
+
+const emit = defineEmits(['toggle', 'update:activeFilter', 'place', 'openModule']);
+const controller = inject('controller');
+
+function formatUsageTitle(m) {
+    if (!m.usageCount) return 'Unused in project';
+    const where = (m.usedBy || []).map((u) => `${u.name} (${u.count})`).join(', ');
+    return `Used ${m.usageCount} time${m.usageCount === 1 ? '' : 's'}: ${where}`;
+}
+
+function formatPlaceTitle(m) {
+    if (props.iconKind === 'gate') return `Place ${m.name} logic gate`;
+    if (props.iconKind === 'standard' && m.category) return `Place ${m.name} (${m.category})`;
+    return `Place ${m.name}`;
+}
+</script>
+
+<template>
+    <div
+        v-if="!isSearching || items.length > 0"
+        class="sub-section"
+        :class="{ 'is-open': open }"
+    >
+        <div class="section-head sub-head">
+            <button class="section-toggle grow" @click="emit('toggle')">
+                <span class="chevron">{{ open ? '▾' : '▸' }}</span>
+                <span class="sub-swatch" :class="swatchClass" aria-hidden="true"></span>
+                <span class="section-title">{{ title }}</span>
+                <span class="section-count">{{ items.length }}</span>
+            </button>
+        </div>
+
+        <div v-if="open" class="section-body">
+            <div v-if="!isSearching && filters.length > 0" class="cat-chips">
+                <button
+                    v-for="f in filters"
+                    :key="f.id"
+                    class="cat-chip"
+                    :class="{ active: activeFilter === f.id }"
+                    :title="f.title || f.label"
+                    @click="emit('update:activeFilter', f.id)"
+                >
+                    {{ f.label }}
+                </button>
+            </div>
+
+            <div class="palette-list">
+                <div
+                    v-for="m in items"
+                    :key="m.id"
+                    class="module-row"
+                >
+                    <button
+                        class="palette-item grow"
+                        :class="{ active: activePlaceId === m.id }"
+                        :disabled="isReadOnly"
+                        :title="formatPlaceTitle(m)"
+                        @click="emit('place', m.id)"
+                    >
+                        <PaletteIcon :kind="iconKind" :id="iconIdField ? m[iconIdField] : ''" />
+                        <span class="label">{{ m.name }}</span>
+                        <span v-if="m.usageCount > 0" class="usage-tag" :title="formatUsageTitle(m)">×{{ m.usageCount }}</span>
+                    </button>
+                    <button
+                        class="icon-btn"
+                        title="View discrete DTL internals (read-only)"
+                        aria-label="View internals"
+                        @click="emit('openModule', m.id)"
+                    >
+                        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M1.5 8s2.4-4.2 6.5-4.2S14.5 8 14.5 8s-2.4 4.2-6.5 4.2S1.5 8 1.5 8z" />
+                            <circle cx="8" cy="8" r="1.9" />
+                        </svg>
+                    </button>
+                    <button
+                        class="icon-btn"
+                        title="Fork into My Modules to customize"
+                        aria-label="Fork into My Modules"
+                        @click="controller.forkStandardModule(m.id)"
+                    >
+                        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="4.5" cy="3.5" r="1.7" />
+                            <circle cx="11.5" cy="3.5" r="1.7" />
+                            <circle cx="8" cy="12.5" r="1.7" />
+                            <path d="M4.5 5.2v1.3c0 1.4 1.2 2 3.5 2s3.5-.6 3.5-2V5.2" />
+                            <line x1="8" y1="8.5" x2="8" y2="10.8" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</template>
+
+<style scoped>
+.sub-section {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid rgba(30, 41, 59, 0.82);
+    transition: background 0.14s;
+}
+.sub-section:first-child {
+    border-top: none;
+}
+.sub-section.is-open {
+    background: rgba(15, 23, 42, 0.34);
+}
+.section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 27px;
+    padding: 2px 8px 2px 15px;
+    background: transparent;
+    transition: background 0.12s, color 0.12s;
+}
+.sub-section.is-open > .sub-head {
+    background: rgba(30, 41, 59, 0.28);
+}
+.section-head:hover,
+.sub-section.is-open > .sub-head:hover {
+    background: rgba(30, 41, 59, 0.56);
+}
+.sub-swatch {
+    width: 2.5px;
+    height: 10px;
+    border-radius: 2px;
+    flex-shrink: 0;
+    opacity: 0.72;
+    transition: opacity 0.12s;
+}
+.sub-section.is-open .sub-swatch,
+.section-head:hover .sub-swatch {
+    opacity: 0.95;
+}
+.swatch-gate {
+    background: #7dd3fc;
+}
+.swatch-ff {
+    background: #a5b4fc;
+}
+.swatch-std {
+    background: #38bdf8;
+}
+.section-body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px 8px 9px 15px;
+}
+.section-toggle {
+    background: transparent;
+    border: none;
+    padding: 2px 2px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    text-align: left;
+    border-radius: 4px;
+    color: var(--muted);
+}
+.section-toggle.grow {
+    flex: 1;
+    min-width: 0;
+}
+.section-head:hover .section-toggle {
+    color: var(--text);
+}
+.chevron {
+    font-size: 10px;
+    width: 10px;
+    text-align: center;
+    color: #64748b;
+}
+.section-title {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.55px;
+    color: inherit;
+}
+.section-count {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9.5px;
+    color: #64748b;
+    background: rgba(15, 23, 42, 0.6);
+    border-radius: 999px;
+    padding: 0 5px;
+    line-height: 15px;
+}
+.cat-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    margin-bottom: 2px;
+}
+.cat-chip {
+    background: #0f172a;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-size: 10px;
+    color: var(--muted);
+    cursor: pointer;
+    line-height: 1.25;
+}
+.cat-chip:hover {
+    color: var(--text);
+    border-color: #475569;
+}
+.cat-chip.active {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: #bae6fd;
+}
+.cat-chip.active:hover {
+    background: rgba(56, 189, 248, 0.28);
+    border-color: #7dd3fc;
+    color: #e0f2fe;
+}
+.palette-list {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+.palette-item {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 4px 6px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    text-align: left;
+    min-height: 27px;
+}
+.palette-item:hover:not(:disabled) {
+    border-color: #475569;
+    background: #253349;
+}
+.palette-item.active {
+    border-color: var(--accent);
+    background: var(--accent-dim);
+}
+.palette-item.active:hover:not(:disabled) {
+    border-color: #7dd3fc;
+    background: rgba(56, 189, 248, 0.26);
+}
+.palette-item:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+.palette-item.grow {
+    flex: 1;
+    min-width: 0;
+}
+.label {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+}
+.usage-tag {
+    font-size: 10px;
+    font-weight: 600;
+    color: #93c5fd;
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 3px;
+    padding: 0 4px;
+    font-family: monospace;
+}
+.module-row {
+    display: flex;
+    gap: 3px;
+    align-items: center;
+}
+.icon-btn {
+    width: 24px;
+    height: 27px;
+    padding: 0;
+    flex-shrink: 0;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    color: var(--muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+.icon-btn:hover {
+    color: var(--text);
+    border-color: #475569;
+    background: #253349;
+}
+</style>
