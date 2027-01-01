@@ -52,7 +52,7 @@ export function resolveModuleDef(project, moduleId, standardModules = null) {
     return null;
 }
 
-export function rotateOffset(dx, dy, rotation) {
+function rotateOffset(dx, dy, rotation) {
     switch (rotation & 3) {
         case 1: return [-dy, dx];
         case 2: return [-dx, -dy];
@@ -505,32 +505,6 @@ export function pointToSegmentDist(px, py, x1, y1, x2, y2) {
     return Math.hypot(px - (x1 + t * vx), py - (y1 + t * vy));
 }
 
-export function splitWiresAtPoint(wires, px, py) {
-    let changed = false;
-    const out = [];
-
-    for (const w of wires) {
-        const onH =
-            w.y1 === w.y2 && py === w.y1 &&
-            px > Math.min(w.x1, w.x2) && px < Math.max(w.x1, w.x2);
-        const onV =
-            w.x1 === w.x2 && px === w.x1 &&
-            py > Math.min(w.y1, w.y2) && py < Math.max(w.y1, w.y2);
-
-        if (onH || onV) {
-            changed = true;
-            out.push(
-                { id: nextId('w'), x1: w.x1, y1: w.y1, x2: px, y2: py },
-                { id: nextId('w'), x1: px, y1: py, x2: w.x2, y2: w.y2 }
-            );
-        } else {
-            out.push(w);
-        }
-    }
-
-    return changed ? out : wires;
-}
-
 function upperBound(sortedArr, val) {
     let lo = 0;
     let hi = sortedArr.length;
@@ -543,8 +517,7 @@ function upperBound(sortedArr, val) {
 }
 
 /**
- * Single-pass batched orthogonal wire splitting equivalent to calling `splitWiresAtPoint()`
- * sequentially for every `[px, py]` in `points`, while preserving wire directions and
+ * Single-pass batched orthogonal wire splitting splitting every orthogonal segment at every for every `[px, py]` in `points`, while preserving wire directions and
  * returning the original `wires` reference when nothing splits.
  */
 export function splitWiresAtPoints(wires, points) {

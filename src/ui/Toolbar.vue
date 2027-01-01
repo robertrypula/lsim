@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount, inject } from 'vue';
 import { useScrollFade } from './use-scroll-fade.js';
 import { getHotkeyOverride, formatHotkeyOverrideTitle } from './hotkey-helpers.js';
 import { APP_VERSION } from '../version.js';
@@ -20,53 +20,14 @@ const props = defineProps({
 
 const emit = defineEmits([
     'update:activeTab',
-    'update:stepMode',
     'toggleRibbon',
     'toggleSidebar',
     'toggleInspector',
-    'setTool',
-    'setBusLanes',
-    'setBusPitch',
-    'setGridSnap',
-    'setAfterPlaceTool',
-    'cleanWires',
-    'toggleRun',
-    'stepDelta',
-    'stepHalfClock',
-    'stepFullClock',
-    'setTimedSpeed',
-    'setClockHz',
-    'setTimedClockHz',
-    'setSimTimingMode',
-    'setGlobalDelay',
-    'applyTimingPreset',
-    'resetStates',
-    'toggleShowInternals',
-    'setXrayMaxDepth',
-    'toggleXrayAutoLod',
-    'toggleShowModuleLabels',
-    'setModuleLabelPos',
-    'setModuleLabelPlacement',
-    'setModuleLabelSize',
-    'toggleShowCompLabels',
-    'setCompLabelSide',
-    'setCompLabelSize',
-    'toggleShowModuleBg',
-    'toggleShowGateInternals',
-    'toggleShowGateBg',
-    'toggleShowGateSymbols',
-    'toggleShowSwitchInternals',
-    'toggleShowInputBg',
-    'toggleShowScaleTags',
-    'setTransistorFx',
-    'undo',
-    'redo',
-    'newCircuit',
-    'resetDemo',
     'exportJson',
     'importJson',
-    'focusHotkey',
 ]);
+
+const controller = inject('controller');
 
 const RIBBON_TABS = [
     { id: 'file', label: 'File' },
@@ -332,7 +293,7 @@ function handleFile(e) {
                         :disabled="!ui.canUndo"
                         title="Undo (Ctrl+Z)"
                         aria-label="Undo"
-                        @click="emit('undo')"
+                        @click="controller.undo()"
                     >
                         <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M4 6.5H10.5a3.5 3.5 0 1 1 0 7H8" />
@@ -344,7 +305,7 @@ function handleFile(e) {
                         :disabled="!ui.canRedo"
                         title="Redo (Ctrl+Y)"
                         aria-label="Redo"
-                        @click="emit('redo')"
+                        @click="controller.redo()"
                     >
                         <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M12 6.5H5.5a3.5 3.5 0 1 0 0 7H8" />
@@ -361,7 +322,7 @@ function handleFile(e) {
                         :class="{ active: ui.tool === 'select' }"
                         title="Select / Box-Select / Drag / Toggle Switch (V)"
                         aria-label="Select tool"
-                        @click="emit('setTool', 'select')"
+                        @click="controller.setTool('select')"
                     >
                         <svg class="tool-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
                             <rect x="2" y="2.5" width="12" height="11" rx="1.4" stroke-dasharray="2.6 1.8" />
@@ -370,7 +331,7 @@ function handleFile(e) {
                         <kbd
                             :class="{ overridden: !!getHotkeyOverride(ui, 'v') }"
                             :title="formatHotkeyOverrideTitle(ui, 'v', 'Shortcut V')"
-                            @click.stop.prevent="getHotkeyOverride(ui, 'v') && emit('focusHotkey', 'v')"
+                            @click.stop.prevent="getHotkeyOverride(ui, 'v') && controller.focusHotkeyOverride('v')"
                         >V</kbd>
                     </button>
                     <button
@@ -378,7 +339,7 @@ function handleFile(e) {
                         :class="{ active: ui.tool === 'hand' }"
                         title="Pan Canvas & Tap Switches / Buttons (H)"
                         aria-label="Hand pan tool"
-                        @click="emit('setTool', 'hand')"
+                        @click="controller.setTool('hand')"
                     >
                         <svg class="tool-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M5.5 8.5V3.6a.9.9 0 0 1 1.8 0V7" />
@@ -390,7 +351,7 @@ function handleFile(e) {
                         <kbd
                             :class="{ overridden: !!getHotkeyOverride(ui, 'h') }"
                             :title="formatHotkeyOverrideTitle(ui, 'h', 'Shortcut H')"
-                            @click.stop.prevent="getHotkeyOverride(ui, 'h') && emit('focusHotkey', 'h')"
+                            @click.stop.prevent="getHotkeyOverride(ui, 'h') && controller.focusHotkeyOverride('h')"
                         >H</kbd>
                     </button>
                     <button
@@ -398,7 +359,7 @@ function handleFile(e) {
                         :class="{ active: ui.tool === 'wire' }"
                         title="Draw Wires or Parallel Buses (W, press R to flip corner)"
                         aria-label="Wire tool"
-                        @click="emit('setTool', 'wire')"
+                        @click="controller.setTool('wire')"
                     >
                         <svg class="tool-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
                             <line x1="3.2" y1="12.8" x2="12.8" y2="3.2" />
@@ -409,7 +370,7 @@ function handleFile(e) {
                         <kbd
                             :class="{ overridden: !!getHotkeyOverride(ui, 'w') }"
                             :title="formatHotkeyOverrideTitle(ui, 'w', 'Shortcut W')"
-                            @click.stop.prevent="getHotkeyOverride(ui, 'w') && emit('focusHotkey', 'w')"
+                            @click.stop.prevent="getHotkeyOverride(ui, 'w') && controller.focusHotkeyOverride('w')"
                         >W</kbd>
                     </button>
                 </div>
@@ -422,7 +383,7 @@ function handleFile(e) {
                         :class="ui.running ? 'is-running' : 'primary'"
                         :title="ui.running ? 'Pause simulation' : 'Run simulation'"
                         :aria-label="ui.running ? 'Pause simulation' : 'Run simulation'"
-                        @click="emit('toggleRun')"
+                        @click="controller.toggleRun()"
                     >
                         <span class="play-glyph">{{ ui.running ? '❚❚' : '▶' }}</span>
                         <span class="run-label">{{ ui.running ? 'Pause' : 'Run' }}</span>
@@ -432,10 +393,10 @@ function handleFile(e) {
                         ref="stepSplitRef"
                         :step-mode="stepMode"
                         :has-clock="hasClock"
-                        @update:step-mode="(m) => emit('update:stepMode', m)"
-                        @step-delta="emit('stepDelta')"
-                        @step-half-clock="emit('stepHalfClock')"
-                        @step-full-clock="emit('stepFullClock')"
+                        @update:step-mode="(m) => controller.setStepMode(m)"
+                        @step-delta="controller.stepDelta()"
+                        @step-half-clock="controller.stepHalfClock()"
+                        @step-full-clock="controller.stepFullClock()"
                         @menu-opened="closePopovers"
                     />
                 </div>
@@ -520,10 +481,10 @@ function handleFile(e) {
                             </svg>
                             <span>{{ clockPillLabel }}</span>
                         </button>
-                        <span v-if="(stats || ui.stats).isOscillating" class="pill warn" title="Circuit has not stabilized">
+                        <span v-if="stats?.isOscillating" class="pill warn" title="Circuit has not stabilized">
                             OSCILLATING
                         </span>
-                        <span v-else-if="(stats || ui.stats).isPropagating" class="pill info" title="Wave propagating in slow motion">
+                        <span v-else-if="stats?.isPropagating" class="pill info" title="Wave propagating in slow motion">
                             WAVE
                         </span>
                         <span v-if="ui.ercErrors.length > 0" class="pill err" title="Illegal DTL wiring clamped to LOW">
@@ -568,10 +529,10 @@ function handleFile(e) {
                     <template v-if="activeTab === 'file'">
                         <div class="rgroup">
                             <span class="rgroup-lbl">Project</span>
-                            <button class="btn rbtn" title="Start a blank circuit (Ctrl+Z to undo)" @click="emit('newCircuit')">
+                            <button class="btn rbtn" title="Start a blank circuit (Ctrl+Z to undo)" @click="controller.newBlankProject()">
                                 New
                             </button>
-                            <button class="btn rbtn danger" title="Restore starter NAND2 demo" @click="emit('resetDemo')">
+                            <button class="btn rbtn danger" title="Restore starter NAND2 demo" @click="controller.resetDemoProject()">
                                 Load Demo
                             </button>
                         </div>
@@ -598,7 +559,7 @@ function handleFile(e) {
                                 <select
                                     class="tb-select"
                                     :value="ui.busLanes"
-                                    @change="emit('setBusLanes', Number($event.target.value))"
+                                    @change="controller.setBusLanes(Number($event.target.value))"
                                 >
                                     <option v-for="l in LANE_PRESETS" :key="l.value" :value="l.value">
                                         {{ l.label }}
@@ -615,7 +576,7 @@ function handleFile(e) {
                                     class="tb-select"
                                     :disabled="ui.busLanes <= 1"
                                     :value="ui.busPitch"
-                                    @change="emit('setBusPitch', Number($event.target.value))"
+                                    @change="controller.setBusPitch(Number($event.target.value))"
                                 >
                                     <option v-for="p in PITCH_PRESETS" :key="p.value" :value="p.value">
                                         {{ p.label }}
@@ -633,7 +594,7 @@ function handleFile(e) {
                                 <select
                                     class="tb-select"
                                     :value="ui.gridSnap"
-                                    @change="emit('setGridSnap', Number($event.target.value))"
+                                    @change="controller.setGridSnap(Number($event.target.value))"
                                 >
                                     <option v-for="g in GRID_SNAP_PRESETS" :key="g.value" :value="g.value">
                                         {{ g.label }}
@@ -653,7 +614,7 @@ function handleFile(e) {
                                 :title="ui.wireIssuesCount > 0
                                     ? `Merge ${ui.wireOverlapsCount} overlap(s) and ${ui.wireSplitsCount} redundant inline split(s)`
                                     : 'Merge overlapping or fragmented straight wires'"
-                                @click="emit('cleanWires')"
+                                @click="controller.cleanActiveWires()"
                             >
                                 <span>Clean Wires</span>
                                 <span v-if="ui.wireIssuesCount > 0" class="count-tag">{{ ui.wireIssuesCount }}</span>
@@ -674,7 +635,7 @@ function handleFile(e) {
                                         { active: ui.afterPlaceTool === opt.value },
                                     ]"
                                     :title="opt.title"
-                                    @click="emit('setAfterPlaceTool', opt.value)"
+                                    @click="controller.setAfterPlaceTool(opt.value)"
                                 >
                                     {{ opt.label }}
                                 </button>
@@ -695,7 +656,7 @@ function handleFile(e) {
                                     class="btn rbtn pair-left"
                                     :class="{ active: ui.simTimingMode === 'delta' }"
                                     title="Fast mode - gates settle instantaneously for max CPU speed"
-                                    @click="emit('setSimTimingMode', 'delta')"
+                                    @click="controller.setSimTimingMode('delta')"
                                 >
                                     Fast
                                 </button>
@@ -703,7 +664,7 @@ function handleFile(e) {
                                     class="btn rbtn pair-mid"
                                     :class="{ active: ui.simTimingMode === 'timed' }"
                                     :title="`Timed mode - asymmetric nanosecond delays (NPN ${ui.npnDelayHL}/${ui.npnDelayLH} ns, Diode ${ui.diodeDelayHL}/${ui.diodeDelayLH} ns)`"
-                                    @click="emit('setSimTimingMode', 'timed')"
+                                    @click="controller.setSimTimingMode('timed')"
                                 >
                                     Timed
                                 </button>
@@ -773,7 +734,7 @@ function handleFile(e) {
                             <button
                                 class="btn rbtn"
                                 title="Cold-reset latches, flip-flops, and RAM/emulated runtime states"
-                                @click="emit('resetStates')"
+                                @click="controller.resetSimulationStates()"
                             >
                                 Reset States
                             </button>
@@ -789,7 +750,7 @@ function handleFile(e) {
                                     class="btn rbtn pair-left"
                                     :class="{ active: ui.showInternals }"
                                     title="Show internal DTL schematics inside submodules (overridable per module)"
-                                    @click="emit('toggleShowInternals')"
+                                    @click="controller.toggleShowInternals()"
                                 >
                                     Modules
                                 </button>
@@ -798,7 +759,7 @@ function handleFile(e) {
                                     :class="{ active: ui.showInternals && ui.showModuleBg }"
                                     :disabled="!ui.showInternals"
                                     title="Background fill inside X-Rayed submodules (active when Modules X-Ray is on)"
-                                    @click="emit('toggleShowModuleBg')"
+                                    @click="controller.toggleShowModuleBg()"
                                 >
                                     BG
                                 </button>
@@ -821,7 +782,7 @@ function handleFile(e) {
                                     class="btn rbtn pair-left"
                                     :class="{ active: ui.showGateInternals }"
                                     title="Show internal discrete DTL diodes & NPNs inside built-in logic gates (overridable per gate)"
-                                    @click="emit('toggleShowGateInternals')"
+                                    @click="controller.toggleShowGateInternals()"
                                 >
                                     Gates
                                 </button>
@@ -830,7 +791,7 @@ function handleFile(e) {
                                     :class="{ active: ui.showGateInternals && ui.showGateBg }"
                                     :disabled="!ui.showGateInternals"
                                     title="Background fill inside X-Rayed logic gates (active when Gates X-Ray is on)"
-                                    @click="emit('toggleShowGateBg')"
+                                    @click="controller.toggleShowGateBg()"
                                 >
                                     BG
                                 </button>
@@ -841,7 +802,7 @@ function handleFile(e) {
                                     class="btn rbtn pair-left"
                                     :class="{ active: ui.showSwitchInternals }"
                                     title="Show internal schematics inside switches, push buttons, and clocks (overridable per input)"
-                                    @click="emit('toggleShowSwitchInternals')"
+                                    @click="controller.toggleShowSwitchInternals()"
                                 >
                                     Inputs
                                 </button>
@@ -850,7 +811,7 @@ function handleFile(e) {
                                     :class="{ active: ui.showSwitchInternals && ui.showInputBg }"
                                     :disabled="!ui.showSwitchInternals"
                                     title="Background fill inside X-Rayed inputs (active when Inputs X-Ray is on)"
-                                    @click="emit('toggleShowInputBg')"
+                                    @click="controller.toggleShowInputBg()"
                                 >
                                     BG
                                 </button>
@@ -866,7 +827,7 @@ function handleFile(e) {
                                     class="btn rbtn pair-left"
                                     :class="{ active: ui.showModuleLabels }"
                                     title="Toggle module labels globally (overridable per module)"
-                                    @click="emit('toggleShowModuleLabels')"
+                                    @click="controller.toggleShowModuleLabels()"
                                 >
                                     Modules
                                 </button>
@@ -886,7 +847,7 @@ function handleFile(e) {
                                     class="btn rbtn pair-left"
                                     :class="{ active: ui.showCompLabels }"
                                     title="Toggle component labels globally (switches, LEDs, displays, ports, memory)"
-                                    @click="emit('toggleShowCompLabels')"
+                                    @click="controller.toggleShowCompLabels()"
                                 >
                                     Components
                                 </button>
@@ -910,7 +871,7 @@ function handleFile(e) {
                                 class="btn rbtn"
                                 :class="{ active: ui.showGateSymbols }"
                                 title="Render built-in logic gates using IEEE Std 91/91a-1991 distinctive shapes instead of boxes (overridable per gate)"
-                                @click="emit('toggleShowGateSymbols')"
+                                @click="controller.toggleShowGateSymbols()"
                             >
                                 Gate Symbols
                             </button>
@@ -918,7 +879,7 @@ function handleFile(e) {
                                 class="btn rbtn"
                                 :class="{ active: ui.showScaleTags }"
                                 title="Show corner scale badge on resized modules (overridable per module)"
-                                @click="emit('toggleShowScaleTags')"
+                                @click="controller.toggleShowScaleTags()"
                             >
                                 Scale
                             </button>
@@ -932,7 +893,7 @@ function handleFile(e) {
                                 class="tb-select"
                                 title="Diode & transistor switching visual animation style (UI-only, zero simulation overhead)"
                                 :value="ui.transistorFx"
-                                @change="emit('setTransistorFx', $event.target.value)"
+                                @change="controller.setTransistorFx($event.target.value)"
                             >
                                 <option value="off">Minimal</option>
                                 <option value="conduction">Conduction</option>
@@ -983,19 +944,6 @@ function handleFile(e) {
             :popover-pos="popoverPos"
             :ui="ui"
             :has-clock="hasClock"
-            @set-xray-max-depth="(d) => emit('setXrayMaxDepth', d)"
-            @toggle-xray-auto-lod="emit('toggleXrayAutoLod')"
-            @set-module-label-pos="(p) => emit('setModuleLabelPos', p)"
-            @set-module-label-placement="(p) => emit('setModuleLabelPlacement', p)"
-            @set-module-label-size="(v) => emit('setModuleLabelSize', v)"
-            @set-comp-label-side="(s) => emit('setCompLabelSide', s)"
-            @set-comp-label-size="(v) => emit('setCompLabelSize', v)"
-            @set-clock-hz="(v) => emit('setClockHz', v)"
-            @set-timed-clock-hz="(v) => emit('setTimedClockHz', v)"
-            @set-timed-speed="(v) => emit('setTimedSpeed', v)"
-            @set-sim-timing-mode="(m) => emit('setSimTimingMode', m)"
-            @set-global-delay="(p) => emit('setGlobalDelay', p)"
-            @apply-timing-preset="(p) => emit('applyTimingPreset', p)"
         />
     </header>
 </template>

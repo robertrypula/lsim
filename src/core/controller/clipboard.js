@@ -7,11 +7,6 @@ import { deepClone } from '../clone.js';
 const CLIPBOARD_STORAGE_KEY = 'lsim_clipboard_v1';
 
 export const clipboardMethods = {
-    _snapVal(val, snap = this.gridSnap) {
-        const s = Math.max(1, snap | 0);
-        return Math.round(val / s) * s;
-    },
-
     _collectReferencedCustomModules(comps, collected = {}) {
         for (const c of comps) {
             const mid = c.moduleId;
@@ -55,7 +50,7 @@ export const clipboardMethods = {
         let minY = Infinity;
         let maxX = -Infinity;
         let maxY = -Infinity;
-        const metricsCache = new Map();
+        const metricsCache = this._getMetricsCache();
         for (const c of comps) {
             const b = getComponentWorldBounds(c, this.project, STANDARD_MODULES, metricsCache);
             minX = Math.min(minX, b.minX, c.x);

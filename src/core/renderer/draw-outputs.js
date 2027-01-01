@@ -12,7 +12,7 @@ import {
 /**
  * Draws an aspect-ratio-preserved 7-segment digit centered inside `(x, y, maxW, maxH)`.
  */
-export function drawSevenSegmentGlyph(ctx, x, y, maxW, maxH, segVals, onColor = COLOR_HIGH) {
+function drawSevenSegmentGlyph(ctx, x, y, maxW, maxH, segVals, onColor = COLOR_HIGH) {
     if (maxW < 8 || maxH < 12) return;
     const ASPECT = 0.56; // Classic 7-segment width / height ratio
     let w = maxW;

@@ -19,7 +19,6 @@ export const simulationMethods = {
     stepDelta() {
         this.running = false;
         this.compilation.engine.propagate(1);
-        this._markSimStateDirty();
         this._saveProject();
         this._emitUi();
         this._emitMemorySnapshot();
@@ -54,7 +53,6 @@ export const simulationMethods = {
         this._toggleClocksFast();
         this.compilation.engine.propagate(256);
         this._syncClockPropsToModel();
-        this._markSimStateDirty();
         this._saveProject();
         this._emitUi();
         this._emitMemorySnapshot();
@@ -69,7 +67,6 @@ export const simulationMethods = {
         this._toggleClocksFast();
         this.compilation.engine.propagate(256);
         this._syncClockPropsToModel();
-        this._markSimStateDirty();
         this._saveProject();
         this._emitUi();
         this._emitMemorySnapshot();
@@ -134,18 +131,13 @@ export const simulationMethods = {
                         this._deltasSinceStat += engine.propagate(256);
                     }
                     let ranHalfEdges = 0;
-                    let clocksToggled = false;
                     while (ranHalfEdges < 1000000) {
                         this._toggleClocksFast();
-                        clocksToggled = true;
                         ranHalfEdges++;
                         this._deltasSinceStat += engine.propagate(256);
                         if ((ranHalfEdges & 31) === 0 && performance.now() - frameStart >= FRAME_SIM_BUDGET_MS) {
                             break;
                         }
-                    }
-                    if (clocksToggled) {
-                        this._syncClockPropsToModel();
                     }
                 } else if (hasClocks && this.timedClockHz > 0) {
                     const halfPeriodNs = 5e8 / this.timedClockHz;
@@ -157,7 +149,6 @@ export const simulationMethods = {
                         this._nextClockEdgeNs = engine.simTime + halfPeriodNs;
                     }
 
-                    let clocksToggled = false;
                     if (this.timedSpeed > 0) {
                         // Smooth playback at timedSpeed ns/s: clocks & delays scale in lockstep
                         let remainingNs = dt * this.timedSpeed;
@@ -169,7 +160,6 @@ export const simulationMethods = {
                                 this._deltasSinceStat += engine.advanceTime(stepSpan, 1024, true);
                                 engine.simTime = this._nextClockEdgeNs;
                                 this._toggleClocksFast();
-                                clocksToggled = true;
                                 this._nextClockEdgeNs = engine.simTime + halfPeriodNs;
                                 remainingNs -= stepSpan;
                             } else {
@@ -189,16 +179,12 @@ export const simulationMethods = {
                             this._deltasSinceStat += engine.advanceTime(distToEdge, 1024, true);
                             engine.simTime = this._nextClockEdgeNs;
                             this._toggleClocksFast();
-                            clocksToggled = true;
                             ranHalfEdges++;
                             this._nextClockEdgeNs = engine.simTime + halfPeriodNs;
                             if ((ranHalfEdges & 15) === 0 && performance.now() - frameStart >= FRAME_SIM_BUDGET_MS) {
                                 break;
                             }
                         }
-                    }
-                    if (clocksToggled) {
-                        this._syncClockPropsToModel();
                     }
                 } else {
                     // No clocks in Timed mode
@@ -230,10 +216,8 @@ export const simulationMethods = {
                 }
 
                 let ranHalfEdges = 0;
-                let clocksToggled = false;
                 while (ranHalfEdges < targetHalfEdges) {
                     this._toggleClocksFast();
-                    clocksToggled = true;
                     ranHalfEdges++;
                     const steps = engine.propagate(256);
                     this._deltasSinceStat += steps;
@@ -242,9 +226,6 @@ export const simulationMethods = {
                         this._clockAccum = 0;
                         break;
                     }
-                }
-                if (clocksToggled) {
-                    this._syncClockPropsToModel();
                 }
             } else {
                 // Fast (Delta) mode without clocks: instant settle (and full-speed oscillators within frame budget)
@@ -261,8 +242,7 @@ export const simulationMethods = {
             }
 
             if (this._deltasSinceStat !== prevDeltas || this._halfEdgesSinceStat !== prevHalfEdges) {
-                this._markSimStateDirty();
-                this._markRenderDirty();
+                        this._markRenderDirty();
             } else if (engine.timedMode && engine.activeCount > 0) {
                 this._markRenderDirty();
             }

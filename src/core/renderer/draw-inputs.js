@@ -18,7 +18,7 @@ import {
     drawMinimalGndRight,
 } from './draw-dtl.js';
 
-export function drawClockWaveSymbol(ctx, cx, cy, w, h, color) {
+function drawClockWaveSymbol(ctx, cx, cy, w, h, color) {
     const x0 = cx - w / 2;
     const yLo = cy + h * 0.34;
     const yHi = cy - h * 0.34;
@@ -38,7 +38,7 @@ export function drawClockWaveSymbol(ctx, cx, cy, w, h, color) {
     ctx.stroke();
 }
 
-export function drawClockMotorXRay(ctx, opts) {
+function drawClockMotorXRay(ctx, opts) {
     const { boxX, boxW, boxH, closed, info, effInputBg, clockAnim, animState = null, sx = 1, sy = 1 } = opts;
     if (clockAnim?.running && clockAnim.clockHz !== 0 && animState) {
         animState.active = true;

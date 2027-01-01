@@ -55,8 +55,9 @@ export const cameraMethods = {
             maxX = Math.max(maxX, w.x1, w.x2);
             maxY = Math.max(maxY, w.y1, w.y2);
         }
+        const metricsCache = this._getMetricsCache();
         for (const c of mod.components) {
-            const b = getComponentWorldBounds(c, this.project, STANDARD_MODULES);
+            const b = getComponentWorldBounds(c, this.project, STANDARD_MODULES, metricsCache);
             minX = Math.min(minX, b.minX);
             minY = Math.min(minY, b.minY);
             maxX = Math.max(maxX, b.maxX);
@@ -113,7 +114,7 @@ export const cameraMethods = {
         this.selection.components.add(target.id);
 
         if (this.canvas) {
-            const b = getComponentWorldBounds(target, this.project, STANDARD_MODULES);
+            const b = getComponentWorldBounds(target, this.project, STANDARD_MODULES, this._getMetricsCache());
             const rect = this.canvas.getBoundingClientRect();
             const nextZoom = Math.max(0.8, this.camera.zoom);
             this.camera.zoom = nextZoom;

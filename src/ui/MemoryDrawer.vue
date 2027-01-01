@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue';
+import { ref, computed, watch, nextTick, onBeforeUnmount, inject } from 'vue';
 import { formatWord, parseWord, exportHexDump } from '../core/memory-format.js';
 import { useScrollFade } from './use-scroll-fade.js';
 
@@ -7,7 +7,7 @@ const props = defineProps({
     memory: { type: Object, default: null },
 });
 
-const emit = defineEmits(['close', 'editWord', 'importHex', 'clear', 'clearTrail']);
+const controller = inject('controller');
 
 const COL_OPTIONS = [1, 2, 4, 8, 16];
 
@@ -83,7 +83,7 @@ function commitEdit(addr) {
     if (editingAddr.value !== addr || !props.memory) return;
     const parsed = parseWord(editDraft.value, props.memory.dataBits, dataRadix.value);
     if (parsed !== null) {
-        emit('editWord', { compId: props.memory.compId, addr, value: parsed });
+        controller.editMemoryWord(props.memory.compId, addr, parsed);
     }
     editingAddr.value = null;
 }
@@ -96,7 +96,7 @@ function openPastePanel() {
 
 function applyPaste() {
     if (!props.memory) return;
-    emit('importHex', { compId: props.memory.compId, text: pasteText.value });
+    controller.importMemoryHex(props.memory.compId, pasteText.value);
     showPaste.value = false;
 }
 
@@ -206,15 +206,15 @@ onBeforeUnmount(onResizeEnd);
                         v-if="showTrail"
                         class="btn tiny"
                         title="Reset visited address trail"
-                        @click="emit('clearTrail', memory.compId)"
+                        @click="controller.clearMemoryTrail(memory.compId)"
                     >
                         Clear Trail
                     </button>
                     <button class="btn tiny" :class="{ active: showPaste }" @click="openPastePanel">
                         Paste Hex
                     </button>
-                    <button class="btn tiny danger" @click="emit('clear', memory.compId)">Clear</button>
-                    <button class="btn tiny" title="Close Memory View" @click="emit('close')">✕</button>
+                    <button class="btn tiny danger" @click="controller.clearMemory(memory.compId)">Clear</button>
+                    <button class="btn tiny" title="Close Memory View" @click="controller.closeMemoryDrawer()">✕</button>
                 </div>
             </div>
             <button

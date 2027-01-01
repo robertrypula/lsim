@@ -19,12 +19,6 @@ const FLOATING_NET_INFO = Object.freeze({
 export const NO_PULSE_OFF = Object.freeze({ alpha: 0, toActive: false });
 export const NO_PULSE_ON = Object.freeze({ alpha: 0, toActive: true });
 
-export function getNetColor(wid, compilation) {
-    if (wid === undefined || wid < 0 || !compilation) return COLOR_LOW;
-    if (compilation.errorWires?.has(wid)) return COLOR_ERROR;
-    return compilation.engine?.wireState?.[wid] === 1 ? COLOR_HIGH : COLOR_LOW;
-}
-
 export function getPointNetColor(view, compilation, gx, gy, lowColor = COLOR_LOW) {
     const wireState = compilation?.engine?.wireState;
     if (!view || !wireState) return lowColor;

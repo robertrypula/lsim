@@ -1,12 +1,12 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, inject } from 'vue';
 import InheritField from './InheritField.vue';
 
 const props = defineProps({
     ui: { type: Object, required: true },
 });
 
-const emit = defineEmits(['updateComp']);
+const controller = inject('controller');
 
 const SHOW_HIDE_OPTIONS = [
     { value: 'show', label: 'Show' },
@@ -106,28 +106,28 @@ const effectiveLabelSize = computed(() => {
 });
 
 function toggleLabelDisplayInherit() {
-    emit('updateComp', { labelMode: isLabelDisplayOverridden.value ? 'inherit' : effectiveLabelDisplay.value });
+    controller.updateSelectedComponent({ labelMode: isLabelDisplayOverridden.value ? 'inherit' : effectiveLabelDisplay.value });
 }
 
 function toggleLabelSideInherit() {
-    emit('updateComp', { labelSide: isLabelSideOverridden.value ? 'inherit' : effectiveLabelSide.value });
+    controller.updateSelectedComponent({ labelSide: isLabelSideOverridden.value ? 'inherit' : effectiveLabelSide.value });
 }
 
 function toggleLabelPosInherit() {
-    emit('updateComp', { labelPos: isModuleLabelPosOverridden.value ? 'inherit' : effectiveModuleLabelPos.value });
+    controller.updateSelectedComponent({ labelPos: isModuleLabelPosOverridden.value ? 'inherit' : effectiveModuleLabelPos.value });
 }
 
 function toggleLabelPlacementInherit() {
-    emit('updateComp', { labelPlacement: isLabelPlacementOverridden.value ? 'inherit' : effectiveLabelPlacement.value });
+    controller.updateSelectedComponent({ labelPlacement: isLabelPlacementOverridden.value ? 'inherit' : effectiveLabelPlacement.value });
 }
 
 function toggleLabelSizeInherit() {
-    emit('updateComp', { labelSize: isLabelSizeOverridden.value ? null : effectiveLabelSize.value });
+    controller.updateSelectedComponent({ labelSize: isLabelSizeOverridden.value ? null : effectiveLabelSize.value });
 }
 
 function stepLabelSize(delta) {
     const next = Math.max(0.5, Math.min(16, Math.round((effectiveLabelSize.value + delta) * 4) / 4));
-    emit('updateComp', { labelSize: next });
+    controller.updateSelectedComponent({ labelSize: next });
 }
 </script>
 
@@ -138,7 +138,7 @@ function stepLabelSize(delta) {
             class="input"
             :placeholder="ui.selectedComponent.isPrimitive ? '' : (ui.selectedModuleDef?.name || 'Module Name')"
             :value="ui.selectedComponent.props?.label || ''"
-            @input="emit('updateComp', { props: { label: $event.target.value } })"
+            @input="controller.updateSelectedComponent({ props: { label: $event.target.value } })"
         />
     </div>
 
@@ -153,7 +153,7 @@ function stepLabelSize(delta) {
                 :key="opt.value"
                 class="btn"
                 :class="{ active: effectiveLabelDisplay === opt.value }"
-                @click="emit('updateComp', { labelMode: opt.value })"
+                @click="controller.updateSelectedComponent({ labelMode: opt.value })"
             >
                 {{ opt.label }}
             </button>
@@ -173,7 +173,7 @@ function stepLabelSize(delta) {
                 :key="s.value"
                 class="btn"
                 :class="{ active: effectiveLabelSide === s.value }"
-                @click="emit('updateComp', { labelSide: s.value })"
+                @click="controller.updateSelectedComponent({ labelSide: s.value })"
             >
                 {{ s.label }}
             </button>
@@ -190,7 +190,7 @@ function stepLabelSize(delta) {
             <button
                 class="btn full auto-pos-btn"
                 :class="{ active: effectiveModuleLabelPos === 'auto' }"
-                @click="emit('updateComp', { labelPos: 'auto' })"
+                @click="controller.updateSelectedComponent({ labelPos: 'auto' })"
             >
                 Auto (Center / Top in X-Ray)
             </button>
@@ -201,7 +201,7 @@ function stepLabelSize(delta) {
                     class="btn anchor-btn-insp"
                     :class="{ active: effectiveModuleLabelPos === a.id }"
                     :title="a.title"
-                    @click="emit('updateComp', { labelPos: a.id })"
+                    @click="controller.updateSelectedComponent({ labelPos: a.id })"
                 >
                     {{ a.glyph }}
                 </button>
@@ -221,7 +221,7 @@ function stepLabelSize(delta) {
                     class="btn"
                     :disabled="effectiveModuleLabelPos === 'center'"
                     :class="{ active: effectiveLabelPlacement === opt.value }"
-                    @click="emit('updateComp', { labelPlacement: opt.value })"
+                    @click="controller.updateSelectedComponent({ labelPlacement: opt.value })"
                 >
                     {{ opt.label }}
                 </button>

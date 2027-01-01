@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue';
+import { ref, inject } from 'vue';
 
 const props = defineProps({
     openPopover: { type: String, default: null },
@@ -7,15 +7,7 @@ const props = defineProps({
     ui: { type: Object, required: true },
 });
 
-const emit = defineEmits([
-    'setXrayMaxDepth',
-    'toggleXrayAutoLod',
-    'setModuleLabelPos',
-    'setModuleLabelPlacement',
-    'setModuleLabelSize',
-    'setCompLabelSide',
-    'setCompLabelSize',
-]);
+const controller = inject('controller');
 
 const MODULE_LABEL_ANCHORS = [
     { id: 'top-left', glyph: '↖', title: 'Top-Left' },
@@ -52,27 +44,27 @@ const popoverElRef = ref(null);
 function stepXrayDepth(delta) {
     const cur = props.ui.xrayMaxDepth || 0;
     if (cur === 0) {
-        emit('setXrayMaxDepth', delta < 0 ? 16 : 1);
+        controller.setXrayMaxDepth(delta < 0 ? 16 : 1);
         return;
     }
     const next = cur + delta;
     if (next < 1) {
-        emit('setXrayMaxDepth', 1);
+        controller.setXrayMaxDepth(1);
     } else if (next > 64) {
-        emit('setXrayMaxDepth', 0);
+        controller.setXrayMaxDepth(0);
     } else {
-        emit('setXrayMaxDepth', next);
+        controller.setXrayMaxDepth(next);
     }
 }
 
 function stepGlobalModLabelSize(delta) {
     const next = Math.max(0.5, Math.min(16, Math.round((props.ui.moduleLabelSize + delta) * 4) / 4));
-    emit('setModuleLabelSize', next);
+    controller.setModuleLabelSize(next);
 }
 
 function stepGlobalCompLabelSize(delta) {
     const next = Math.max(0.5, Math.min(16, Math.round((props.ui.compLabelSize + delta) * 4) / 4));
-    emit('setCompLabelSize', next);
+    controller.setCompLabelSize(next);
 }
 
 function containsTarget(target) {
@@ -96,8 +88,8 @@ defineExpose({ containsTarget });
                     v-if="ui.xrayMaxDepth !== 0 || !ui.xrayAutoLod"
                     class="pop-reset"
                     @click="
-                        emit('setXrayMaxDepth', 0);
-                        if (!ui.xrayAutoLod) emit('toggleXrayAutoLod');
+                        controller.setXrayMaxDepth(0);
+                        if (!ui.xrayAutoLod) controller.toggleXrayAutoLod();
                     "
                 >
                     Reset
@@ -110,7 +102,7 @@ defineExpose({ containsTarget });
                     class="btn pop-auto-btn"
                     :class="{ active: ui.xrayMaxDepth === 0 }"
                     title="Draw all nested X-Ray levels (guarded by frustum culling & LOD)"
-                    @click="emit('setXrayMaxDepth', 0)"
+                    @click="controller.setXrayMaxDepth(0)"
                 >
                     All Levels (Unlimited)
                 </button>
@@ -120,7 +112,7 @@ defineExpose({ containsTarget });
                         :key="d.value"
                         class="btn"
                         :class="{ active: ui.xrayMaxDepth === d.value }"
-                        @click="emit('setXrayMaxDepth', d.value)"
+                        @click="controller.setXrayMaxDepth(d.value)"
                     >
                         {{ d.label }}
                     </button>
@@ -154,7 +146,7 @@ defineExpose({ containsTarget });
                     class="btn pop-auto-btn"
                     :class="{ active: ui.xrayAutoLod }"
                     title="Skip sub-pixel X-Ray interiors and simplify tiny zoomed-out gates for smooth 60 FPS"
-                    @click="emit('toggleXrayAutoLod')"
+                    @click="controller.toggleXrayAutoLod()"
                 >
                     Auto LOD: {{ ui.xrayAutoLod ? 'On' : 'Off' }}
                 </button>
@@ -176,9 +168,9 @@ defineExpose({ containsTarget });
                     v-if="ui.moduleLabelPos !== 'auto' || ui.moduleLabelPlacement !== 'inside' || ui.moduleLabelSize !== 1.5"
                     class="pop-reset"
                     @click="
-                        emit('setModuleLabelPos', 'auto');
-                        emit('setModuleLabelPlacement', 'inside');
-                        emit('setModuleLabelSize', 1.5);
+                        controller.setModuleLabelPos('auto');
+                        controller.setModuleLabelPlacement('inside');
+                        controller.setModuleLabelSize(1.5);
                     "
                 >
                     Reset
@@ -191,7 +183,7 @@ defineExpose({ containsTarget });
                     class="btn pop-auto-btn"
                     :class="{ active: ui.moduleLabelPos === 'auto' }"
                     title="Center when closed, Top when X-Rayed"
-                    @click="emit('setModuleLabelPos', 'auto')"
+                    @click="controller.setModuleLabelPos('auto')"
                 >
                     Auto (Center / Top in X-Ray)
                 </button>
@@ -202,7 +194,7 @@ defineExpose({ containsTarget });
                         class="btn anchor-cell"
                         :class="{ active: ui.moduleLabelPos === a.id }"
                         :title="a.title"
-                        @click="emit('setModuleLabelPos', a.id)"
+                        @click="controller.setModuleLabelPos(a.id)"
                     >
                         {{ a.glyph }}
                     </button>
@@ -216,7 +208,7 @@ defineExpose({ containsTarget });
                         class="btn"
                         :disabled="ui.moduleLabelPos === 'center'"
                         :class="{ active: ui.moduleLabelPlacement === 'inside' }"
-                        @click="emit('setModuleLabelPlacement', 'inside')"
+                        @click="controller.setModuleLabelPlacement('inside')"
                     >
                         Inside
                     </button>
@@ -224,7 +216,7 @@ defineExpose({ containsTarget });
                         class="btn"
                         :disabled="ui.moduleLabelPos === 'center'"
                         :class="{ active: ui.moduleLabelPlacement === 'outside' }"
-                        @click="emit('setModuleLabelPlacement', 'outside')"
+                        @click="controller.setModuleLabelPlacement('outside')"
                     >
                         Outside
                     </button>
@@ -253,8 +245,8 @@ defineExpose({ containsTarget });
                     v-if="ui.compLabelSide !== 'top' || ui.compLabelSize !== 1.5"
                     class="pop-reset"
                     @click="
-                        emit('setCompLabelSide', 'top');
-                        emit('setCompLabelSize', 1.5);
+                        controller.setCompLabelSide('top');
+                        controller.setCompLabelSize(1.5);
                     "
                 >
                     Reset
@@ -269,7 +261,7 @@ defineExpose({ containsTarget });
                         :key="s.id"
                         class="btn"
                         :class="{ active: ui.compLabelSide === s.id }"
-                        @click="emit('setCompLabelSide', s.id)"
+                        @click="controller.setCompLabelSide(s.id)"
                     >
                         {{ s.label }}
                     </button>

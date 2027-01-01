@@ -14,7 +14,7 @@ export function nextId(prefix = 'id') {
  * - BASE_LOAD:     Powered Inverter base
  * - PORT:          Module boundary port (must remain on a clean Signal net)
  */
-export const DISPLAY_COLORS = Object.freeze({
+const DISPLAY_COLORS = Object.freeze({
     green: { id: 'green', label: 'Green', on: '#22c55e', border: '#86efac', glow: 'rgba(34, 197, 94, 0.28)', text: '#4ade80' },
     red:   { id: 'red',   label: 'Red',   on: '#ef4444', border: '#fca5a5', glow: 'rgba(239, 68, 68, 0.28)', text: '#f87171' },
     amber: { id: 'amber', label: 'Amber', on: '#f59e0b', border: '#fde68a', glow: 'rgba(245, 158, 11, 0.28)', text: '#fbbf24' },

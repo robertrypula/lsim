@@ -33,7 +33,7 @@ export const pointerHelperMethods = {
         const tol = Math.max(0.65, this._gridTol(10));
         let best = null;
         let bestDist = tol;
-        const metricsCache = new Map();
+        const metricsCache = this._getMetricsCache();
 
         for (const comp of mod.components) {
             if (excludeSelection && this.selection.components.has(comp.id)) continue;
@@ -108,7 +108,7 @@ export const pointerHelperMethods = {
             const [cid, idxStr] = key.split(':');
             const c = mod.components.find((item) => item.id === cid);
             if (!c) continue;
-            const pins = getComponentWorldPins(c, this.project, STANDARD_MODULES);
+            const pins = getComponentWorldPins(c, this.project, STANDARD_MODULES, this._getMetricsCache());
             const p = pins[Number(idxStr)];
             if (!p) continue;
             if (x === null) {
@@ -185,7 +185,7 @@ export const pointerHelperMethods = {
 
     _findInteractiveComponentAt(mod, gfx, gfy) {
         if (!mod) return null;
-        const metricsCache = new Map();
+        const metricsCache = this._getMetricsCache();
         for (let i = mod.components.length - 1; i >= 0; i--) {
             const comp = mod.components[i];
             if (!hitTestComponent(comp, gfx, gfy, this.project, STANDARD_MODULES, metricsCache)) continue;
@@ -232,7 +232,7 @@ export const pointerHelperMethods = {
         const next = this._pointer.marqueeAdditive
             ? this._cloneSelection(this._pointer.marqueeBaseSelection)
             : createEmptySelection();
-        const metricsCache = new Map();
+        const metricsCache = this._getMetricsCache();
 
         for (const comp of mod.components) {
             if (comp.moduleId === 'DIODE') {
@@ -297,7 +297,6 @@ export const pointerHelperMethods = {
         if (extId !== undefined) {
             this.compilation.engine.setExternalDriver(extId, nextClosed);
             if (!this.running) this.compilation.engine.propagate(256);
-            this._markSimStateDirty();
         }
         this._saveProject();
     },
@@ -320,8 +319,7 @@ export const pointerHelperMethods = {
             if (extId !== undefined) {
                 this.compilation.engine.setExternalDriver(extId, nextClosed);
                 if (!this.running) this.compilation.engine.propagate(256);
-                this._markSimStateDirty();
-            }
+                }
             this._emitUi();
         }
     },
@@ -329,7 +327,7 @@ export const pointerHelperMethods = {
     _handleDblClick(e) {
         const mod = this.getActiveModule();
         const [gfx, gfy] = this._screenToGridFloat(e.clientX, e.clientY);
-        const metricsCache = new Map();
+        const metricsCache = this._getMetricsCache();
         for (let i = mod.components.length - 1; i >= 0; i--) {
             const comp = mod.components[i];
             if (!hitTestComponent(comp, gfx, gfy, this.project, STANDARD_MODULES, metricsCache)) continue;

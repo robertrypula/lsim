@@ -146,7 +146,7 @@ export const pointerMethods = {
             const comp = this._createInstance(this.placeModuleId, pt.x, pt.y, this.placeRotation);
             mod.components.push(comp);
 
-            const pins = getComponentWorldPins(comp, this.project, STANDARD_MODULES);
+            const pins = getComponentWorldPins(comp, this.project, STANDARD_MODULES, this._getMetricsCache());
             mod.wires = splitWiresAtPoints(mod.wires, pins.map((p) => [p.wx, p.wy]));
             mod.wires = cleanWires(mod.wires);
             this.clearSelection();
@@ -197,7 +197,7 @@ export const pointerMethods = {
             const has0 = this.selection.compEnds.has(`${comp.id}:0`);
             const has1 = this.selection.compEnds.has(`${comp.id}:1`);
             if (!isSelComp && !has0 && !has1) continue;
-            const pins = getComponentWorldPins(comp, this.project, STANDARD_MODULES);
+            const pins = getComponentWorldPins(comp, this.project, STANDARD_MODULES, this._getMetricsCache());
             if (pins.length < 2) continue;
             if ((isSelComp || has0) && Math.hypot(gfx - pins[0].wx, gfy - pins[0].wy) < endTolSelected) {
                 hitSelectedCompEnds.push(`${comp.id}:0`);
@@ -229,7 +229,7 @@ export const pointerMethods = {
         }
 
         // 2. Hit-test components (topmost first)
-        const hitMetricsCache = new Map();
+        const hitMetricsCache = this._getMetricsCache();
         for (let i = mod.components.length - 1; i >= 0; i--) {
             const comp = mod.components[i];
             if (hitTestComponent(comp, gfx, gfy, this.project, STANDARD_MODULES, hitMetricsCache)) {
@@ -641,7 +641,7 @@ export const pointerMethods = {
                 comp = this._createInstance('DIODE', d.x1, d.y1, this.placeRotation);
             }
             mod.components.push(comp);
-            const pins = getComponentWorldPins(comp, this.project, STANDARD_MODULES);
+            const pins = getComponentWorldPins(comp, this.project, STANDARD_MODULES, this._getMetricsCache());
             mod.wires = splitWiresAtPoints(mod.wires, pins.map((p) => [p.wx, p.wy]));
             mod.wires = cleanWires(mod.wires);
             this.clearSelection();
@@ -670,7 +670,7 @@ export const pointerMethods = {
                     splitPts.push([s.x1, s.y1], [s.x2, s.y2]);
                     mod.wires.push({ id: nextId('w'), x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2 });
                 }
-                const metricsCache = new Map();
+                const metricsCache = this._getMetricsCache();
                 for (const comp of mod.components) {
                     for (const p of getComponentWorldPins(comp, this.project, STANDARD_MODULES, metricsCache)) {
                         splitPts.push([p.wx, p.wy]);

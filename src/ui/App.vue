@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
+import { ref, shallowRef, computed, watch, nextTick, onMounted, onBeforeUnmount, provide } from 'vue';
 import { PRIMITIVES } from '../core/model.js';
 import { SimulatorController } from '../core/controller/index.js';
 import { useScrollFade } from './use-scroll-fade.js';
@@ -29,11 +29,11 @@ const savedLayout = loadUiLayout();
 const canvasRef = ref(null);
 const tabsRef = ref(null);
 const sidebarRef = ref(null);
-const ui = ref(null);
-const stats = ref(null);
-const cursor = ref({ x: 0, y: 0, inside: false });
+const ui = shallowRef(null);
+const stats = shallowRef(null);
+const cursor = shallowRef({ x: 0, y: 0, inside: false });
 const zoomPercent = ref(100);
-const memorySnapshot = ref(null);
+const memorySnapshot = shallowRef(null);
 
 const isMobile = ref(typeof window !== 'undefined' && window.innerWidth <= 768);
 const activeRibbonTab = ref(['file', 'build', 'sim', 'view'].includes(savedLayout.activeRibbonTab) ? savedLayout.activeRibbonTab : 'build');
@@ -140,6 +140,7 @@ const controller = new SimulatorController(
 watch(isCanvasBlocked, (blocked) => {
     if (blocked) controller.cancelPointerInteraction();
 });
+provide('controller', controller);
 ui.value = controller.getUiSnapshot();
 stats.value = controller.getStatsSnapshot();
 
@@ -416,52 +417,11 @@ function handleImport(text) {
             :show-sidebar="showSidebar"
             :show-inspector="showInspector"
             @update:active-tab="(t) => (activeRibbonTab = t)"
-            @update:step-mode="(m) => controller.setStepMode(m)"
             @toggle-ribbon="ribbonCollapsed = !ribbonCollapsed"
             @toggle-sidebar="toggleSidebarPanel"
             @toggle-inspector="toggleInspectorPanel"
-            @set-tool="(t) => controller.setTool(t)"
-            @set-bus-lanes="(n) => controller.setBusLanes(n)"
-            @set-bus-pitch="(p) => controller.setBusPitch(p)"
-            @set-grid-snap="(v) => controller.setGridSnap(v)"
-            @set-after-place-tool="(m) => controller.setAfterPlaceTool(m)"
-            @clean-wires="controller.cleanActiveWires()"
-            @toggle-run="controller.toggleRun()"
-            @step-delta="controller.stepDelta()"
-            @step-half-clock="controller.stepHalfClock()"
-            @step-full-clock="controller.stepFullClock()"
-            @set-timed-speed="(v) => controller.setTimedSpeed(v)"
-            @set-clock-hz="(v) => controller.setClockHz(v)"
-            @set-timed-clock-hz="(v) => controller.setTimedClockHz(v)"
-            @set-sim-timing-mode="(m) => controller.setSimTimingMode(m)"
-            @set-global-delay="({ key, value }) => controller.setGlobalDelay(key, value)"
-            @apply-timing-preset="(p) => controller.applyTimingPreset(p)"
-            @reset-states="controller.resetSimulationStates()"
-            @toggle-show-internals="controller.toggleShowInternals()"
-            @set-xray-max-depth="(d) => controller.setXrayMaxDepth(d)"
-            @toggle-xray-auto-lod="controller.toggleXrayAutoLod()"
-            @toggle-show-module-labels="controller.toggleShowModuleLabels()"
-            @set-module-label-pos="(p) => controller.setModuleLabelPos(p)"
-            @set-module-label-placement="(p) => controller.setModuleLabelPlacement(p)"
-            @set-module-label-size="(v) => controller.setModuleLabelSize(v)"
-            @toggle-show-comp-labels="controller.toggleShowCompLabels()"
-            @set-comp-label-side="(s) => controller.setCompLabelSide(s)"
-            @set-comp-label-size="(v) => controller.setCompLabelSize(v)"
-            @toggle-show-module-bg="controller.toggleShowModuleBg()"
-            @toggle-show-gate-internals="controller.toggleShowGateInternals()"
-            @toggle-show-gate-bg="controller.toggleShowGateBg()"
-            @toggle-show-gate-symbols="controller.toggleShowGateSymbols()"
-            @toggle-show-switch-internals="controller.toggleShowSwitchInternals()"
-            @toggle-show-input-bg="controller.toggleShowInputBg()"
-            @toggle-show-scale-tags="controller.toggleShowScaleTags()"
-            @set-transistor-fx="(m) => controller.setTransistorFx(m)"
-            @undo="controller.undo()"
-            @redo="controller.redo()"
-            @new-circuit="controller.newBlankProject()"
-            @reset-demo="controller.resetDemoProject()"
             @export-json="handleExport"
             @import-json="handleImport"
-            @focus-hotkey="(k) => controller.focusHotkeyOverride(k)"
         />
 
         <div class="workspace">
@@ -485,8 +445,6 @@ function handleImport(text) {
                         @open-module="handleSidebarOpenModule"
                         @new-module="openCreateModal"
                         @edit-module="openEditModal"
-                        @fork-standard="(id) => controller.forkStandardModule(id)"
-                        @focus-hotkey="(k) => controller.focusHotkeyOverride(k)"
                         @close="closeMobileDrawers"
                     />
                 </div>
@@ -733,14 +691,7 @@ function handleImport(text) {
                     </div>
                 </div>
 
-                <MemoryDrawer
-                    :memory="memorySnapshot"
-                    @close="controller.closeMemoryDrawer()"
-                    @edit-word="({ compId, addr, value }) => controller.editMemoryWord(compId, addr, value)"
-                    @import-hex="({ compId, text }) => controller.importMemoryHex(compId, text)"
-                    @clear="(compId) => controller.clearMemory(compId)"
-                    @clear-trail="(compId) => controller.clearMemoryTrail(compId)"
-                />
+                <MemoryDrawer :memory="memorySnapshot" />
             </main>
 
             <template v-if="showInspector">
@@ -757,17 +708,6 @@ function handleImport(text) {
                         :cursor="cursor"
                         :width="isMobile ? Math.min(300, inspectorWidth) : inspectorWidth"
                         :mobile="isMobile"
-                        @update-comp="(patch) => controller.updateSelectedComponent(patch)"
-                        @rotate="controller.rotateAction()"
-                        @flip="(axis) => controller.flipAction(axis)"
-                        @reverse-diode="controller.reverseSelectedDiode()"
-                        @duplicate="controller.duplicateSelection()"
-                        @delete="controller.deleteSelection()"
-                        @open-module="(id) => controller.openModule(id)"
-                        @open-memory="(id) => controller.openMemoryDrawer(id)"
-                        @fork-standard="(id) => controller.forkStandardModule(id)"
-                        @focus-hotkey="(k) => controller.focusHotkeyOverride(k)"
-                        @set-sim-timing-mode="(m) => controller.setSimTimingMode(m)"
                         @close="closeMobileDrawers"
                     />
                 </div>

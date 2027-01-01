@@ -14,7 +14,8 @@ const props = defineProps({
     mobile: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(['place', 'openModule', 'newModule', 'editModule', 'forkStandard', 'focusHotkey', 'close']);
+const emit = defineEmits(['place', 'openModule', 'newModule', 'editModule', 'close']);
+const controller = inject('controller');
 
 const GROUPS = [
     { id: 'logic', title: 'DTL Logic' },
@@ -220,7 +221,7 @@ defineExpose({ focusSearch });
                     class="search-kbd"
                     :class="{ overridden: !!getHotkeyOverride(ui, '/') }"
                     :title="formatHotkeyOverrideTitle(ui, '/', 'Press / to filter')"
-                    @click.stop="getHotkeyOverride(ui, '/') && emit('focusHotkey', '/')"
+                    @click.stop="getHotkeyOverride(ui, '/') && controller.focusHotkeyOverride('/')"
                 >/</kbd>
             </div>
             <button
@@ -265,7 +266,7 @@ defineExpose({ focusSearch });
                             <kbd
                                 :class="{ overridden: !!getHotkeyOverride(ui, p.shortcut) }"
                                 :title="formatHotkeyOverrideTitle(ui, p.shortcut, `Shortcut ${p.shortcut.toUpperCase()}`)"
-                                @click.stop.prevent="getHotkeyOverride(ui, p.shortcut) && emit('focusHotkey', p.shortcut)"
+                                @click.stop.prevent="getHotkeyOverride(ui, p.shortcut) && controller.focusHotkeyOverride(p.shortcut)"
                             >{{ p.shortcut.toUpperCase() }}</kbd>
                         </button>
                         </div>
@@ -373,7 +374,7 @@ defineExpose({ focusSearch });
                                     class="icon-btn"
                                     title="Fork into My Modules to customize"
                                     aria-label="Fork into My Modules"
-                                    @click="emit('forkStandard', m.id)"
+                                    @click="controller.forkStandardModule(m.id)"
                                 >
                                     <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                         <circle cx="4.5" cy="3.5" r="1.7" />
@@ -444,7 +445,7 @@ defineExpose({ focusSearch });
                                     class="icon-btn"
                                     title="Fork into My Modules to customize"
                                     aria-label="Fork into My Modules"
-                                    @click="emit('forkStandard', m.id)"
+                                    @click="controller.forkStandardModule(m.id)"
                                 >
                                     <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                         <circle cx="4.5" cy="3.5" r="1.7" />

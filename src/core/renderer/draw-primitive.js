@@ -7,41 +7,42 @@ import { drawLedProbe, drawSevenSeg, drawBusDisplay } from './draw-outputs.js';
 import { drawMemoryBlock } from './draw-memory.js';
 import { drawPort, drawTextNote } from './draw-schematic.js';
 
-export function createPrimitiveEnv(opts) {
+export function createPrimitiveEnv(frameCtx, scope) {
     return {
-        compilation: opts.compilation,
-        view: opts.view,
-        gs: opts.gridSize,
-        effectiveGridPx: opts.effectiveGridPx,
-        xrayAutoLod: opts.xrayAutoLod ?? true,
+        compilation: frameCtx.compilation,
+        view: scope.view,
+        gs: frameCtx.gridSize,
+        effectiveGridPx: scope.effectiveGridPx,
+        xrayAutoLod: frameCtx.xrayAutoLod,
         layout: null,
         pinInfos: null,
         sx: 1,
         sy: 1,
-        instancePath: opts.instancePath,
-        showCompLabels: opts.showCompLabels ?? true,
-        compLabelSide: opts.compLabelSide ?? 'top',
-        compLabelSize: opts.compLabelSize ?? 1.5,
-        showSwitchInternals: opts.showSwitchInternals,
-        showInputBg: opts.showInputBg ?? true,
-        transistorFx: opts.transistorFx,
-        transistorTracker: opts.transistorTracker,
-        nowMs: opts.nowMs,
-        pressedButtons: opts.pressedButtons,
-        clockAnim: opts.clockAnim,
-        animState: opts.animState,
-        isSubmoduleStandalone: opts.isSubmoduleStandalone,
-        standalonePortStates: opts.standalonePortStates,
+        instancePath: scope.instancePath,
+        showCompLabels: frameCtx.showCompLabels,
+        compLabelSide: frameCtx.compLabelSide,
+        compLabelSize: frameCtx.compLabelSize,
+        showSwitchInternals: frameCtx.showSwitchInternals,
+        showInputBg: frameCtx.showInputBg,
+        transistorFx: frameCtx.transistorFx,
+        transistorTracker: frameCtx.transistorTracker,
+        nowMs: frameCtx.nowMs,
+        pressedButtons: frameCtx.pressedButtons,
+        clockAnim: frameCtx.clockAnim,
+        animState: frameCtx.animState,
+        isSubmoduleStandalone: scope.isSubmoduleStandalone,
+        standalonePortStates: frameCtx.standalonePortStates,
     };
 }
 
-export function drawPrimitive(ctx, comp, opts, isSelected = false, reusableEnv = null) {
+export function drawPrimitive(ctx, comp, frameCtx, scope, isSelected = false, reusableEnv = null) {
     if (isFreeEndpointComp(comp)) {
-        drawFreeDiode(ctx, comp, opts, isSelected);
+        drawFreeDiode(ctx, comp, frameCtx, scope, isSelected);
         return;
     }
 
-    const { compilation, view, gridSize: gs, effectiveGridPx } = opts;
+    const { compilation, gridSize: gs } = frameCtx;
+    const { view, effectiveGridPx } = scope;
     const layout = getPrimitiveLayout(comp);
     const sx = comp.flipX ? -1 : 1;
     const sy = comp.flipY ? -1 : 1;
@@ -79,7 +80,7 @@ export function drawPrimitive(ctx, comp, opts, isSelected = false, reusableEnv =
         ctx.setLineDash([]);
     }
 
-    const env = reusableEnv || createPrimitiveEnv(opts);
+    const env = reusableEnv || createPrimitiveEnv(frameCtx, scope);
     env.layout = layout;
     env.pinInfos = pinInfos;
     env.sx = sx;

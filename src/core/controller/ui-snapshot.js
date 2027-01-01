@@ -173,7 +173,7 @@ export const uiSnapshotMethods = {
                 const has0 = this.selection.compEnds.has(`${c.id}:0`);
                 const has1 = this.selection.compEnds.has(`${c.id}:1`);
                 if (has0 || has1) {
-                    const pins = getComponentWorldPins(c, this.project, STANDARD_MODULES);
+                    const pins = getComponentWorldPins(c, this.project, STANDARD_MODULES, this._getMetricsCache());
                     if (has0 && pins[0]) inc(pins[0].wx, pins[0].wy);
                     if (has1 && pins[1]) inc(pins[1].wx, pins[1].wy);
                 }
@@ -209,7 +209,7 @@ export const uiSnapshotMethods = {
             const [compId] = this.selection.components;
             const c = activeMod.components.find((item) => item.id === compId);
             if (c) {
-                const selMetricsCache = new Map();
+                const selMetricsCache = this._getMetricsCache();
                 const primLayout = isPrimitive(c.moduleId) ? getPrimitiveLayout(c) : null;
                 const freeDiode = isFreeEndpointComp(c);
                 const freeLen = freeDiode ? Math.hypot(c.x2 - c.x, c.y2 - c.y) : null;
@@ -361,7 +361,6 @@ export const uiSnapshotMethods = {
             selectedWire,
             statusMessage: this.statusMessage,
             ercErrors: this.compilation?.ercErrors || [],
-            stats: this.getStatsSnapshot(),
         };
     },
 

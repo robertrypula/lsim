@@ -10,22 +10,6 @@ defineProps({
     hasClock: { type: Boolean, default: false },
 });
 
-const emit = defineEmits([
-    'setXrayMaxDepth',
-    'toggleXrayAutoLod',
-    'setModuleLabelPos',
-    'setModuleLabelPlacement',
-    'setModuleLabelSize',
-    'setCompLabelSide',
-    'setCompLabelSize',
-    'setClockHz',
-    'setTimedClockHz',
-    'setTimedSpeed',
-    'setSimTimingMode',
-    'setGlobalDelay',
-    'applyTimingPreset',
-]);
-
 const simRef = ref(null);
 const viewRef = ref(null);
 
@@ -43,25 +27,12 @@ defineExpose({ containsTarget });
         :popover-pos="popoverPos"
         :ui="ui"
         :has-clock="hasClock"
-        @set-clock-hz="(v) => emit('setClockHz', v)"
-        @set-timed-clock-hz="(v) => emit('setTimedClockHz', v)"
-        @set-timed-speed="(v) => emit('setTimedSpeed', v)"
-        @set-sim-timing-mode="(m) => emit('setSimTimingMode', m)"
-        @set-global-delay="(p) => emit('setGlobalDelay', p)"
-        @apply-timing-preset="(p) => emit('applyTimingPreset', p)"
     />
     <ViewPopovers
         ref="viewRef"
         :open-popover="openPopover"
         :popover-pos="popoverPos"
         :ui="ui"
-        @set-xray-max-depth="(d) => emit('setXrayMaxDepth', d)"
-        @toggle-xray-auto-lod="emit('toggleXrayAutoLod')"
-        @set-module-label-pos="(p) => emit('setModuleLabelPos', p)"
-        @set-module-label-placement="(p) => emit('setModuleLabelPlacement', p)"
-        @set-module-label-size="(v) => emit('setModuleLabelSize', v)"
-        @set-comp-label-side="(s) => emit('setCompLabelSide', s)"
-        @set-comp-label-size="(v) => emit('setCompLabelSize', v)"
     />
 </template>
 

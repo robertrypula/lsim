@@ -637,6 +637,7 @@ export function compileProject(
     return {
         engine,
         instanceViews,
+        metricsCache,
         clocks,
         standaloneInputPorts,
         errorWires,

@@ -1,7 +1,7 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, inject } from 'vue';
 import { DISPLAY_COLOR_LIST, MIN_PRIM_SCALE, MAX_PRIM_SCALE, normalizePrimScale } from '../core/model.js';
-import { DEFAULT_TIMING, clampDelayNs } from '../core/engine.js';
+import { DEFAULT_TIMING, clampDelayNs, stepDelayNs } from '../core/engine.js';
 import { formatScaleMultiplier } from '../core/geometry.js';
 import InheritField from './InheritField.vue';
 
@@ -9,7 +9,7 @@ const props = defineProps({
     ui: { type: Object, required: true },
 });
 
-const emit = defineEmits(['updateComp', 'openMemory', 'setSimTimingMode']);
+const controller = inject('controller');
 
 const PIN_SIDES = [
     { value: 'left', label: 'Left' },
@@ -142,40 +142,34 @@ const selectedTextSizeUnits = computed(() => {
 });
 
 function toggleXRayInherit() {
-    emit('updateComp', { xrayMode: isXRayOverridden.value ? 'inherit' : effectiveXRayToggle.value });
+    controller.updateSelectedComponent({ xrayMode: isXRayOverridden.value ? 'inherit' : effectiveXRayToggle.value });
 }
 
 function toggleBgInherit() {
-    emit('updateComp', { bgMode: isBgOverridden.value ? 'inherit' : effectiveBgToggle.value });
+    controller.updateSelectedComponent({ bgMode: isBgOverridden.value ? 'inherit' : effectiveBgToggle.value });
 }
 
 function toggleFxInherit() {
-    emit('updateComp', { fxMode: isFxOverridden.value ? 'inherit' : effectiveFxMode.value });
+    controller.updateSelectedComponent({ fxMode: isFxOverridden.value ? 'inherit' : effectiveFxMode.value });
 }
 
 function toggleDelayHLInherit() {
-    emit('updateComp', { delayHL: isDelayHLOverridden.value ? null : effectiveDelayHL.value });
+    controller.updateSelectedComponent({ delayHL: isDelayHLOverridden.value ? null : effectiveDelayHL.value });
 }
 
 function toggleDelayLHInherit() {
-    emit('updateComp', { delayLH: isDelayLHOverridden.value ? null : effectiveDelayLH.value });
+    controller.updateSelectedComponent({ delayLH: isDelayLHOverridden.value ? null : effectiveDelayLH.value });
 }
 
 function stepCompDelay(field, dir) {
     const cur = field === 'delayHL' ? effectiveDelayHL.value : effectiveDelayLH.value;
-    let step;
-    if (dir > 0) {
-        step = cur < 10 ? 1 : cur < 100 ? 5 : cur < 500 ? 25 : 100;
-    } else {
-        step = cur <= 10 ? 1 : cur <= 100 ? 5 : cur <= 500 ? 25 : 100;
-    }
-    emit('updateComp', { [field]: clampDelayNs(cur + dir * step, cur) });
+    controller.updateSelectedComponent({ [field]: stepDelayNs(cur, dir) });
 }
 
 function commitCompDelay(field, raw) {
     const n = Number(raw);
     if (!Number.isFinite(n)) return;
-    emit('updateComp', { [field]: clampDelayNs(n, 0) });
+    controller.updateSelectedComponent({ [field]: clampDelayNs(n, 0) });
 }
 
 function stepPitch(delta) {
@@ -183,18 +177,18 @@ function stepPitch(delta) {
     if (!c) return;
     const cur = c.layoutSize?.pinPitch ?? c.props?.pinPitch ?? (c.moduleId === 'BUS_DISPLAY' ? 1 : 2);
     const next = Math.max(1, Math.min(32, cur + delta));
-    emit('updateComp', { props: { pinPitch: next } });
+    controller.updateSelectedComponent({ props: { pinPitch: next } });
 }
 
 function stepPrimScale(dir) {
     const cur = selectedPrimScale.value;
     const next = normalizePrimScale(dir > 0 ? cur * 2 : cur / 2);
-    emit('updateComp', { props: { scale: next, customWidth: 0, customHeight: 0 } });
+    controller.updateSelectedComponent({ props: { scale: next, customWidth: 0, customHeight: 0 } });
 }
 
 function stepTextSize(deltaUnits) {
     const next = Math.max(0.5, Math.min(64, Math.round((selectedTextSizeUnits.value + deltaUnits) * 2) / 2));
-    emit('updateComp', { props: { textSize: next } });
+    controller.updateSelectedComponent({ props: { textSize: next } });
 }
 
 function stepLead(delta) {
@@ -202,7 +196,7 @@ function stepLead(delta) {
     if (!c) return;
     const cur = c.layoutSize?.lead ?? c.props?.lead ?? 1;
     const next = Math.max(0, Math.min(64, cur + delta));
-    emit('updateComp', { props: { lead: next } });
+    controller.updateSelectedComponent({ props: { lead: next } });
 }
 
 function stepLedRadius(delta) {
@@ -210,7 +204,7 @@ function stepLedRadius(delta) {
     if (!c) return;
     const cur = c.layoutSize?.radiusUnits ?? c.props?.radius ?? 1.5;
     const next = Math.max(0.5, Math.min(64, Math.round((cur + delta) * 2) / 2));
-    emit('updateComp', { props: { radius: next } });
+    controller.updateSelectedComponent({ props: { radius: next } });
 }
 
 function stepDim(axis, delta) {
@@ -222,11 +216,11 @@ function stepDim(axis, delta) {
     const cur = axis === 'w' ? c.layoutSize.width : c.layoutSize.height;
     const min = axis === 'w' ? c.layoutSize.minW : c.layoutSize.minH;
     const next = Math.max(min, Math.min(512, cur + step));
-    emit('updateComp', { props: { [key]: next } });
+    controller.updateSelectedComponent({ props: { [key]: next } });
 }
 
 function resetDims() {
-    emit('updateComp', { props: { customWidth: 0, customHeight: 0, scale: 1 } });
+    controller.updateSelectedComponent({ props: { customWidth: 0, customHeight: 0, scale: 1 } });
 }
 </script>
 
@@ -238,7 +232,7 @@ function resetDims() {
             <input
                 class="input"
                 :value="ui.selectedComponent.props?.text || ''"
-                @input="emit('updateComp', { props: { text: $event.target.value } })"
+                @input="controller.updateSelectedComponent({ props: { text: $event.target.value } })"
             />
         </div>
         <div class="field">
@@ -247,7 +241,7 @@ function resetDims() {
                 <button
                     v-if="selectedTextSizeUnits !== 2"
                     class="link-btn"
-                    @click="emit('updateComp', { props: { textSize: 2 } })"
+                    @click="controller.updateSelectedComponent({ props: { textSize: 2 } })"
                 >
                     Reset
                 </button>
@@ -267,7 +261,7 @@ function resetDims() {
             <button
                 v-if="selectedPrimScale !== 1 || ui.selectedComponent.layoutSize?.isCustomBox"
                 class="link-btn"
-                @click="emit('updateComp', { props: { scale: 1, customWidth: 0, customHeight: 0 } })"
+                @click="controller.updateSelectedComponent({ props: { scale: 1, customWidth: 0, customHeight: 0 } })"
             >
                 Reset 1x
             </button>
@@ -319,12 +313,12 @@ function resetDims() {
                 placeholder="Key"
                 :disabled="ui.isSubmoduleView"
                 :value="(ui.selectedComponent.props?.hotkey || '').toUpperCase()"
-                @input="emit('updateComp', { props: { hotkey: $event.target.value } })"
+                @input="controller.updateSelectedComponent({ props: { hotkey: $event.target.value } })"
             />
             <button
                 v-if="ui.selectedComponent.props?.hotkey && !ui.isSubmoduleView"
                 class="btn"
-                @click="emit('updateComp', { props: { hotkey: '' } })"
+                @click="controller.updateSelectedComponent({ props: { hotkey: '' } })"
             >
                 Clear
             </button>
@@ -343,7 +337,7 @@ function resetDims() {
         <select
             class="select"
             :value="ui.selectedComponent.props?.activeHigh !== false ? 'high' : 'low'"
-            @change="emit('updateComp', { props: { activeHigh: $event.target.value === 'high' } })"
+            @change="controller.updateSelectedComponent({ props: { activeHigh: $event.target.value === 'high' } })"
         >
             <option value="high">Pulse HIGH (rests LOW)</option>
             <option value="low">Pulse LOW (rests HIGH / Active-LOW)</option>
@@ -363,7 +357,7 @@ function resetDims() {
                 class="swatch-btn"
                 :class="{ active: (ui.selectedComponent.props?.color || 'green') === c.id }"
                 :title="c.label"
-                @click="emit('updateComp', { props: { color: c.id } })"
+                @click="controller.updateSelectedComponent({ props: { color: c.id } })"
             >
                 <span class="swatch-dot" :style="{ background: c.on }"></span>
             </button>
@@ -377,7 +371,7 @@ function resetDims() {
             <button
                 v-if="(ui.selectedComponent.layoutSize?.radiusUnits ?? 1.5) !== 1.5"
                 class="link-btn"
-                @click="emit('updateComp', { props: { radius: 1.5 } })"
+                @click="controller.updateSelectedComponent({ props: { radius: 1.5 } })"
             >
                 Reset
             </button>
@@ -399,7 +393,7 @@ function resetDims() {
             <select
                 class="select"
                 :value="ui.selectedComponent.props?.bits || 5"
-                @change="emit('updateComp', { props: { bits: Number($event.target.value) } })"
+                @change="controller.updateSelectedComponent({ props: { bits: Number($event.target.value) } })"
             >
                 <option :value="4">4-bit</option>
                 <option :value="5">5-bit</option>
@@ -413,7 +407,7 @@ function resetDims() {
             <select
                 class="select"
                 :value="ui.selectedComponent.props?.format || 'hex'"
-                @change="emit('updateComp', { props: { format: $event.target.value } })"
+                @change="controller.updateSelectedComponent({ props: { format: $event.target.value } })"
             >
                 <option value="hex">HEX</option>
                 <option value="dec">DEC</option>
@@ -431,7 +425,7 @@ function resetDims() {
                 :key="s.value"
                 class="btn"
                 :class="{ active: (ui.selectedComponent.props?.pinSide || 'left') === s.value }"
-                @click="emit('updateComp', { props: { pinSide: s.value } })"
+                @click="controller.updateSelectedComponent({ props: { pinSide: s.value } })"
             >
                 {{ s.label }}
             </button>
@@ -446,7 +440,7 @@ function resetDims() {
                 <select
                     class="select"
                     :value="ui.selectedComponent.props?.addrBits || (ui.selectedComponent.moduleId === 'ROM' ? 8 : 5)"
-                    @change="emit('updateComp', { props: { addrBits: Number($event.target.value) } })"
+                    @change="controller.updateSelectedComponent({ props: { addrBits: Number($event.target.value) } })"
                 >
                     <option v-for="b in ADDR_BITS" :key="b" :value="b">
                         {{ b }} ({{ 1 << b }}w)
@@ -458,7 +452,7 @@ function resetDims() {
                 <select
                     class="select"
                     :value="ui.selectedComponent.props?.dataBits || 5"
-                    @change="emit('updateComp', { props: { dataBits: Number($event.target.value) } })"
+                    @change="controller.updateSelectedComponent({ props: { dataBits: Number($event.target.value) } })"
                 >
                     <option v-for="b in DATA_BITS" :key="b" :value="b">
                         {{ b }}-bit
@@ -472,14 +466,14 @@ function resetDims() {
             <select
                 class="select"
                 :value="ui.selectedComponent.props?.trigger || 'rising'"
-                @change="emit('updateComp', { props: { trigger: $event.target.value } })"
+                @change="controller.updateSelectedComponent({ props: { trigger: $event.target.value } })"
             >
                 <option value="rising">Rising Edge (CLK + WE)</option>
                 <option value="level">Level Triggered (WE)</option>
             </select>
         </div>
 
-        <button class="btn primary full" @click="emit('openMemory', ui.selectedComponent.id)">
+        <button class="btn primary full" @click="controller.openMemoryDrawer(ui.selectedComponent.id)">
             Open Live Memory View
         </button>
     </template>
@@ -539,7 +533,7 @@ function resetDims() {
                     :key="opt.value"
                     class="btn"
                     :class="{ active: effectiveXRayToggle === opt.value }"
-                    @click="emit('updateComp', { xrayMode: opt.value })"
+                    @click="controller.updateSelectedComponent({ xrayMode: opt.value })"
                 >
                     {{ opt.label }}
                 </button>
@@ -559,7 +553,7 @@ function resetDims() {
                     class="btn"
                     :disabled="!effectiveSelectedXRay"
                     :class="{ active: effectiveBgToggle === opt.value }"
-                    @click="emit('updateComp', { bgMode: opt.value })"
+                    @click="controller.updateSelectedComponent({ bgMode: opt.value })"
                 >
                     {{ opt.label }}
                 </button>
@@ -613,7 +607,7 @@ function resetDims() {
 
         <div v-if="ui.simTimingMode !== 'timed'" class="timing-hint-row">
             <span class="tiny-hint">Delays apply in Timed mode.</span>
-            <button class="link-btn" @click="emit('setSimTimingMode', 'timed')">Enable Timed</button>
+            <button class="link-btn" @click="controller.setSimTimingMode('timed')">Enable Timed</button>
         </div>
 
         <InheritField
@@ -627,7 +621,7 @@ function resetDims() {
                     :key="m.value"
                     class="btn"
                     :class="{ active: effectiveFxMode === m.value }"
-                    @click="emit('updateComp', { fxMode: m.value })"
+                    @click="controller.updateSelectedComponent({ fxMode: m.value })"
                 >
                     {{ m.label }}
                 </button>

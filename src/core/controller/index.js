@@ -121,8 +121,7 @@ export class SimulatorController {
         this.redoStack = [];
         this._saveTimer = null;
         this._savePending = false;
-        this._cachedSimState = null;
-        this._simStateDirty = true;
+        this._simRanSinceFlush = false;
         this._renderDirty = true;
         this._cachedStructuralUi = null;
         this._lastEmittedStats = null;
@@ -167,8 +166,8 @@ export class SimulatorController {
 
         this._bindEvents();
         this._onLifecycleFlush = () => {
-            if (this._savePending || (this._simStateDirty && this.running)) {
-                this._flushSaveProject({ force: true, freshSimState: this._simStateDirty });
+            if (this._savePending || this._simRanSinceFlush) {
+                this._flushSaveProject({ force: true });
             }
         };
         this._onVisibilityChange = () => {
@@ -227,6 +226,15 @@ export class SimulatorController {
 
     _gridTol(pxRadius) {
         return Math.max(0.55, pxRadius / (this.camera.gridSize * this.camera.zoom));
+    }
+
+    _snapVal(val, snap = this.gridSnap) {
+        const s = Math.max(1, snap | 0);
+        return Math.round(val / s) * s;
+    }
+
+    _getMetricsCache() {
+        return this.compilation?.metricsCache || new Map();
     }
 
     clearStatusMessage() {
@@ -305,7 +313,6 @@ export class SimulatorController {
         }
 
         this._cachedStructuralUi = null;
-        this._markSimStateDirty();
         this._markRenderDirty();
         this._saveProject();
         this._emitUi();

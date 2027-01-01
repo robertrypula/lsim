@@ -1,4 +1,4 @@
-import { getModuleMetrics, getComponentWorldPins, splitWiresAtPoint, splitWiresAtPoints, cleanWires } from '../core/geometry.js';
+import { getModuleMetrics, getComponentWorldPins, splitWiresAtPoints, cleanWires } from '../core/geometry.js';
 
 export function ceilMult(v, m) {
     return Math.ceil(v / m) * m;
@@ -99,8 +99,6 @@ export class CircuitBuilder {
 
     wire(x1, y1, x2, y2) {
         if (x1 === x2 && y1 === y2) return;
-        this.wires = splitWiresAtPoint(this.wires, x1, y1);
-        this.wires = splitWiresAtPoint(this.wires, x2, y2);
         this.wires.push({ id: this._nid('w'), x1, y1, x2, y2 });
     }
 
@@ -114,6 +112,9 @@ export class CircuitBuilder {
 
     build(lib) {
         const splitPts = [];
+        for (const w of this.wires) {
+            splitPts.push([w.x1, w.y1], [w.x2, w.y2]);
+        }
         for (const comp of this.components) {
             for (const p of getComponentWorldPins(comp, null, lib, this._metricsCache)) {
                 splitPts.push([p.wx, p.wy]);

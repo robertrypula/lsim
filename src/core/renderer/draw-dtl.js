@@ -286,18 +286,16 @@ function drawDiodeBodyAndFx(ctx, b, halfLen, leadW, bodyLw, inInfo, outInfo, has
     }
 }
 
-export function drawFreeDiode(ctx, comp, opts, isSelected = false) {
+export function drawFreeDiode(ctx, comp, frameCtx, scope, isSelected = false) {
     const {
         compilation,
-        view,
         gridSize: gs,
-        effectiveGridPx,
-        instancePath,
         transistorFx,
         transistorTracker,
         nowMs,
         animState,
-    } = opts;
+    } = frameCtx;
+    const { view, effectiveGridPx, instancePath } = scope;
 
     const inInfo = getPointNetInfo(view, compilation, comp.x, comp.y);
     const outInfo = getPointNetInfo(view, compilation, comp.x2, comp.y2);

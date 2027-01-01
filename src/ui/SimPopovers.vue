@@ -1,6 +1,6 @@
 <script setup>
-import { ref, computed, watch } from 'vue';
-import { DEFAULT_TIMING, clampDelayNs } from '../core/engine.js';
+import { ref, computed, watch, inject } from 'vue';
+import { DEFAULT_TIMING, clampDelayNs, stepDelayNs } from '../core/engine.js';
 import {
     FREQ_UNITS,
     TIMED_SPEED_UNITS,
@@ -18,14 +18,7 @@ const props = defineProps({
     hasClock: { type: Boolean, default: false },
 });
 
-const emit = defineEmits([
-    'setClockHz',
-    'setTimedClockHz',
-    'setTimedSpeed',
-    'setSimTimingMode',
-    'setGlobalDelay',
-    'applyTimingPreset',
-]);
+const controller = inject('controller');
 
 const FAST_CLOCK_CHIPS = [
     { value: 0.1, label: '0.1 Hz' },
@@ -94,29 +87,14 @@ const hasCustomDelays = computed(() =>
     props.ui.diodeDelayLH !== DEFAULT_TIMING.diodeDelayLH
 );
 
-function delayStepSize(cur, dir) {
-    if (dir > 0) {
-        if (cur < 10) return 1;
-        if (cur < 100) return 5;
-        if (cur < 500) return 25;
-        return 100;
-    }
-    if (cur <= 10) return 1;
-    if (cur <= 100) return 5;
-    if (cur <= 500) return 25;
-    return 100;
-}
-
 function stepDelay(key, dir) {
-    const cur = Number(props.ui[key]) || 0;
-    const step = delayStepSize(cur, dir);
-    emit('setGlobalDelay', { key, value: clampDelayNs(cur + dir * step, cur) });
+    controller.setGlobalDelay(key, stepDelayNs(props.ui[key], dir));
 }
 
 function commitDelayInput(key, raw) {
     const n = Number(raw);
     if (!Number.isFinite(n)) return;
-    emit('setGlobalDelay', { key, value: clampDelayNs(n, DEFAULT_TIMING[key]) });
+    controller.setGlobalDelay(key, clampDelayNs(n, DEFAULT_TIMING[key]));
 }
 
 // --- Clock & Timed Playback Speed Popover State ---
@@ -181,8 +159,8 @@ watch(
 );
 
 function emitClockValue(hz) {
-    if (isTimedMode.value) emit('setTimedClockHz', hz);
-    else emit('setClockHz', hz);
+    if (isTimedMode.value) controller.setTimedClockHz(hz);
+    else controller.setClockHz(hz);
 }
 
 function toggleClockMax(enableMax) {
@@ -219,7 +197,7 @@ function onClockSliderInput(raw) {
 }
 
 function toggleSpeedMax(enableMax) {
-    emit('setTimedSpeed', enableMax ? -1 : lastFixedTimedSpeed.value);
+    controller.setTimedSpeed(enableMax ? -1 : lastFixedTimedSpeed.value);
 }
 
 function commitSpeedInput() {
@@ -229,7 +207,7 @@ function commitSpeedInput() {
         return;
     }
     const unitObj = TIMED_SPEED_UNITS.find((u) => u.id === speedInputUnit.value) || TIMED_SPEED_UNITS[0];
-    emit('setTimedSpeed', num * unitObj.mult);
+    controller.setTimedSpeed(num * unitObj.mult);
 }
 
 const speedLogMin = 0; // 1 ns/s
@@ -241,7 +219,7 @@ const speedLogVal = computed(() => {
 });
 
 function onSpeedSliderInput(raw) {
-    emit('setTimedSpeed', snapLogValue(raw));
+    controller.setTimedSpeed(snapLogValue(raw));
 }
 
 // Passive Timed-mode telemetry (half-period, on-screen visual rate, and DTL cutoff warning)
@@ -484,7 +462,7 @@ defineExpose({ containsTarget });
                         :class="{
                             active: !isSpeedMax && Math.abs(ui.timedSpeed - p.value) < p.value * 0.001,
                         }"
-                        @click="emit('setTimedSpeed', p.value)"
+                        @click="controller.setTimedSpeed(p.value)"
                     >
                         {{ p.label }}
                     </button>
@@ -511,7 +489,7 @@ defineExpose({ containsTarget });
                     v-if="hasCustomDelays"
                     class="pop-reset"
                     :disabled="!isTimedMode"
-                    @click="emit('applyTimingPreset', TIMING_PRESETS[0])"
+                    @click="controller.applyTimingPreset(TIMING_PRESETS[0])"
                 >
                     Reset
                 </button>
@@ -519,7 +497,7 @@ defineExpose({ containsTarget });
 
             <div v-if="!isTimedMode" class="pop-mode-banner">
                 <span>Currently in Fast (Δ) mode.</span>
-                <button class="pop-reset" @click="emit('setSimTimingMode', 'timed')">Enable Timed</button>
+                <button class="pop-reset" @click="controller.setSimTimingMode('timed')">Enable Timed</button>
             </div>
 
             <div class="pop-section" :class="{ 'is-disabled': !isTimedMode }">
@@ -610,7 +588,7 @@ defineExpose({ containsTarget });
                                 ui.diodeDelayLH === p.diodeDelayLH,
                         }"
                         :title="p.title"
-                        @click="emit('applyTimingPreset', p)"
+                        @click="controller.applyTimingPreset(p)"
                     >
                         {{ p.label }}
                     </button>

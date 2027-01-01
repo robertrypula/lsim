@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, inject } from 'vue';
 import {
     MIN_MODULE_SCALE_SHIFT,
     MAX_MODULE_SCALE_SHIFT,
@@ -13,7 +13,7 @@ const props = defineProps({
     ui: { type: Object, required: true },
 });
 
-const emit = defineEmits(['updateComp']);
+const controller = inject('controller');
 
 const SHOW_HIDE_OPTIONS = [
     { value: 'show', label: 'Show' },
@@ -98,25 +98,25 @@ const effectiveScaleTagToggle = computed(() => {
 });
 
 function toggleSymbolModeInherit() {
-    emit('updateComp', { symbolMode: isSymbolModeOverridden.value ? 'inherit' : effectiveSymbolModeToggle.value });
+    controller.updateSelectedComponent({ symbolMode: isSymbolModeOverridden.value ? 'inherit' : effectiveSymbolModeToggle.value });
 }
 
 function toggleXRayInherit() {
-    emit('updateComp', { xrayMode: isXRayOverridden.value ? 'inherit' : effectiveXRayToggle.value });
+    controller.updateSelectedComponent({ xrayMode: isXRayOverridden.value ? 'inherit' : effectiveXRayToggle.value });
 }
 
 function toggleBgInherit() {
-    emit('updateComp', { bgMode: isBgOverridden.value ? 'inherit' : effectiveBgToggle.value });
+    controller.updateSelectedComponent({ bgMode: isBgOverridden.value ? 'inherit' : effectiveBgToggle.value });
 }
 
 function toggleScaleTagInherit() {
-    emit('updateComp', { scaleTagMode: isScaleTagOverridden.value ? 'inherit' : effectiveScaleTagToggle.value });
+    controller.updateSelectedComponent({ scaleTagMode: isScaleTagOverridden.value ? 'inherit' : effectiveScaleTagToggle.value });
 }
 
 function stepModuleScale(dir) {
     // dir = +1 doubles scale (shift - 1), dir = -1 halves scale (shift + 1)
     const nextShift = clampModuleScaleShift(selectedModuleShift.value - dir);
-    emit('updateComp', { scaleShift: nextShift });
+    controller.updateSelectedComponent({ scaleShift: nextShift });
 }
 </script>
 
@@ -127,7 +127,7 @@ function stepModuleScale(dir) {
             <button
                 v-if="selectedModuleShift !== 0"
                 class="link-btn"
-                @click="emit('updateComp', { scaleShift: 0 })"
+                @click="controller.updateSelectedComponent({ scaleShift: 0 })"
             >
                 Reset 1x
             </button>
@@ -167,7 +167,7 @@ function stepModuleScale(dir) {
                 class="btn"
                 :disabled="effectiveSelectedXRay"
                 :class="{ active: effectiveSymbolModeToggle === opt.value }"
-                @click="emit('updateComp', { symbolMode: opt.value })"
+                @click="controller.updateSelectedComponent({ symbolMode: opt.value })"
             >
                 {{ opt.label }}
             </button>
@@ -185,7 +185,7 @@ function stepModuleScale(dir) {
                 :key="opt.value"
                 class="btn"
                 :class="{ active: effectiveXRayToggle === opt.value }"
-                @click="emit('updateComp', { xrayMode: opt.value })"
+                @click="controller.updateSelectedComponent({ xrayMode: opt.value })"
             >
                 {{ opt.label }}
             </button>
@@ -205,7 +205,7 @@ function stepModuleScale(dir) {
                 class="btn"
                 :disabled="!effectiveSelectedXRay"
                 :class="{ active: effectiveBgToggle === opt.value }"
-                @click="emit('updateComp', { bgMode: opt.value })"
+                @click="controller.updateSelectedComponent({ bgMode: opt.value })"
             >
                 {{ opt.label }}
             </button>
@@ -223,7 +223,7 @@ function stepModuleScale(dir) {
                 :key="opt.value"
                 class="btn"
                 :class="{ active: effectiveScaleTagToggle === opt.value }"
-                @click="emit('updateComp', { scaleTagMode: opt.value })"
+                @click="controller.updateSelectedComponent({ scaleTagMode: opt.value })"
             >
                 {{ opt.label }}
             </button>
@@ -235,7 +235,7 @@ function stepModuleScale(dir) {
             <input
                 type="checkbox"
                 :checked="!!ui.selectedComponent.useEmulation"
-                @change="emit('updateComp', { useEmulation: $event.target.checked })"
+                @change="controller.updateSelectedComponent({ useEmulation: $event.target.checked })"
             />
             <span>Use Fast Emulator ({{ ui.selectedModuleDef.emulatorId }})</span>
         </label>

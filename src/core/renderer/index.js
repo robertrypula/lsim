@@ -96,7 +96,7 @@ export function renderCanvas(ctx, width, height, state) {
     drawGrid(ctx, width, height, camera, gridSnap);
     ctx.scale(camera.zoom, camera.zoom);
 
-    const metricsCache = new Map();
+    const metricsCache = compilation?.metricsCache || new Map();
     const animState = { active: false };
     const rootViewRect = {
         minX: -camera.offsetX / gridPx,
@@ -105,20 +105,12 @@ export function renderCanvas(ctx, width, height, state) {
         maxY: (height - camera.offsetY) / gridPx,
     };
 
-    const rootView = compilation.instanceViews.get('root');
-    drawSchematicContent(ctx, {
-        moduleDef,
+    const frameCtx = {
         project,
         compilation,
-        view: rootView,
-        instancePath: 'root',
         gridSize: camera.gridSize,
-        effectiveGridPx: gridPx,
-        viewRect: rootViewRect,
         metricsCache,
         visitingModIds: new Set([moduleDef.id]),
-        selection,
-        showInternals,
         xrayMaxDepth,
         xrayAutoLod,
         showModuleLabels,
@@ -129,7 +121,6 @@ export function renderCanvas(ctx, width, height, state) {
         compLabelSide,
         compLabelSize,
         showModuleBg,
-        showGateInternals,
         showGateBg,
         showGateSymbols,
         showSwitchInternals,
@@ -139,50 +130,59 @@ export function renderCanvas(ctx, width, height, state) {
         transistorTracker,
         nowMs,
         pressedButtons,
+        standalonePortStates,
         clockAnim,
         animState,
+    };
+
+    const rootScope = {
+        moduleDef,
+        view: compilation.instanceViews.get('root'),
+        instancePath: 'root',
+        effectiveGridPx: gridPx,
+        viewRect: rootViewRect,
+        selection,
+        showInternals,
+        showGateInternals,
         isRoot: true,
         isSubmoduleStandalone: activeModuleId !== project.rootModuleId,
-        standalonePortStates,
         depth: 0,
-    });
+    };
+
+    drawSchematicContent(ctx, frameCtx, rootScope);
 
     if (compilation?.wireHygiene) {
         drawWireHygiene(ctx, compilation.wireHygiene, camera.gridSize);
     }
-
     if (wireDraft) {
         drawWireDraft(ctx, wireDraft, camera.gridSize);
     }
-
     if (diodeDraft) {
         drawDiodeDraft(ctx, diodeDraft, camera.gridSize);
     }
 
     if (snapPreview) {
-        const gs = camera.gridSize;
-        const sx = snapPreview.x * gs;
-        const sy = snapPreview.y * gs;
-        const r = Math.max(3.6, 5.2 / camera.zoom);
+        const px = snapPreview.x * camera.gridSize;
+        const py = snapPreview.y * camera.gridSize;
         ctx.save();
         ctx.strokeStyle = COLOR_ACCENT;
         ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
         ctx.lineWidth = 1.6 / camera.zoom;
+        const r = Math.max(4.5, 6 / camera.zoom);
         ctx.beginPath();
-        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.arc(px, py, r, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.restore();
     }
 
     if (marquee) {
-        const gs = camera.gridSize;
-        const x = Math.min(marquee.x1, marquee.x2) * gs;
-        const y = Math.min(marquee.y1, marquee.y2) * gs;
-        const w = Math.abs(marquee.x2 - marquee.x1) * gs;
-        const h = Math.abs(marquee.y2 - marquee.y1) * gs;
+        const x = Math.min(marquee.x1, marquee.x2) * camera.gridSize;
+        const y = Math.min(marquee.y1, marquee.y2) * camera.gridSize;
+        const w = Math.abs(marquee.x2 - marquee.x1) * camera.gridSize;
+        const h = Math.abs(marquee.y2 - marquee.y1) * camera.gridSize;
         ctx.save();
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
         ctx.strokeStyle = COLOR_ACCENT;
         ctx.lineWidth = 1.4 / camera.zoom;
         ctx.setLineDash([5 / camera.zoom, 3 / camera.zoom]);
@@ -195,48 +195,32 @@ export function renderCanvas(ctx, width, height, state) {
     if (tool === 'place' && ghost && !isDraggingDiode) {
         ctx.save();
         ctx.globalAlpha = 0.65;
-        const ghostOpts = {
-            project,
-            compilation,
-            view: null,
-            instancePath: 'ghost',
-            gridSize: camera.gridSize,
-            effectiveGridPx: gridPx,
-            viewRect: null,
-            metricsCache,
+        const ghostFrame = {
+            ...frameCtx,
             visitingModIds: null,
-            showInternals: false,
             xrayMaxDepth: 0,
-            xrayAutoLod,
-            showModuleLabels,
-            moduleLabelPos,
-            moduleLabelPlacement,
-            moduleLabelSize,
-            showCompLabels,
-            compLabelSide,
-            compLabelSize,
-            showModuleBg,
-            showGateInternals,
-            showGateBg,
-            showGateSymbols,
-            showSwitchInternals,
-            showInputBg,
-            showScaleTags,
             transistorFx: 'off',
             transistorTracker: null,
-            nowMs,
-            pressedButtons,
             clockAnim: null,
             animState: null,
+        };
+        const ghostScope = {
+            moduleDef: null,
+            view: null,
+            instancePath: 'ghost',
+            effectiveGridPx: gridPx,
+            viewRect: null,
+            selection: null,
+            showInternals: false,
+            showGateInternals: false,
             isRoot: true,
             isSubmoduleStandalone: false,
-            standalonePortStates,
             depth: 0,
         };
         if (isPrimitive(ghost.moduleId)) {
-            drawPrimitive(ctx, ghost, ghostOpts, false);
+            drawPrimitive(ctx, ghost, ghostFrame, ghostScope, false);
         } else {
-            drawModuleInstance(ctx, ghost, ghostOpts, false, drawSchematicContent);
+            drawModuleInstance(ctx, ghost, ghostFrame, ghostScope, false, drawSchematicContent);
         }
         ctx.restore();
     }
@@ -245,22 +229,24 @@ export function renderCanvas(ctx, width, height, state) {
     return { hasActiveAnimations: animState.active };
 }
 
-function drawSchematicContent(ctx, opts) {
+function drawSchematicContent(ctx, frameCtx, scope) {
     const {
-        moduleDef,
         project,
         compilation,
-        view,
         gridSize,
-        effectiveGridPx,
-        viewRect = null,
-        metricsCache = null,
-        selection,
-        xrayAutoLod = true,
+        metricsCache,
+        xrayAutoLod,
         moduleLabelSize,
         compLabelSize,
+    } = frameCtx;
+    const {
+        moduleDef,
+        view,
+        effectiveGridPx,
+        viewRect,
+        selection,
         isRoot,
-    } = opts;
+    } = scope;
 
     const wirePad = Math.max(1.5, 8 / Math.max(0.25, effectiveGridPx));
     const wMinX = viewRect ? viewRect.minX - wirePad : -Infinity;
@@ -341,7 +327,7 @@ function drawSchematicContent(ctx, opts) {
     const cMaxY = viewRect ? viewRect.maxY + compPad : Infinity;
 
     const selCompSet = hasRootSel && selection.components?.size > 0 ? selection.components : null;
-    const primEnv = createPrimitiveEnv(opts);
+    const primEnv = createPrimitiveEnv(frameCtx, scope);
 
     for (let i = 0; i < moduleDef.components.length; i++) {
         const comp = moduleDef.components[i];
@@ -354,9 +340,9 @@ function drawSchematicContent(ctx, opts) {
 
         const isSel = !!selCompSet?.has(comp.id);
         if (isPrimitive(comp.moduleId)) {
-            drawPrimitive(ctx, comp, opts, isSel, primEnv);
+            drawPrimitive(ctx, comp, frameCtx, scope, isSel, primEnv);
         } else {
-            drawModuleInstance(ctx, comp, opts, isSel, drawSchematicContent);
+            drawModuleInstance(ctx, comp, frameCtx, scope, isSel, drawSchematicContent);
         }
     }
 

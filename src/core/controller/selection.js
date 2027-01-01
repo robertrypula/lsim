@@ -120,7 +120,7 @@ export const selectionMethods = {
         if (!mod) return;
 
         const pointsToSplit = [];
-        const metricsCache = new Map();
+        const metricsCache = this._getMetricsCache();
         for (const comp of mod.components) {
             const hasEnd0 = this.selection.compEnds.has(`${comp.id}:0`);
             const hasEnd1 = this.selection.compEnds.has(`${comp.id}:1`);
@@ -162,7 +162,7 @@ export const selectionMethods = {
         const mod = this.getActiveModule();
         if (!mod) return;
         const before = mod.wires.length;
-        const cleaned = mergeCollinearWires(mod.wires, mod.components, this.project, STANDARD_MODULES);
+        const cleaned = mergeCollinearWires(mod.wires, mod.components, this.project, STANDARD_MODULES, this._getMetricsCache());
 
         const canonicalKey = (w) => {
             if (w.x1 < w.x2 || (w.x1 === w.x2 && w.y1 <= w.y2)) {

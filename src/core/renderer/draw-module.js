@@ -47,42 +47,33 @@ function countMatchedEmulatorPins(emu, pins) {
     return { matched, total: inPorts.length + outPorts.length };
 }
 
-export function drawModuleInstance(ctx, comp, opts, isSelected, drawSchematicContentFn) {
+export function drawModuleInstance(ctx, comp, frameCtx, scope, isSelected, drawSchematicContentFn) {
     const {
         project,
         compilation,
-        view,
-        instancePath,
         gridSize: gs,
-        effectiveGridPx,
-        viewRect = null,
-        metricsCache = null,
-        visitingModIds = null,
-        showInternals,
-        xrayMaxDepth = 0,
-        xrayAutoLod = true,
+        metricsCache,
+        visitingModIds,
+        xrayMaxDepth,
+        xrayAutoLod,
         showModuleLabels,
         moduleLabelPos,
         moduleLabelPlacement,
         moduleLabelSize,
-        showCompLabels,
-        compLabelSide,
-        compLabelSize,
         showModuleBg,
-        showGateInternals = false,
-        showGateBg = true,
-        showGateSymbols = true,
-        showSwitchInternals,
-        showInputBg,
+        showGateBg,
+        showGateSymbols,
         showScaleTags,
-        transistorFx,
-        transistorTracker,
-        nowMs,
-        pressedButtons,
-        clockAnim,
-        animState,
+    } = frameCtx;
+    const {
+        view,
+        instancePath,
+        effectiveGridPx,
+        viewRect,
+        showInternals,
+        showGateInternals,
         depth,
-    } = opts;
+    } = scope;
 
     const mod = resolveModuleDef(project, comp.moduleId, STANDARD_MODULES);
     if (!mod) return;
@@ -196,44 +187,17 @@ export function drawModuleInstance(ctx, comp, opts, isSelected, drawSchematicCon
         ctx.translate(-metrics.originX * gs, -metrics.originY * gs);
 
         if (visitingModIds) visitingModIds.add(mod.id);
-        drawSchematicContentFn(ctx, {
+        drawSchematicContentFn(ctx, frameCtx, {
             moduleDef: mod,
-            project,
-            compilation,
             view: childView,
             instancePath: childPath,
-            gridSize: gs,
             effectiveGridPx: effectiveGridPx * metrics.scale,
             viewRect: childViewRect,
-            metricsCache,
-            visitingModIds,
             selection: null,
             showInternals: isGate ? showInternals : effectiveXRay,
-            xrayMaxDepth,
-            xrayAutoLod,
-            showModuleLabels,
-            moduleLabelPos,
-            moduleLabelPlacement,
-            moduleLabelSize,
-            showCompLabels,
-            compLabelSide,
-            compLabelSize,
-            showModuleBg,
             showGateInternals: isGate ? effectiveXRay : showGateInternals,
-            showGateBg,
-            showGateSymbols,
-            showSwitchInternals,
-            showInputBg,
-            showScaleTags,
-            transistorFx,
-            transistorTracker,
-            nowMs,
-            pressedButtons,
-            clockAnim,
-            animState,
             isRoot: false,
             isSubmoduleStandalone: false,
-            standalonePortStates: null,
             depth: depth + 1,
         });
         if (visitingModIds) visitingModIds.delete(mod.id);

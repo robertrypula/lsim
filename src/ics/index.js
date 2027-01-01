@@ -102,9 +102,6 @@ export function isStandardModule(moduleId) {
     return Object.prototype.hasOwnProperty.call(STANDARD_MODULES, moduleId);
 }
 
-export function isLogicGateModule(moduleId) {
-    return !!STANDARD_MODULES[moduleId]?.isGate;
-}
 
 export function listEmulators() {
     return Object.values(EMULATORS).sort((a, b) => a.name.localeCompare(b.name));

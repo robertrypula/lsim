@@ -218,14 +218,7 @@ export const persistenceMethods = {
         }
     },
 
-    _markSimStateDirty() {
-        this._simStateDirty = true;
-    },
-
-    _buildSimState({ forceFresh = false } = {}) {
-        if (!forceFresh && !this._simStateDirty && this._cachedSimState) {
-            return this._cachedSimState;
-        }
+    _buildSimState() {
         this._syncClockPropsToModel();
         const behavioralStates = {};
         for (const [key, val] of this.behavioralStates.entries()) {
@@ -234,19 +227,14 @@ export const persistenceMethods = {
         }
         const wireMap = this._captureWireStatesByPos();
         const wireStatesByPos = wireMap ? Object.fromEntries(wireMap.entries()) : {};
-        const result = {
+        return {
             behavioralStates,
             wireStatesByPos,
         };
-        this._cachedSimState = result;
-        this._simStateDirty = false;
-        return result;
     },
 
     _restoreSimState(simState) {
         this.behavioralStates.clear();
-        this._cachedSimState = null;
-        this._simStateDirty = true;
         if (!simState || typeof simState !== 'object') return null;
         if (simState.behavioralStates && typeof simState.behavioralStates === 'object') {
             for (const [key, val] of Object.entries(simState.behavioralStates)) {
@@ -264,26 +252,24 @@ export const persistenceMethods = {
         return null;
     },
 
-    _buildFullProjectPayload({ freshSimState = false } = {}) {
+    _buildFullProjectPayload() {
         return {
             ...this.project,
             settings: this._buildProjectSettings(),
-            simState: this._buildSimState({ forceFresh: freshSimState }),
+            simState: this._buildSimState(),
         };
     },
 
-    _flushSaveProject({ force = false, freshSimState = false } = {}) {
+    _flushSaveProject({ force = false } = {}) {
         if (this._saveTimer !== null) {
             clearTimeout(this._saveTimer);
             this._saveTimer = null;
         }
         if (!force && !this._savePending) return;
         this._savePending = false;
+        this._simRanSinceFlush = false;
         try {
-            localStorage.setItem(
-                STORAGE_KEY,
-                JSON.stringify(this._buildFullProjectPayload({ freshSimState }))
-            );
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(this._buildFullProjectPayload()));
         } catch {
             // Ignore quota errors
         }
@@ -335,7 +321,7 @@ export const persistenceMethods = {
     },
 
     exportProjectJson() {
-        return JSON.stringify(this._buildFullProjectPayload({ freshSimState: true }), null, 4);
+        return JSON.stringify(this._buildFullProjectPayload(), null, 4);
     },
 
     importProjectJson(jsonText) {

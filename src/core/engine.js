@@ -21,8 +21,8 @@ export const NodeType = Object.freeze({
     DIODE: 1,    // Pulls out LOW (1) when in === 0 (cathode = in, anode = out)
 });
 
-export const MIN_DELAY_NS = 0;
-export const MAX_DELAY_NS = 10000;
+const MIN_DELAY_NS = 0;
+const MAX_DELAY_NS = 10000;
 
 export const DEFAULT_TIMING = Object.freeze({
     mode: 'delta',    // 'delta' | 'timed'
@@ -36,6 +36,14 @@ export function clampDelayNs(val, fallback = 0) {
     const n = Number(val);
     if (!Number.isFinite(n)) return fallback;
     return Math.max(MIN_DELAY_NS, Math.min(MAX_DELAY_NS, Math.round(n)));
+}
+
+export function stepDelayNs(cur, dir) {
+    const n = Number(cur) || 0;
+    const step = dir > 0
+        ? (n < 10 ? 1 : n < 100 ? 5 : n < 500 ? 25 : 100)
+        : (n <= 10 ? 1 : n <= 100 ? 5 : n <= 500 ? 25 : 100);
+    return clampDelayNs(n + dir * step, n);
 }
 
 const STEADY_CONDUCTION_OFF = Object.freeze({ stateOn: false, level: 0, transitioning: false });

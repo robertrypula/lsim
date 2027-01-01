@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, inject } from 'vue';
 import { useScrollFade } from './use-scroll-fade.js';
 import { getHotkeyOverride, formatHotkeyOverrideTitle } from './hotkey-helpers.js';
 import { isNetlifyDeploy } from './deploy-env.js';
@@ -16,7 +16,8 @@ const props = defineProps({
     mobile: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(['updateComp', 'rotate', 'flip', 'reverseDiode', 'duplicate', 'delete', 'openModule', 'openMemory', 'forkStandard', 'focusHotkey', 'setSimTimingMode', 'close']);
+const emit = defineEmits(['close']);
+const controller = inject('controller');
 
 const netlifyDeploy = isNetlifyDeploy();
 const scrollRef = ref(null);
@@ -98,71 +99,66 @@ const hasLabelField = computed(() => {
                 <LabelSettingsFields
                     v-if="hasLabelField"
                     :ui="ui"
-                    @update-comp="(patch) => emit('updateComp', patch)"
                 />
 
                 <InspectorPrimitivePanel
                     v-if="ui.selectedComponent.isPrimitive"
                     :ui="ui"
-                    @update-comp="(patch) => emit('updateComp', patch)"
-                    @open-memory="(id) => emit('openMemory', id)"
-                    @set-sim-timing-mode="(m) => emit('setSimTimingMode', m)"
                 />
 
                 <InspectorModulePanel
                     v-else
                     :ui="ui"
-                    @update-comp="(patch) => emit('updateComp', patch)"
                 />
 
                 <div class="actions">
-                    <button class="btn" title="Rotate 90° clockwise (R)" @click="emit('rotate')">
+                    <button class="btn" title="Rotate 90° clockwise (R)" @click="controller.rotateAction()">
                         <span>Rotate</span>
                         <kbd
                             :class="{ overridden: !!getHotkeyOverride(ui, 'r') }"
                             :title="formatHotkeyOverrideTitle(ui, 'r', 'Shortcut R')"
-                            @click.stop.prevent="getHotkeyOverride(ui, 'r') && emit('focusHotkey', 'r')"
+                            @click.stop.prevent="getHotkeyOverride(ui, 'r') && controller.focusHotkeyOverride('r')"
                         >R</kbd>
                     </button>
                     <button
                         class="btn"
                         :class="{ active: !!ui.selectedComponent.flipX }"
                         title="Mirror horizontally (X)"
-                        @click="emit('flip', 'x')"
+                        @click="controller.flipAction('x')"
                     >
                         <span>Flip X</span>
                         <kbd
                             :class="{ overridden: !!getHotkeyOverride(ui, 'x') }"
                             :title="formatHotkeyOverrideTitle(ui, 'x', 'Shortcut X')"
-                            @click.stop.prevent="getHotkeyOverride(ui, 'x') && emit('focusHotkey', 'x')"
+                            @click.stop.prevent="getHotkeyOverride(ui, 'x') && controller.focusHotkeyOverride('x')"
                         >X</kbd>
                     </button>
                     <button
                         class="btn"
                         :class="{ active: !!ui.selectedComponent.flipY }"
                         title="Mirror vertically (Y)"
-                        @click="emit('flip', 'y')"
+                        @click="controller.flipAction('y')"
                     >
                         <span>Flip Y</span>
                         <kbd
                             :class="{ overridden: !!getHotkeyOverride(ui, 'y') }"
                             :title="formatHotkeyOverrideTitle(ui, 'y', 'Shortcut Y')"
-                            @click.stop.prevent="getHotkeyOverride(ui, 'y') && emit('focusHotkey', 'y')"
+                            @click.stop.prevent="getHotkeyOverride(ui, 'y') && controller.focusHotkeyOverride('y')"
                         >Y</kbd>
                     </button>
                     <button
                         v-if="ui.selectedComponent.moduleId === 'DIODE'"
                         class="btn"
                         title="Swap Cathode (in) and Anode (out) polarity"
-                        @click="emit('reverseDiode')"
+                        @click="controller.reverseSelectedDiode()"
                     >
                         Swap Polarity
                     </button>
-                    <button class="btn" title="Duplicate (Ctrl+D)" @click="emit('duplicate')">Duplicate</button>
+                    <button class="btn" title="Duplicate (Ctrl+D)" @click="controller.duplicateSelection()">Duplicate</button>
                     <button
                         v-if="!ui.selectedComponent.isPrimitive"
                         class="btn"
-                        @click="emit('openModule', ui.selectedComponent.moduleId)"
+                        @click="controller.openModule(ui.selectedComponent.moduleId)"
                     >
                         {{ ui.selectedModuleDef?.isStandard ? 'View Internals' : 'Edit Internals' }}
                     </button>
@@ -170,11 +166,11 @@ const hasLabelField = computed(() => {
                         v-if="!ui.selectedComponent.isPrimitive && ui.selectedModuleDef?.isStandard"
                         class="btn"
                         title="Copy into My Modules to edit"
-                        @click="emit('forkStandard', ui.selectedComponent.moduleId)"
+                        @click="controller.forkStandardModule(ui.selectedComponent.moduleId)"
                     >
                         Fork
                     </button>
-                    <button class="btn danger" @click="emit('delete')">Delete</button>
+                    <button class="btn danger" @click="controller.deleteSelection()">Delete</button>
                 </div>
             </div>
 
@@ -191,8 +187,8 @@ const hasLabelField = computed(() => {
                     Drag blue endpoints or nudge with <strong>Arrows</strong> (snap {{ ui.gridSnap }}, hold <strong>Alt</strong> for 1).
                 </div>
                 <div class="actions">
-                    <button class="btn" title="Duplicate (Ctrl+D)" @click="emit('duplicate')">Duplicate</button>
-                    <button class="btn danger" @click="emit('delete')">Delete</button>
+                    <button class="btn" title="Duplicate (Ctrl+D)" @click="controller.duplicateSelection()">Duplicate</button>
+                    <button class="btn danger" @click="controller.deleteSelection()">Delete</button>
                 </div>
             </div>
 
@@ -216,39 +212,39 @@ const hasLabelField = computed(() => {
                     Drag or use <strong>Arrow keys</strong> (snap {{ ui.gridSnap }}, hold <strong>Alt</strong> for 1) to move / stretch.
                 </div>
                 <div class="actions">
-                    <button v-if="ui.selectionSummary.components > 0" class="btn" @click="emit('rotate')">
+                    <button v-if="ui.selectionSummary.components > 0" class="btn" @click="controller.rotateAction()">
                         <span>Rotate</span>
                         <kbd
                             :class="{ overridden: !!getHotkeyOverride(ui, 'r') }"
                             :title="formatHotkeyOverrideTitle(ui, 'r', 'Shortcut R')"
-                            @click.stop.prevent="getHotkeyOverride(ui, 'r') && emit('focusHotkey', 'r')"
+                            @click.stop.prevent="getHotkeyOverride(ui, 'r') && controller.focusHotkeyOverride('r')"
                         >R</kbd>
                     </button>
-                    <button v-if="ui.selectionSummary.components > 0" class="btn" title="Mirror horizontally (X)" @click="emit('flip', 'x')">
+                    <button v-if="ui.selectionSummary.components > 0" class="btn" title="Mirror horizontally (X)" @click="controller.flipAction('x')">
                         <span>Flip X</span>
                         <kbd
                             :class="{ overridden: !!getHotkeyOverride(ui, 'x') }"
                             :title="formatHotkeyOverrideTitle(ui, 'x', 'Shortcut X')"
-                            @click.stop.prevent="getHotkeyOverride(ui, 'x') && emit('focusHotkey', 'x')"
+                            @click.stop.prevent="getHotkeyOverride(ui, 'x') && controller.focusHotkeyOverride('x')"
                         >X</kbd>
                     </button>
-                    <button v-if="ui.selectionSummary.components > 0" class="btn" title="Mirror vertically (Y)" @click="emit('flip', 'y')">
+                    <button v-if="ui.selectionSummary.components > 0" class="btn" title="Mirror vertically (Y)" @click="controller.flipAction('y')">
                         <span>Flip Y</span>
                         <kbd
                             :class="{ overridden: !!getHotkeyOverride(ui, 'y') }"
                             :title="formatHotkeyOverrideTitle(ui, 'y', 'Shortcut Y')"
-                            @click.stop.prevent="getHotkeyOverride(ui, 'y') && emit('focusHotkey', 'y')"
+                            @click.stop.prevent="getHotkeyOverride(ui, 'y') && controller.focusHotkeyOverride('y')"
                         >Y</kbd>
                     </button>
                     <button
                         v-if="ui.selectionSummary.components > 0 || ui.selectionSummary.wires > 0"
                         class="btn"
                         title="Duplicate (Ctrl+D)"
-                        @click="emit('duplicate')"
+                        @click="controller.duplicateSelection()"
                     >
                         Duplicate
                     </button>
-                    <button class="btn danger" @click="emit('delete')">Delete All</button>
+                    <button class="btn danger" @click="controller.deleteSelection()">Delete All</button>
                 </div>
             </div>
 
@@ -260,7 +256,7 @@ const hasLabelField = computed(() => {
             </div>
         </div>
 
-        <EngineStatsDock :stats="stats || ui.stats" :netlify-deploy="netlifyDeploy" />
+        <EngineStatsDock v-if="stats" :stats="stats" :netlify-deploy="netlifyDeploy" />
     </aside>
 </template>
 

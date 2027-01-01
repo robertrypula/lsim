@@ -2,6 +2,18 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.43] - 2027-01-01
+
+### Changed
+- **Tech-Debt Pass 6 - Vue `provide`/`inject`, `shallowRef`, Persistent `metricsCache`, & Renderer `frameCtx`/`scope` (`src/ui/*`, `src/core/*`, `src/ics/*`):**
+  - Switched `ui`, `stats`, `cursor`, and `memorySnapshot` in `App.vue` from deep `ref()` to `shallowRef()` to skip deep reactive proxy wrapping on replaced controller snapshots.
+  - Eliminated the multi-layer Vue emit relay chain via `provide('controller', controller)` in `App.vue` and `inject('controller')` across `Toolbar`, `ToolbarPopovers`, `SimPopovers`, `ViewPopovers`, `Inspector`, `InspectorPrimitivePanel`, `InspectorModulePanel`, `LabelSettingsFields`, `MemoryDrawer`, and `Sidebar` (cutting `Toolbar.vue` from 47 emits to 6 layout/file emits, `Inspector.vue` from 12 to 1, and `App.vue` from 109 `@` bindings to ~40).
+  - Exposed `metricsCache` on `compileProject()` output and reused `compilation.metricsCache` across `renderCanvas()`, `pointer.js`, `pointer-helpers.js`, `selection.js`, `camera.js`, `clipboard.js`, and `ui-snapshot.js`.
+  - Flattened the 35-field renderer `opts` bag into an immutable per-frame `frameCtx` + compact per-level `scope` across `renderer/index.js`, `draw-module.js`, `draw-primitive.js`, and `draw-dtl.js`.
+  - Removed fragile `_simStateDirty`/`_cachedSimState` caching in `persistence.js` (always building fresh `simState` inside the debounced flush), removed hot-path `_syncClockPropsToModel()` inside `_tick()`, moved `_snapVal()` from `clipboard.js` onto `SimulatorController`, shared `stepDelayNs()` in `engine.js`, removed duplicate `stats` from `getUiSnapshot()`, unified wire splitting in `geometry.js`/`ics/builder.js` onto `splitWiresAtPoints()`, and pruned 9 unused exports. Zero functional changes.
+
+---
+
 ## [0.10.42] - 2027-01-01
 
 ### Changed
