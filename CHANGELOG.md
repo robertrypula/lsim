@@ -2,6 +2,22 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.36] - 2027-01-01
+
+### Changed
+- **Aligned Diode Transition Effect with NPN Inverter (`src/core/renderer/draw-dtl.js`):**
+  - Replaced the expanding inner triangle on both standard and free-endpoint Diodes with the same physical conduction-channel pattern used on NPN Inverters: cyan outline during transitions, layered base-to-green fill, soft outer cyan halo + bright inner core swelling/pinching along the Anode -> Cathode axis (clipped cleanly inside the diode body), and a symmetric cyan junction charge bar growing along the vertical cathode bar.
+- **Clearer Clock & Speed Popover Modes (`src/ui/ToolbarPopovers.vue`):**
+  - Renamed Clock mode tabs to **`Manual | Auto | MAX`** and grayed out / disabled the numeric input, unit selector, slider, and presets whenever Clock is in `Manual` or `MAX` mode (and whenever Speed is in `MAX` mode).
+  - Replaced the duplicate `MAX` preset chip in Fast Speed with `60 Δ/s` and added `inputmode="decimal"` for clean mobile numeric entry.
+
+### Fixed
+- **Unable to Focus Frequency / Speed Inputs on Mobile (`src/ui/Toolbar.vue`, `src/ui/ToolbarPopovers.vue`, `src/style.css`):**
+  - Stopped mobile on-screen keyboard appearance from closing open popovers (`window.resize` now ignores height-only keyboard resizes and active popover input focus, closing only when viewport width changes).
+  - Restored `user-select: text; -webkit-user-select: text;` on `input` and `textarea` elements so WebKit/mobile browsers allow tapping and editing fields inside popovers, and prevented reactive UI snapshots from overwriting an actively focused frequency/speed field.
+
+---
+
 ## [0.10.35] - 2027-01-01
 
 ### Changed

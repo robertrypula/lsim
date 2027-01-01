@@ -229,7 +229,19 @@ function toggleLabelPopover(kind) {
 }
 
 
+let lastViewportWidth = typeof window !== 'undefined' ? window.innerWidth : 0;
+
 function closePopovers() {
+    openPopover.value = null;
+}
+
+function handleWindowResize() {
+    const nextWidth = window.innerWidth;
+    if (nextWidth === lastViewportWidth) return;
+    lastViewportWidth = nextWidth;
+    if (openPopover.value && popoversRef.value?.containsTarget(document.activeElement)) {
+        return;
+    }
     openPopover.value = null;
 }
 
@@ -261,13 +273,13 @@ function handleDocKeyDown(e) {
 onMounted(() => {
     window.addEventListener('pointerdown', handleDocPointerDown, true);
     window.addEventListener('keydown', handleDocKeyDown);
-    window.addEventListener('resize', closePopovers);
+    window.addEventListener('resize', handleWindowResize);
 });
 
 onBeforeUnmount(() => {
     window.removeEventListener('pointerdown', handleDocPointerDown, true);
     window.removeEventListener('keydown', handleDocKeyDown);
-    window.removeEventListener('resize', closePopovers);
+    window.removeEventListener('resize', handleWindowResize);
     if (pulseTimer) clearTimeout(pulseTimer);
 });
 

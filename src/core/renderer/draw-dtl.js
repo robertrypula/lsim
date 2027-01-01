@@ -229,27 +229,70 @@ export function drawFreeDiode(ctx, comp, opts) {
     ctx.lineTo(halfLen, 0);
     ctx.stroke();
 
-    let fillStyle = '#1e293b';
-    if (hasErr) {
-        fillStyle = 'rgba(239, 68, 68, 0.2)';
-    } else if (pulse.alpha > 0) {
-        fillStyle = pulse.toActive
-            ? `rgba(34, 197, 94, ${(0.24 + pulse.alpha * 0.34).toFixed(3)})`
-            : `rgba(148, 163, 184, ${(pulse.alpha * 0.30).toFixed(3)})`;
-    } else if (transitioning) {
-        const gAlpha = (condLevel * (fx === 'off' ? 0.14 : 0.22)).toFixed(3);
-        fillStyle = `rgba(34, 197, 94, ${gAlpha})`;
-    } else if (conducting) {
-        fillStyle = fx === 'off' ? 'rgba(34, 197, 94, 0.14)' : 'rgba(34, 197, 94, 0.22)';
-    }
-
+    const bodyAlpha = fx === 'off' ? 0.14 : 0.22;
     const strokeColor = hasErr
         ? COLOR_ERROR
-        : conducting
-            ? (fx === 'off' ? '#cbd5e1' : COLOR_HIGH)
-            : '#cbd5e1';
+        : transitioning
+            ? COLOR_ACCENT
+            : conducting
+                ? (fx === 'off' ? '#cbd5e1' : COLOR_HIGH)
+                : '#cbd5e1';
 
-    ctx.fillStyle = fillStyle;
+    ctx.beginPath();
+    ctx.moveTo(b, -b);
+    ctx.lineTo(b, b);
+    ctx.lineTo(-b * 0.94, 0);
+    ctx.closePath();
+    ctx.fillStyle = '#1e293b';
+    ctx.fill();
+
+    if (hasErr) {
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.2)';
+        ctx.fill();
+    } else if (pulse.alpha > 0) {
+        ctx.fillStyle = pulse.toActive
+            ? `rgba(34, 197, 94, ${(0.24 + pulse.alpha * 0.34).toFixed(3)})`
+            : `rgba(148, 163, 184, ${(pulse.alpha * 0.30).toFixed(3)})`;
+        ctx.fill();
+    } else if (transitioning) {
+        ctx.fillStyle = `rgba(34, 197, 94, ${(condLevel * bodyAlpha).toFixed(3)})`;
+        ctx.fill();
+    } else if (conducting) {
+        ctx.fillStyle = `rgba(34, 197, 94, ${bodyAlpha})`;
+        ctx.fill();
+    }
+
+    // Physically aligned Anode -> Cathode conduction channel glow (matches NPN Inverter pattern)
+    if (transitioning && !hasErr) {
+        const lvl = Math.max(0.05, condLevel);
+        ctx.save();
+        ctx.clip();
+        ctx.lineCap = 'round';
+
+        ctx.strokeStyle = `rgba(56, 189, 248, ${(0.14 + lvl * 0.36).toFixed(3)})`;
+        ctx.lineWidth = Math.max(2.0, Math.min(7.5, b * (0.22 + lvl * 0.56)));
+        ctx.beginPath();
+        ctx.moveTo(b * 0.96, 0);
+        ctx.lineTo(-b * 0.88, 0);
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(125, 211, 252, ${(0.32 + lvl * 0.56).toFixed(3)})`;
+        ctx.lineWidth = Math.max(1.0, Math.min(3.4, b * (0.10 + lvl * 0.24)));
+        ctx.beginPath();
+        ctx.moveTo(b * 0.86, 0);
+        ctx.lineTo(-b * 0.72, 0);
+        ctx.stroke();
+        ctx.restore();
+    } else if ((fx === 'conduction' || fx === 'pulse') && conducting && !hasErr) {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.36)';
+        ctx.lineWidth = Math.max(1.2, Math.min(2.8, b * 0.2));
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(b * 0.78, 0);
+        ctx.lineTo(-b * 0.62, 0);
+        ctx.stroke();
+    }
+
     ctx.strokeStyle = strokeColor;
     ctx.lineWidth = Math.max(1.3, Math.min(2.0, b * 0.19));
     ctx.beginPath();
@@ -257,41 +300,27 @@ export function drawFreeDiode(ctx, comp, opts) {
     ctx.lineTo(b, b);
     ctx.lineTo(-b * 0.94, 0);
     ctx.closePath();
-    ctx.fill();
     ctx.stroke();
 
-    if (transitioning && !hasErr) {
-        const wFrac = Math.max(0.06, condLevel);
-        ctx.fillStyle = `rgba(56, 189, 248, ${(0.22 + condLevel * 0.46).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.moveTo(b * 0.88, -b * 0.88 * wFrac);
-        ctx.lineTo(b * 0.88, b * 0.88 * wFrac);
-        ctx.lineTo(-b * 0.78, 0);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.strokeStyle = `rgba(125, 211, 252, ${(0.45 + condLevel * 0.45).toFixed(3)})`;
-        ctx.lineWidth = Math.max(1.0, b * (0.08 + condLevel * 0.14));
-        ctx.beginPath();
-        ctx.moveTo(b * 0.75, 0);
-        ctx.lineTo(-b * 0.56, 0);
-        ctx.stroke();
-    } else if ((fx === 'conduction' || fx === 'pulse') && conducting && !hasErr) {
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
-        ctx.lineWidth = Math.max(1.1, b * 0.15);
-        ctx.beginPath();
-        ctx.moveTo(b * 0.75, 0);
-        ctx.lineTo(-b * 0.56, 0);
-        ctx.stroke();
-    }
-
-    // Cathode bar
+    // Cathode bar + symmetric junction charge glow while transitioning
     ctx.strokeStyle = strokeColor;
     ctx.lineWidth = lw;
     ctx.beginPath();
     ctx.moveTo(-b, -b * 1.06);
     ctx.lineTo(-b, b * 1.06);
     ctx.stroke();
+
+    if (transitioning && !hasErr) {
+        const lvl = Math.max(0.05, condLevel);
+        const barHalf = b * 1.06 * lvl;
+        ctx.strokeStyle = `rgba(56, 189, 248, ${(0.45 + lvl * 0.5).toFixed(3)})`;
+        ctx.lineWidth = Math.max(2.0, Math.min(4.0, b * (0.2 + lvl * 0.2)));
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-b, -barHalf);
+        ctx.lineTo(-b, barHalf);
+        ctx.stroke();
+    }
 
     if (pulse.alpha > 0 && !hasErr) {
         ctx.strokeStyle = pulse.toActive
@@ -389,27 +418,70 @@ export function drawDiode(ctx, comp, env) {
     ctx.lineTo(halfW, 0);
     ctx.stroke();
 
-    let fillStyle = '#1e293b';
-    if (hasErr) {
-        fillStyle = 'rgba(239, 68, 68, 0.2)';
-    } else if (pulse.alpha > 0) {
-        fillStyle = pulse.toActive
-            ? `rgba(34, 197, 94, ${(0.24 + pulse.alpha * 0.34).toFixed(3)})`
-            : `rgba(148, 163, 184, ${(pulse.alpha * 0.30).toFixed(3)})`;
-    } else if (transitioning) {
-        const gAlpha = (condLevel * (fx === 'off' ? 0.14 : 0.22)).toFixed(3);
-        fillStyle = `rgba(34, 197, 94, ${gAlpha})`;
-    } else if (conducting) {
-        fillStyle = fx === 'off' ? 'rgba(34, 197, 94, 0.14)' : 'rgba(34, 197, 94, 0.22)';
-    }
-
+    const bodyAlpha = fx === 'off' ? 0.14 : 0.22;
     const strokeColor = hasErr
         ? COLOR_ERROR
-        : conducting
-            ? (fx === 'off' ? '#cbd5e1' : COLOR_HIGH)
-            : '#cbd5e1';
+        : transitioning
+            ? COLOR_ACCENT
+            : conducting
+                ? (fx === 'off' ? '#cbd5e1' : COLOR_HIGH)
+                : '#cbd5e1';
 
-    ctx.fillStyle = fillStyle;
+    ctx.beginPath();
+    ctx.moveTo(b, -b);
+    ctx.lineTo(b, b);
+    ctx.lineTo(-b * 0.94, 0);
+    ctx.closePath();
+    ctx.fillStyle = '#1e293b';
+    ctx.fill();
+
+    if (hasErr) {
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.2)';
+        ctx.fill();
+    } else if (pulse.alpha > 0) {
+        ctx.fillStyle = pulse.toActive
+            ? `rgba(34, 197, 94, ${(0.24 + pulse.alpha * 0.34).toFixed(3)})`
+            : `rgba(148, 163, 184, ${(pulse.alpha * 0.30).toFixed(3)})`;
+        ctx.fill();
+    } else if (transitioning) {
+        ctx.fillStyle = `rgba(34, 197, 94, ${(condLevel * bodyAlpha).toFixed(3)})`;
+        ctx.fill();
+    } else if (conducting) {
+        ctx.fillStyle = `rgba(34, 197, 94, ${bodyAlpha})`;
+        ctx.fill();
+    }
+
+    // Physically aligned Anode -> Cathode conduction channel glow (matches NPN Inverter pattern)
+    if (transitioning && !hasErr) {
+        const lvl = Math.max(0.05, condLevel);
+        ctx.save();
+        ctx.clip();
+        ctx.lineCap = 'round';
+
+        ctx.strokeStyle = `rgba(56, 189, 248, ${(0.14 + lvl * 0.36).toFixed(3)})`;
+        ctx.lineWidth = Math.max(2.0, Math.min(7.5, b * (0.22 + lvl * 0.56)));
+        ctx.beginPath();
+        ctx.moveTo(b * 0.96, 0);
+        ctx.lineTo(-b * 0.88, 0);
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(125, 211, 252, ${(0.32 + lvl * 0.56).toFixed(3)})`;
+        ctx.lineWidth = Math.max(1.0, Math.min(3.4, b * (0.10 + lvl * 0.24)));
+        ctx.beginPath();
+        ctx.moveTo(b * 0.86, 0);
+        ctx.lineTo(-b * 0.72, 0);
+        ctx.stroke();
+        ctx.restore();
+    } else if ((fx === 'conduction' || fx === 'pulse') && conducting && !hasErr) {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.36)';
+        ctx.lineWidth = Math.max(1.2, Math.min(2.8, b * 0.2));
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(b * 0.78, 0);
+        ctx.lineTo(-b * 0.62, 0);
+        ctx.stroke();
+    }
+
     ctx.strokeStyle = strokeColor;
     ctx.lineWidth = Math.max(1.4, Math.min(2.0, b * 0.19));
     ctx.beginPath();
@@ -417,40 +489,27 @@ export function drawDiode(ctx, comp, env) {
     ctx.lineTo(b, b);
     ctx.lineTo(-b * 0.94, 0);
     ctx.closePath();
-    ctx.fill();
     ctx.stroke();
 
-    if (transitioning && !hasErr) {
-        const wFrac = Math.max(0.06, condLevel);
-        ctx.fillStyle = `rgba(56, 189, 248, ${(0.22 + condLevel * 0.46).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.moveTo(b * 0.88, -b * 0.88 * wFrac);
-        ctx.lineTo(b * 0.88, b * 0.88 * wFrac);
-        ctx.lineTo(-b * 0.78, 0);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.strokeStyle = `rgba(125, 211, 252, ${(0.45 + condLevel * 0.45).toFixed(3)})`;
-        ctx.lineWidth = Math.max(1.0, b * (0.08 + condLevel * 0.14));
-        ctx.beginPath();
-        ctx.moveTo(b * 0.75, 0);
-        ctx.lineTo(-b * 0.56, 0);
-        ctx.stroke();
-    } else if ((fx === 'conduction' || fx === 'pulse') && conducting && !hasErr) {
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
-        ctx.lineWidth = Math.max(1.2, b * 0.15);
-        ctx.beginPath();
-        ctx.moveTo(b * 0.75, 0);
-        ctx.lineTo(-b * 0.56, 0);
-        ctx.stroke();
-    }
-
+    // Cathode bar + symmetric junction charge glow while transitioning
     ctx.strokeStyle = strokeColor;
     ctx.lineWidth = Math.max(1.4, Math.min(2.2, b * 0.2));
     ctx.beginPath();
     ctx.moveTo(-b, -b * 1.06);
     ctx.lineTo(-b, b * 1.06);
     ctx.stroke();
+
+    if (transitioning && !hasErr) {
+        const lvl = Math.max(0.05, condLevel);
+        const barHalf = b * 1.06 * lvl;
+        ctx.strokeStyle = `rgba(56, 189, 248, ${(0.45 + lvl * 0.5).toFixed(3)})`;
+        ctx.lineWidth = Math.max(2.0, Math.min(4.0, b * (0.2 + lvl * 0.2)));
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-b, -barHalf);
+        ctx.lineTo(-b, barHalf);
+        ctx.stroke();
+    }
 
     if (pulse.alpha > 0 && !hasErr) {
         ctx.strokeStyle = pulse.toActive

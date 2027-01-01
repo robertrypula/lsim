@@ -58,9 +58,9 @@ const FAST_SPEED_CHIPS = [
     { value: 0.5, label: '0.5 Δ/s' },
     { value: 2, label: '2 Δ/s' },
     { value: 15, label: '15 Δ/s' },
+    { value: 60, label: '60 Δ/s' },
     { value: 1000, label: '1k Δ/s' },
     { value: 100000, label: '100k Δ/s' },
-    { value: 5000000, label: 'MAX' },
 ];
 
 const TIMED_SPEED_CHIPS = [
@@ -209,6 +209,8 @@ const clockMode = computed(() => {
     return 'custom';
 });
 
+const clockInputRef = ref(null);
+const speedInputRef = ref(null);
 const clockInputVal = ref(2);
 const clockInputUnit = ref('Hz');
 const lastCustomFastClock = ref(2);
@@ -218,6 +220,8 @@ const speedInputVal = ref(100);
 const speedInputUnit = ref('kΔ/s');
 const lastCustomFastSpeed = ref(100000);
 const lastCustomTimedSpeed = ref(250);
+
+const isClockAuto = computed(() => clockMode.value === 'custom');
 
 const isSpeedMax = computed(() =>
     isTimedMode.value ? props.ui.timedSpeed <= 0 : props.ui.simRate >= 5000000
@@ -260,6 +264,7 @@ function syncSpeedInputsFromUi() {
 watch(
     [() => props.openPopover, () => props.ui.simTimingMode, () => props.ui.clockHz, () => props.ui.timedClockHz],
     () => {
+        if (clockInputRef.value && document.activeElement === clockInputRef.value) return;
         syncClockInputsFromUi();
     },
     { immediate: true }
@@ -268,6 +273,7 @@ watch(
 watch(
     [() => props.openPopover, () => props.ui.simTimingMode, () => props.ui.simRate, () => props.ui.timedSpeed],
     () => {
+        if (speedInputRef.value && document.activeElement === speedInputRef.value) return;
         syncSpeedInputsFromUi();
     },
     { immediate: true }
@@ -412,7 +418,7 @@ defineExpose({ containsTarget });
                 <button
                     class="btn"
                     :class="{ active: clockMode === 'manual' }"
-                    title="Step clock edges manually via Step button"
+                    title="Auto-clock OFF - step edges by hand via the Step button"
                     @click="setClockModeBtn('manual')"
                 >
                     Manual
@@ -420,10 +426,10 @@ defineExpose({ containsTarget });
                 <button
                     class="btn"
                     :class="{ active: clockMode === 'custom' }"
-                    title="Run clock at a custom frequency"
+                    title="Auto-run clock at the set frequency below"
                     @click="setClockModeBtn('custom')"
                 >
-                    Custom
+                    Auto
                 </button>
                 <button
                     class="btn"
@@ -435,14 +441,17 @@ defineExpose({ containsTarget });
                 </button>
             </div>
 
-            <div class="pop-section">
+            <div class="pop-section" :class="{ 'is-disabled': !isClockAuto }">
                 <div class="unit-input-row">
                     <input
+                        ref="clockInputRef"
                         v-model.number="clockInputVal"
                         class="pop-free-input"
                         type="number"
+                        inputmode="decimal"
                         step="any"
                         min="0.001"
+                        :disabled="!isClockAuto"
                         aria-label="Clock frequency value"
                         @change="commitClockInput"
                         @keyup.enter="commitClockInput"
@@ -450,6 +459,7 @@ defineExpose({ containsTarget });
                     <select
                         v-model="clockInputUnit"
                         class="pop-unit-select"
+                        :disabled="!isClockAuto"
                         aria-label="Clock frequency unit"
                         @change="commitClockInput"
                     >
@@ -464,6 +474,7 @@ defineExpose({ containsTarget });
                         :min="clockLogMin"
                         :max="clockLogMax"
                         step="0.02"
+                        :disabled="!isClockAuto"
                         :value="clockLogVal"
                         @input="onClockSliderInput($event.target.value)"
                     />
@@ -475,14 +486,15 @@ defineExpose({ containsTarget });
                 </div>
             </div>
 
-            <div class="pop-section">
+            <div class="pop-section" :class="{ 'is-disabled': !isClockAuto }">
                 <span class="pop-lbl">Presets</span>
                 <div class="pop-tri">
                     <button
                         v-for="c in (isTimedMode ? TIMED_CLOCK_CHIPS : FAST_CLOCK_CHIPS)"
                         :key="c.value"
                         class="btn"
-                        :class="{ active: Math.abs(activeClockHz - c.value) < c.value * 0.001 }"
+                        :disabled="!isClockAuto"
+                        :class="{ active: isClockAuto && Math.abs(activeClockHz - c.value) < c.value * 0.001 }"
                         @click="emitClockValue(c.value)"
                     >
                         {{ c.label }}
@@ -513,7 +525,7 @@ defineExpose({ containsTarget });
         </div>
 
         <div
-            v-if="openPopover === 'speed'"
+            v-else-if="openPopover === 'speed'"
             ref="popoverElRef"
             class="label-popover"
             :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '274px' }"
@@ -543,14 +555,17 @@ defineExpose({ containsTarget });
                 </button>
             </div>
 
-            <div class="pop-section">
+            <div class="pop-section" :class="{ 'is-disabled': isSpeedMax }">
                 <div class="unit-input-row">
                     <input
+                        ref="speedInputRef"
                         v-model.number="speedInputVal"
                         class="pop-free-input"
                         type="number"
+                        inputmode="decimal"
                         step="any"
                         min="0.05"
+                        :disabled="isSpeedMax"
                         aria-label="Simulation speed value"
                         @change="commitSpeedInput"
                         @keyup.enter="commitSpeedInput"
@@ -558,6 +573,7 @@ defineExpose({ containsTarget });
                     <select
                         v-model="speedInputUnit"
                         class="pop-unit-select"
+                        :disabled="isSpeedMax"
                         aria-label="Simulation speed unit"
                         @change="commitSpeedInput"
                     >
@@ -578,6 +594,7 @@ defineExpose({ containsTarget });
                         :min="speedLogMin"
                         :max="speedLogMax"
                         step="0.02"
+                        :disabled="isSpeedMax"
                         :value="speedLogVal"
                         @input="onSpeedSliderInput($event.target.value)"
                     />
@@ -589,17 +606,18 @@ defineExpose({ containsTarget });
                 </div>
             </div>
 
-            <div class="pop-section">
+            <div class="pop-section" :class="{ 'is-disabled': isSpeedMax }">
                 <span class="pop-lbl">Presets</span>
                 <div class="pop-tri">
                     <button
                         v-for="p in (isTimedMode ? TIMED_SPEED_CHIPS : FAST_SPEED_CHIPS)"
                         :key="p.value"
                         class="btn"
+                        :disabled="isSpeedMax"
                         :class="{
-                            active: isTimedMode
+                            active: !isSpeedMax && (isTimedMode
                                 ? Math.abs(ui.timedSpeed - p.value) < p.value * 0.001
-                                : (p.value >= 5000000 ? ui.simRate >= 5000000 : Math.abs(ui.simRate - p.value) < p.value * 0.001),
+                                : Math.abs(ui.simRate - p.value) < p.value * 0.001),
                         }"
                         @click="emitSpeedValue(p.value)"
                     >
@@ -624,7 +642,7 @@ defineExpose({ containsTarget });
         </div>
 
         <div
-            v-if="openPopover === 'timing'"
+            v-else-if="openPopover === 'timing'"
             ref="popoverElRef"
             class="label-popover"
             :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '264px' }"
@@ -746,7 +764,7 @@ defineExpose({ containsTarget });
         </div>
 
         <div
-            v-if="openPopover === 'xrayModules'"
+            v-else-if="openPopover === 'xrayModules'"
             ref="popoverElRef"
             class="label-popover"
             :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '238px' }"
@@ -826,7 +844,7 @@ defineExpose({ containsTarget });
         </div>
 
         <div
-            v-if="openPopover === 'modLabels'"
+            v-else-if="openPopover === 'modLabels'"
             ref="popoverElRef"
             class="label-popover"
             :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '234px' }"
@@ -903,7 +921,7 @@ defineExpose({ containsTarget });
         </div>
 
         <div
-            v-if="openPopover === 'compLabels'"
+            v-else-if="openPopover === 'compLabels'"
             ref="popoverElRef"
             class="label-popover"
             :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '226px' }"
@@ -1197,12 +1215,20 @@ defineExpose({ containsTarget });
     gap: 2px;
     margin-top: 2px;
 }
+.pop-free-input:disabled,
+.pop-unit-select:disabled {
+    color: var(--muted);
+    cursor: not-allowed;
+}
 .pop-slider {
     width: 100%;
     height: 18px;
     margin: 0;
     accent-color: var(--accent);
     cursor: pointer;
+}
+.pop-slider:disabled {
+    cursor: not-allowed;
 }
 .slider-ticks {
     display: flex;
