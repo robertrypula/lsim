@@ -235,6 +235,28 @@ export class SimulatorController {
         this._emitUi();
     }
 
+    _pruneTransistorTracker() {
+        if (!this.transistorTracker || this.transistorTracker.size === 0) return;
+        const views = this.compilation?.instanceViews;
+        if (!views) {
+            this.transistorTracker.clear();
+            return;
+        }
+        for (const key of this.transistorTracker.keys()) {
+            const sep = key.lastIndexOf('/');
+            if (sep <= 0) {
+                this.transistorTracker.delete(key);
+                continue;
+            }
+            const instPath = key.slice(0, sep);
+            const compId = key.slice(sep + 1);
+            const view = views.get(instPath);
+            if (!view || !view.compToPrimNodeId?.has(compId)) {
+                this.transistorTracker.delete(key);
+            }
+        }
+    }
+
     _captureWireStatesByPos() {
         if (!this.compilation?.engine?.wireState) return null;
         const map = new Map();
@@ -273,6 +295,8 @@ export class SimulatorController {
                 }
             }
         }
+
+        this._pruneTransistorTracker();
 
         // Close memory drawer if its component was deleted
         if (this.openMemoryCompId) {

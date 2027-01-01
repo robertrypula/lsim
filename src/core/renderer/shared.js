@@ -8,23 +8,40 @@ export const COLOR_WARN = '#f59e0b';
 export const COLOR_STROKE = '#94a3b8';
 export const MAX_SAFE_XRAY_DEPTH = 64;
 
+const FLOATING_NET_INFO = Object.freeze({
+    wid: -1,
+    val: 0,
+    isError: false,
+    isFloating: true,
+    color: COLOR_LOW,
+});
+
+export const NO_PULSE_OFF = Object.freeze({ alpha: 0, toActive: false });
+export const NO_PULSE_ON = Object.freeze({ alpha: 0, toActive: true });
+
 export function getNetColor(wid, compilation) {
     if (wid === undefined || wid < 0 || !compilation) return COLOR_LOW;
     if (compilation.errorWires?.has(wid)) return COLOR_ERROR;
     return compilation.engine?.wireState?.[wid] === 1 ? COLOR_HIGH : COLOR_LOW;
 }
 
-export function getPointNetInfo(view, compilation, gx, gy) {
-    if (!view || !compilation?.engine?.wireState) {
-        return { wid: -1, val: 0, isError: false, isFloating: true, color: COLOR_LOW };
-    }
+export function getPointNetColor(view, compilation, gx, gy, lowColor = COLOR_LOW) {
+    const wireState = compilation?.engine?.wireState;
+    if (!view || !wireState) return lowColor;
     const wid = view.pointToEngineId.get(`${gx},${gy}`);
-    if (wid === undefined || wid < 0) {
-        return { wid: -1, val: 0, isError: false, isFloating: true, color: COLOR_LOW };
-    }
+    if (wid === undefined || wid < 0) return lowColor;
+    if (compilation.errorWires?.has(wid)) return COLOR_ERROR;
+    return wireState[wid] === 1 ? COLOR_HIGH : lowColor;
+}
+
+export function getPointNetInfo(view, compilation, gx, gy) {
+    const wireState = compilation?.engine?.wireState;
+    if (!view || !wireState) return FLOATING_NET_INFO;
+    const wid = view.pointToEngineId.get(`${gx},${gy}`);
+    if (wid === undefined || wid < 0) return FLOATING_NET_INFO;
     const isError = !!compilation.errorWires?.has(wid);
     const isFloating = !!compilation.floatingWires?.has(wid);
-    const val = compilation.engine.wireState[wid];
+    const val = wireState[wid];
     const color = isError ? COLOR_ERROR : val === 1 ? COLOR_HIGH : COLOR_LOW;
     return { wid, val, isError, isFloating, color };
 }
@@ -36,7 +53,7 @@ export function resolveTriMode(overrideMode, globalFlag) {
 }
 
 export function getSwitchPulse(tracker, key, active, nowMs, animState = null) {
-    if (!tracker) return { alpha: 0, toActive: active };
+    if (!tracker) return active ? NO_PULSE_ON : NO_PULSE_OFF;
     let rec = tracker.get(key);
     if (!rec) {
         rec = { prev: active, switchedAt: -1e9, toActive: active };
@@ -52,7 +69,7 @@ export function getSwitchPulse(tracker, key, active, nowMs, animState = null) {
         if (animState) animState.active = true;
         return { alpha: 1 - elapsed / PULSE_MS, toActive: rec.toActive };
     }
-    return { alpha: 0, toActive: rec.toActive };
+    return rec.toActive ? NO_PULSE_ON : NO_PULSE_OFF;
 }
 
 export function computeChildViewRect(parentRect, comp, metrics) {

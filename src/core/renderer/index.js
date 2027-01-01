@@ -11,12 +11,38 @@ import {
     COLOR_ERROR,
     COLOR_ACCENT,
     COLOR_STROKE,
-    getPointNetInfo,
+    getPointNetColor,
 } from './shared.js';
 import { drawGrid } from './grid.js';
 import { drawWireHygiene, drawWireDraft, drawDiodeDraft } from './draw-drafts.js';
-import { drawPrimitive } from './draw-primitive.js';
+import { createPrimitiveEnv, drawPrimitive } from './draw-primitive.js';
 import { drawModuleInstance } from './draw-module.js';
+
+function strokeWireBatch(ctx, list, color, lineWidth, gridSize) {
+    if (list.length === 0) return;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lineWidth;
+    ctx.beginPath();
+    for (let i = 0; i < list.length; i++) {
+        const w = list[i];
+        ctx.moveTo(w.x1 * gridSize, w.y1 * gridSize);
+        ctx.lineTo(w.x2 * gridSize, w.y2 * gridSize);
+    }
+    ctx.stroke();
+}
+
+function fillDotBatch(ctx, coords, color, radius, gridSize) {
+    if (coords.length === 0) return;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    for (let i = 0; i < coords.length; i += 2) {
+        const x = coords[i] * gridSize;
+        const y = coords[i + 1] * gridSize;
+        ctx.moveTo(x + radius, y);
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+    }
+    ctx.fill();
+}
 
 export function renderCanvas(ctx, width, height, state) {
     const {
@@ -169,14 +195,13 @@ export function renderCanvas(ctx, width, height, state) {
     if (tool === 'place' && ghost && !isDraggingDiode) {
         ctx.save();
         ctx.globalAlpha = 0.65;
-        drawComponent(ctx, ghost, {
+        const ghostOpts = {
             project,
             compilation,
             view: null,
             instancePath: 'ghost',
             gridSize: camera.gridSize,
             effectiveGridPx: gridPx,
-            isSelected: false,
             viewRect: null,
             metricsCache,
             visitingModIds: null,
@@ -207,7 +232,12 @@ export function renderCanvas(ctx, width, height, state) {
             isSubmoduleStandalone: false,
             standalonePortStates,
             depth: 0,
-        });
+        };
+        if (isPrimitive(ghost.moduleId)) {
+            drawPrimitive(ctx, ghost, ghostOpts, false);
+        } else {
+            drawModuleInstance(ctx, ghost, ghostOpts, false, drawSchematicContent);
+        }
         ctx.restore();
     }
 
@@ -221,40 +251,15 @@ function drawSchematicContent(ctx, opts) {
         project,
         compilation,
         view,
-        instancePath,
         gridSize,
         effectiveGridPx,
         viewRect = null,
         metricsCache = null,
-        visitingModIds = null,
         selection,
-        showInternals,
-        xrayMaxDepth = 0,
         xrayAutoLod = true,
-        showModuleLabels,
-        moduleLabelPos,
-        moduleLabelPlacement,
         moduleLabelSize,
-        showCompLabels,
-        compLabelSide,
         compLabelSize,
-        showModuleBg,
-        showGateInternals,
-        showGateBg,
-        showGateSymbols,
-        showSwitchInternals,
-        showInputBg,
-        showScaleTags,
-        transistorFx,
-        transistorTracker,
-        nowMs,
-        pressedButtons,
-        clockAnim,
-        animState,
         isRoot,
-        isSubmoduleStandalone,
-        standalonePortStates,
-        depth,
     } = opts;
 
     const wirePad = Math.max(1.5, 8 / Math.max(0.25, effectiveGridPx));
@@ -267,8 +272,11 @@ function drawSchematicContent(ctx, opts) {
     const lowWires = [];
     const highWires = [];
     const errWires = [];
-    const selWires = [];
-    const selEndpoints = [];
+    const hasRootSel = isRoot && !!selection;
+    const selWireSet = hasRootSel && selection.wires?.size > 0 ? selection.wires : null;
+    const selWireEndSet = hasRootSel && selection.wireEnds?.size > 0 ? selection.wireEnds : null;
+    const selWires = selWireSet ? [] : null;
+    const selEndpoints = (selWireSet || selWireEndSet) ? [] : null;
 
     const wireState = compilation?.engine?.wireState;
     const errorWires = compilation?.errorWires;
@@ -284,15 +292,16 @@ function drawSchematicContent(ctx, opts) {
             if (xMax < wMinX || xMin > wMaxX || yMax < wMinY || yMin > wMaxY) continue;
         }
 
-        const isSel = isRoot && !!selection?.wires?.has(w.id);
-        const end1Sel = isRoot && !!selection?.wireEnds?.has(`${w.id}:1`);
-        const end2Sel = isRoot && !!selection?.wireEnds?.has(`${w.id}:2`);
-        if (isSel || end1Sel) selEndpoints.push(w.x1, w.y1);
-        if (isSel || end2Sel) selEndpoints.push(w.x2, w.y2);
-
-        if (isSel) {
-            selWires.push(w);
-            continue;
+        if (selEndpoints) {
+            const isSel = !!selWireSet?.has(w.id);
+            const end1Sel = !!selWireEndSet?.has(`${w.id}:1`);
+            const end2Sel = !!selWireEndSet?.has(`${w.id}:2`);
+            if (isSel || end1Sel) selEndpoints.push(w.x1, w.y1);
+            if (isSel || end2Sel) selEndpoints.push(w.x2, w.y2);
+            if (isSel) {
+                selWires.push(w);
+                continue;
+            }
         }
 
         const wid = wireToEngineId?.get(w.id);
@@ -306,25 +315,12 @@ function drawSchematicContent(ctx, opts) {
     }
 
     ctx.lineCap = 'round';
-    const strokeWireBatch = (list, color, lineWidth) => {
-        if (list.length === 0) return;
-        ctx.strokeStyle = color;
-        ctx.lineWidth = lineWidth;
-        ctx.beginPath();
-        for (let i = 0; i < list.length; i++) {
-            const w = list[i];
-            ctx.moveTo(w.x1 * gridSize, w.y1 * gridSize);
-            ctx.lineTo(w.x2 * gridSize, w.y2 * gridSize);
-        }
-        ctx.stroke();
-    };
+    strokeWireBatch(ctx, lowWires, COLOR_LOW, 1.8, gridSize);
+    strokeWireBatch(ctx, highWires, COLOR_HIGH, 1.8, gridSize);
+    strokeWireBatch(ctx, errWires, COLOR_ERROR, 2.4, gridSize);
+    if (selWires) strokeWireBatch(ctx, selWires, COLOR_ACCENT, 2.8, gridSize);
 
-    strokeWireBatch(lowWires, COLOR_LOW, 1.8);
-    strokeWireBatch(highWires, COLOR_HIGH, 1.8);
-    strokeWireBatch(errWires, COLOR_ERROR, 2.4);
-    strokeWireBatch(selWires, COLOR_ACCENT, 2.8);
-
-    if (selEndpoints.length > 0) {
+    if (selEndpoints && selEndpoints.length > 0) {
         ctx.fillStyle = COLOR_ACCENT;
         ctx.strokeStyle = '#0f172a';
         ctx.lineWidth = 1.2;
@@ -344,6 +340,9 @@ function drawSchematicContent(ctx, opts) {
     const cMaxX = viewRect ? viewRect.maxX + compPad : Infinity;
     const cMaxY = viewRect ? viewRect.maxY + compPad : Infinity;
 
+    const selCompSet = hasRootSel && selection.components?.size > 0 ? selection.components : null;
+    const primEnv = createPrimitiveEnv(opts);
+
     for (let i = 0; i < moduleDef.components.length; i++) {
         const comp = moduleDef.components[i];
         if (!isRoot && comp.moduleId === 'PORT') continue;
@@ -353,55 +352,23 @@ function drawSchematicContent(ctx, opts) {
             if (b.maxX < cMinX || b.minX > cMaxX || b.maxY < cMinY || b.minY > cMaxY) continue;
         }
 
-        const isSel = isRoot && !!selection?.components?.has(comp.id);
-        drawComponent(ctx, comp, {
-            project,
-            compilation,
-            view,
-            instancePath,
-            gridSize,
-            effectiveGridPx,
-            viewRect,
-            metricsCache,
-            visitingModIds,
-            isSelected: isSel,
-            showInternals,
-            xrayMaxDepth,
-            xrayAutoLod,
-            showModuleLabels,
-            moduleLabelPos,
-            moduleLabelPlacement,
-            moduleLabelSize,
-            showCompLabels,
-            compLabelSide,
-            compLabelSize,
-            showModuleBg,
-            showGateInternals,
-            showGateBg,
-            showGateSymbols,
-            showSwitchInternals,
-            showInputBg,
-            showScaleTags,
-            transistorFx,
-            transistorTracker,
-            nowMs,
-            pressedButtons,
-            clockAnim,
-            animState,
-            isRoot,
-            isSubmoduleStandalone,
-            standalonePortStates,
-            depth,
-        });
+        const isSel = !!selCompSet?.has(comp.id);
+        if (isPrimitive(comp.moduleId)) {
+            drawPrimitive(ctx, comp, opts, isSel, primEnv);
+        } else {
+            drawModuleInstance(ctx, comp, opts, isSel, drawSchematicContent);
+        }
     }
 
     // Endpoint handles for selected DIODEs & selected diode endpoints (drag to angle freely)
-    if (isRoot && selection) {
-        for (const comp of moduleDef.components) {
+    if (hasRootSel && (selCompSet || selection.compEnds?.size > 0)) {
+        const selCompEndSet = selection.compEnds;
+        for (let i = 0; i < moduleDef.components.length; i++) {
+            const comp = moduleDef.components[i];
             if (comp.moduleId !== 'DIODE') continue;
-            const isSelComp = !!selection.components?.has(comp.id);
-            const end0Sel = !!selection.compEnds?.has(`${comp.id}:0`);
-            const end1Sel = !!selection.compEnds?.has(`${comp.id}:1`);
+            const isSelComp = !!selCompSet?.has(comp.id);
+            const end0Sel = !!selCompEndSet?.has(`${comp.id}:0`);
+            const end1Sel = !!selCompEndSet?.has(`${comp.id}:1`);
             if (!isSelComp && !end0Sel && !end1Sel) continue;
 
             const pins = getComponentWorldPins(comp, project, STANDARD_MODULES, metricsCache);
@@ -428,125 +395,23 @@ function drawSchematicContent(ctx, opts) {
         }
     }
 
-    // Screen-space LOD & frustum culling for junction dots (skip sub-pixel dots)
-    if (view?.junctionDots && (!xrayAutoLod || effectiveGridPx >= 2.5)) {
-        for (let i = 0; i < view.junctionDots.length; i++) {
-            const [jx, jy] = view.junctionDots[i];
+    // Screen-space LOD, frustum culling, and color batching for junction dots (at most 3 fills per level)
+    if (view?.junctionDots && view.junctionDots.length > 0 && (!xrayAutoLod || effectiveGridPx >= 2.5)) {
+        const lowDots = [];
+        const highDots = [];
+        const errDots = [];
+        const dots = view.junctionDots;
+        for (let i = 0; i < dots.length; i++) {
+            const jx = dots[i][0];
+            const jy = dots[i][1];
             if (viewRect && (jx < wMinX || jx > wMaxX || jy < wMinY || jy > wMaxY)) continue;
-            const info = getPointNetInfo(view, compilation, jx, jy);
-            ctx.fillStyle = info.isError ? COLOR_ERROR : info.val === 1 ? COLOR_HIGH : COLOR_STROKE;
-            ctx.beginPath();
-            ctx.arc(jx * gridSize, jy * gridSize, 2.6, 0, Math.PI * 2);
-            ctx.fill();
+            const color = getPointNetColor(view, compilation, jx, jy, COLOR_STROKE);
+            if (color === COLOR_ERROR) errDots.push(jx, jy);
+            else if (color === COLOR_HIGH) highDots.push(jx, jy);
+            else lowDots.push(jx, jy);
         }
-    }
-}
-
-function drawComponent(ctx, comp, opts) {
-    const {
-        project,
-        compilation,
-        view,
-        instancePath,
-        gridSize,
-        effectiveGridPx,
-        viewRect,
-        metricsCache,
-        visitingModIds,
-        isSelected,
-        showInternals,
-        xrayMaxDepth,
-        xrayAutoLod,
-        showModuleLabels,
-        moduleLabelPos,
-        moduleLabelPlacement,
-        moduleLabelSize,
-        showCompLabels,
-        compLabelSide,
-        compLabelSize,
-        showModuleBg,
-        showGateInternals,
-        showGateBg,
-        showGateSymbols,
-        showSwitchInternals,
-        showInputBg,
-        showScaleTags,
-        transistorFx,
-        transistorTracker,
-        nowMs,
-        pressedButtons,
-        clockAnim,
-        animState,
-        isRoot,
-        isSubmoduleStandalone,
-        standalonePortStates,
-        depth,
-    } = opts;
-
-    if (isPrimitive(comp.moduleId)) {
-        drawPrimitive(ctx, comp, {
-            compilation,
-            view,
-            gridSize,
-            effectiveGridPx,
-            xrayAutoLod,
-            isSelected,
-            instancePath,
-            showCompLabels,
-            compLabelSide,
-            compLabelSize,
-            showModuleBg,
-            showGateInternals,
-            showGateBg,
-            showGateSymbols,
-            showSwitchInternals,
-            showInputBg,
-            transistorFx,
-            transistorTracker,
-            nowMs,
-            pressedButtons,
-            clockAnim,
-            animState,
-            isSubmoduleStandalone,
-            standalonePortStates,
-        });
-    } else {
-        drawModuleInstance(ctx, comp, {
-            project,
-            compilation,
-            view,
-            instancePath,
-            gridSize,
-            effectiveGridPx,
-            viewRect,
-            metricsCache,
-            visitingModIds,
-            isSelected,
-            showInternals,
-            xrayMaxDepth,
-            xrayAutoLod,
-            showModuleLabels,
-            moduleLabelPos,
-            moduleLabelPlacement,
-            moduleLabelSize,
-            showCompLabels,
-            compLabelSide,
-            compLabelSize,
-            showModuleBg,
-            showGateInternals,
-            showGateBg,
-            showGateSymbols,
-            showSwitchInternals,
-            showInputBg,
-            showScaleTags,
-            transistorFx,
-            transistorTracker,
-            nowMs,
-            pressedButtons,
-            clockAnim,
-            animState,
-            isRoot,
-            depth,
-        }, drawSchematicContent);
+        fillDotBatch(ctx, lowDots, COLOR_STROKE, 2.6, gridSize);
+        fillDotBatch(ctx, highDots, COLOR_HIGH, 2.6, gridSize);
+        fillDotBatch(ctx, errDots, COLOR_ERROR, 2.6, gridSize);
     }
 }

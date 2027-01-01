@@ -7,41 +7,53 @@ import { drawLedProbe, drawSevenSeg, drawBusDisplay } from './draw-outputs.js';
 import { drawMemoryBlock } from './draw-memory.js';
 import { drawPort, drawTextNote } from './draw-schematic.js';
 
-export function drawPrimitive(ctx, comp, opts) {
-    const {
-        compilation,
-        view,
-        gridSize: gs,
-        effectiveGridPx,
-        xrayAutoLod = true,
-        isSelected,
-        instancePath,
-        showCompLabels = true,
-        compLabelSide = 'top',
-        compLabelSize = 1.5,
-        showSwitchInternals,
-        showInputBg = true,
-        transistorFx,
-        transistorTracker,
-        nowMs,
-        pressedButtons,
-        clockAnim,
-        animState,
-        isSubmoduleStandalone,
-    } = opts;
+export function createPrimitiveEnv(opts) {
+    return {
+        compilation: opts.compilation,
+        view: opts.view,
+        gs: opts.gridSize,
+        effectiveGridPx: opts.effectiveGridPx,
+        xrayAutoLod: opts.xrayAutoLod ?? true,
+        layout: null,
+        pinInfos: null,
+        sx: 1,
+        sy: 1,
+        instancePath: opts.instancePath,
+        showCompLabels: opts.showCompLabels ?? true,
+        compLabelSide: opts.compLabelSide ?? 'top',
+        compLabelSize: opts.compLabelSize ?? 1.5,
+        showSwitchInternals: opts.showSwitchInternals,
+        showInputBg: opts.showInputBg ?? true,
+        transistorFx: opts.transistorFx,
+        transistorTracker: opts.transistorTracker,
+        nowMs: opts.nowMs,
+        pressedButtons: opts.pressedButtons,
+        clockAnim: opts.clockAnim,
+        animState: opts.animState,
+        isSubmoduleStandalone: opts.isSubmoduleStandalone,
+        standalonePortStates: opts.standalonePortStates,
+    };
+}
 
+export function drawPrimitive(ctx, comp, opts, isSelected = false, reusableEnv = null) {
     if (isFreeEndpointComp(comp)) {
-        drawFreeDiode(ctx, comp, opts);
+        drawFreeDiode(ctx, comp, opts, isSelected);
         return;
     }
 
+    const { compilation, view, gridSize: gs, effectiveGridPx } = opts;
     const layout = getPrimitiveLayout(comp);
     const sx = comp.flipX ? -1 : 1;
     const sy = comp.flipY ? -1 : 1;
-    const pinInfos = layout.pins.map((p) => {
+
+    const pins = layout.pins;
+    const pinCount = pins.length;
+    const pinInfos = new Array(pinCount);
+    for (let i = 0; i < pinCount; i++) {
+        const p = pins[i];
         const [rx, ry] = transformOffset(p.dx, p.dy, comp.rotation, comp.flipX, comp.flipY);
-        return getPointNetInfo(view, compilation, comp.x + rx, comp.y + ry);
-    });
+        pinInfos[i] = getPointNetInfo(view, compilation, comp.x + rx, comp.y + ry);
+    }
 
     ctx.save();
     ctx.translate(comp.x * gs, comp.y * gs);
@@ -67,30 +79,11 @@ export function drawPrimitive(ctx, comp, opts) {
         ctx.setLineDash([]);
     }
 
-    const env = {
-        compilation,
-        view,
-        gs,
-        effectiveGridPx,
-        xrayAutoLod,
-        layout,
-        pinInfos,
-        sx,
-        sy,
-        instancePath,
-        showCompLabels,
-        compLabelSide,
-        compLabelSize,
-        showSwitchInternals,
-        showInputBg,
-        transistorFx,
-        transistorTracker,
-        nowMs,
-        pressedButtons,
-        clockAnim,
-        animState,
-        isSubmoduleStandalone,
-    };
+    const env = reusableEnv || createPrimitiveEnv(opts);
+    env.layout = layout;
+    env.pinInfos = pinInfos;
+    env.sx = sx;
+    env.sy = sy;
 
     switch (comp.moduleId) {
         case 'DIODE':
@@ -131,9 +124,9 @@ export function drawPrimitive(ctx, comp, opts) {
 
     // Pin terminal dots (skip center dot on flush lead=0 LED_PROBE so matrix pixel stays clean)
     const hideFlushLedDot = comp.moduleId === 'LED_PROBE' && layout.lead === 0;
-    if (!hideFlushLedDot && effectiveGridPx >= 4 && layout.pins.length > 0) {
-        for (let i = 0; i < layout.pins.length; i++) {
-            const p = layout.pins[i];
+    if (!hideFlushLedDot && effectiveGridPx >= 4 && pinCount > 0) {
+        for (let i = 0; i < pinCount; i++) {
+            const p = pins[i];
             ctx.fillStyle = pinInfos[i].color;
             ctx.beginPath();
             ctx.arc(p.dx * gs, p.dy * gs, 2.3, 0, Math.PI * 2);

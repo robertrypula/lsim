@@ -9,7 +9,7 @@ import {
     COLOR_ACCENT,
     COLOR_WARN,
     MAX_SAFE_XRAY_DEPTH,
-    getPointNetInfo,
+    getPointNetColor,
     resolveTriMode,
     computeChildViewRect,
 } from './shared.js';
@@ -21,7 +21,33 @@ import {
     drawModuleLabel,
 } from './labels.js';
 
-export function drawModuleInstance(ctx, comp, opts, drawSchematicContentFn) {
+function countMatchedEmulatorPins(emu, pins) {
+    if (!emu) return { matched: 0, total: 0 };
+    const inPorts = emu.inPorts;
+    const outPorts = emu.outPorts;
+    let matched = 0;
+    for (let i = 0; i < inPorts.length; i++) {
+        const name = inPorts[i];
+        for (let j = 0; j < pins.length; j++) {
+            if (pins[j].name === name) {
+                matched++;
+                break;
+            }
+        }
+    }
+    for (let i = 0; i < outPorts.length; i++) {
+        const name = outPorts[i];
+        for (let j = 0; j < pins.length; j++) {
+            if (pins[j].name === name) {
+                matched++;
+                break;
+            }
+        }
+    }
+    return { matched, total: inPorts.length + outPorts.length };
+}
+
+export function drawModuleInstance(ctx, comp, opts, isSelected, drawSchematicContentFn) {
     const {
         project,
         compilation,
@@ -32,7 +58,6 @@ export function drawModuleInstance(ctx, comp, opts, drawSchematicContentFn) {
         viewRect = null,
         metricsCache = null,
         visitingModIds = null,
-        isSelected,
         showInternals,
         xrayMaxDepth = 0,
         xrayAutoLod = true,
@@ -246,12 +271,10 @@ export function drawModuleInstance(ctx, comp, opts, drawSchematicContentFn) {
 
         if (isEmulated) {
             const emu = EMULATORS[mod.emulatorId];
-            const expected = emu ? [...emu.inPorts, ...emu.outPorts] : [];
-            const labels = new Set(metrics.pins.map((p) => p.name));
-            const matched = expected.filter((l) => labels.has(l)).length;
-            ctx.fillStyle = matched === expected.length ? '#c4b5fd' : COLOR_WARN;
+            const { matched, total } = countMatchedEmulatorPins(emu, metrics.pins);
+            ctx.fillStyle = matched === total ? '#c4b5fd' : COLOR_WARN;
             ctx.font = `bold ${Math.max(8, Math.round(gs * 1.1))}px monospace`;
-            drawUprightText(ctx, `EMU ${mod.emulatorId} (${matched}/${expected.length})`, bw / 2, bh / 2 + 9 * sy, sx, sy, 'center', 'middle');
+            drawUprightText(ctx, `EMU ${mod.emulatorId} (${matched}/${total})`, bw / 2, bh / 2 + 9 * sy, sx, sy, 'center', 'middle');
         }
 
         if (metrics.hasPinCollision) {
@@ -263,11 +286,12 @@ export function drawModuleInstance(ctx, comp, opts, drawSchematicContentFn) {
 
     if (!xrayAutoLod || effectiveGridPx >= 2.2) {
         const drawPinStroke = !xrayAutoLod || effectiveGridPx >= 4;
-        for (const pin of metrics.pins) {
+        for (let i = 0; i < metrics.pins.length; i++) {
+            const pin = metrics.pins[i];
             const [rx, ry] = transformOffset(pin.dx, pin.dy, comp.rotation, comp.flipX, comp.flipY);
-            const info = getPointNetInfo(view, compilation, comp.x + rx, comp.y + ry);
+            const pinColor = getPointNetColor(view, compilation, comp.x + rx, comp.y + ry);
 
-            ctx.fillStyle = info.color;
+            ctx.fillStyle = pinColor;
             ctx.beginPath();
             ctx.arc(pin.dx * gs, pin.dy * gs, 3.0, 0, Math.PI * 2);
             ctx.fill();

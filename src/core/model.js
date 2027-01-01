@@ -261,26 +261,36 @@ function distributePinsOnSide(count, side, width, height, pitch, names, extraFn 
     return pins;
 }
 
-export function getPrimitiveLayout(comp) {
-    const prim = PRIMITIVES[comp.moduleId];
-    if (!prim) {
-        return {
-            pins: [],
-            gridBounds: { minX: 0, minY: 0, maxX: 2, maxY: 2 },
-            hitBox: { minX: 0, minY: 0, maxX: 2, maxY: 2 },
-            width: 2,
-            height: 2,
-        };
-    }
+const FALLBACK_PRIMITIVE_LAYOUT = Object.freeze({
+    pins: Object.freeze([]),
+    gridBounds: Object.freeze({ minX: 0, minY: 0, maxX: 2, maxY: 2 }),
+    hitBox: Object.freeze({ minX: 0, minY: 0, maxX: 2, maxY: 2 }),
+    width: 2,
+    height: 2,
+});
 
+const STATIC_PRIMITIVE_LAYOUTS = new Map();
+for (const prim of PRIMITIVE_LIST) {
     if (!prim.dynamicLayout) {
-        return {
+        STATIC_PRIMITIVE_LAYOUTS.set(prim.id, Object.freeze({
             pins: prim.pins,
             gridBounds: prim.gridBounds,
             hitBox: prim.hitBox,
             width: prim.gridBounds.maxX - prim.gridBounds.minX,
             height: prim.gridBounds.maxY - prim.gridBounds.minY,
-        };
+        }));
+    }
+}
+
+const DIODE_SCALED_LAYOUTS = new Map();
+const INVERTER_SCALED_LAYOUTS = new Map();
+
+export function getPrimitiveLayout(comp) {
+    const prim = PRIMITIVES[comp.moduleId];
+    if (!prim) return FALLBACK_PRIMITIVE_LAYOUT;
+
+    if (!prim.dynamicLayout) {
+        return STATIC_PRIMITIVE_LAYOUTS.get(prim.id) || FALLBACK_PRIMITIVE_LAYOUT;
     }
 
     const props = comp.props || {};
@@ -289,6 +299,10 @@ export function getPrimitiveLayout(comp) {
         const scale = normalizePrimScale(props.scale);
         const hasCustomW = Number(props.customWidth) > 0;
         const hasCustomH = Number(props.customHeight) > 0;
+        if (!hasCustomW && !hasCustomH) {
+            const cached = DIODE_SCALED_LAYOUTS.get(scale);
+            if (cached) return cached;
+        }
         const rawW = hasCustomW ? Number(props.customWidth) : Math.max(2, Math.round(8 * scale));
         const width = Math.max(2, Math.min(512, Math.round(rawW / 2) * 2));
         const halfX = width / 2;
@@ -296,7 +310,7 @@ export function getPrimitiveLayout(comp) {
             ? Math.max(1, Math.min(512, Math.round(Number(props.customHeight))))
             : Math.max(1, Math.min(512, Math.round(4 * scale)));
         const halfY = hasCustomH ? height / 2 : Math.max(0.5, Math.min(256, 2 * scale));
-        return {
+        const layout = {
             pins: [
                 { name: 'in', dx: -halfX, dy: 0, role: PinRole.SIGNAL_LOAD },
                 { name: 'out', dx: halfX, dy: 0, role: PinRole.BASE_DRIVER },
@@ -312,12 +326,18 @@ export function getPrimitiveLayout(comp) {
             gridBounds: { minX: -halfX, minY: -halfY, maxX: halfX, maxY: halfY },
             hitBox: { minX: -halfX - 0.4, minY: -halfY - 0.2, maxX: halfX + 0.4, maxY: halfY + 0.2 },
         };
+        if (!hasCustomW && !hasCustomH) DIODE_SCALED_LAYOUTS.set(scale, layout);
+        return layout;
     }
 
     if (comp.moduleId === 'INVERTER') {
         const scale = normalizePrimScale(props.scale);
         const hasCustomW = Number(props.customWidth) > 0;
         const hasCustomH = Number(props.customHeight) > 0;
+        if (!hasCustomW && !hasCustomH) {
+            const cached = INVERTER_SCALED_LAYOUTS.get(scale);
+            if (cached) return cached;
+        }
         const rawW = hasCustomW ? Number(props.customWidth) : Math.max(2, Math.round(8 * scale));
         const width = Math.max(2, Math.min(512, Math.round(rawW / 2) * 2));
         const halfX = width / 2;
@@ -328,7 +348,7 @@ export function getPrimitiveLayout(comp) {
         const height = hasCustomH
             ? Math.max(2, Math.min(512, Math.round(Number(props.customHeight))))
             : Math.max(2, Math.min(512, Math.round(halfY * 2)));
-        return {
+        const layout = {
             pins: [
                 { name: 'in', dx: -halfX, dy: 0, role: PinRole.BASE_LOAD },
                 { name: 'out', dx: halfX, dy: 0, role: PinRole.SIGNAL_DRIVER },
@@ -344,6 +364,8 @@ export function getPrimitiveLayout(comp) {
             gridBounds: { minX: -halfX, minY: -halfY, maxX: halfX, maxY: halfY },
             hitBox: { minX: -halfX - 0.4, minY: -halfY - 0.2, maxX: halfX + 0.4, maxY: halfY + 0.2 },
         };
+        if (!hasCustomW && !hasCustomH) INVERTER_SCALED_LAYOUTS.set(scale, layout);
+        return layout;
     }
 
     if (comp.moduleId === 'INPUT_SWITCH' || comp.moduleId === 'BUTTON' || comp.moduleId === 'CLOCK') {

@@ -2,6 +2,17 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.41] - 2027-01-01
+
+### Changed
+- **Tech-Debt Pass 4 - Renderer Hot-Path Cleanup (`src/core/renderer/*`, `src/core/model.js`, `src/core/engine.js`, `src/core/controller/index.js`):**
+  - Deduplicated standard and free-endpoint diode rendering in `draw-dtl.js` into a shared `drawDiodeBodyAndFx()` helper, cutting ~110 lines of repeated fill, conduction-channel, cathode-bar, and switch-pulse code.
+  - Added `_pruneTransistorTracker()` in `controller/index.js` on `recompile()` to evict stale `${instancePath}/${compId}` pulse-tracker entries while preserving active instances across warm restarts.
+  - Cached static non-dynamic primitive layouts (`PORT`) and standard power-of-2 scaled `DIODE`/`INVERTER` layouts in `model.js` so `getPrimitiveLayout()` allocates zero objects on the common hot path.
+  - Eliminated per-component wrapper-object allocations in `renderer/index.js`, `draw-primitive.js`, and `draw-module.js` (single reusable `primEnv` per schematic level, module-scoped `strokeWireBatch`, zero-allocation `getPointNetColor()`, color-batched junction dots, single-pass pin lookup in `draw-gates.js`, allocation-free emulator pin matching in `draw-module.js`, and frozen steady-state return singletons in `getSwitchPulse()` and `engine.getPrimitiveConductionLevel()`). Zero functional changes.
+
+---
+
 ## [0.10.40] - 2027-01-01
 
 ### Changed

@@ -4,9 +4,14 @@ import {
     COLOR_ERROR,
     COLOR_ACCENT,
     COLOR_STROKE,
+    NO_PULSE_OFF,
+    NO_PULSE_ON,
     getPointNetInfo,
     getSwitchPulse,
 } from './shared.js';
+
+const STATIC_COND_OFF = Object.freeze({ stateOn: false, level: 0, transitioning: false });
+const STATIC_COND_ON = Object.freeze({ stateOn: true, level: 1, transitioning: false });
 
 export function drawMinimalPullUp(ctx, x, y, u, pinColor) {
     ctx.strokeStyle = pinColor;
@@ -153,72 +158,13 @@ function getNodeConductionVisual(view, compilation, comp, fallbackOn) {
     const engine = compilation?.engine;
     const nid = view?.compToPrimNodeId?.get(comp.id);
     if (!engine || nid === undefined) {
-        return { stateOn: fallbackOn, level: fallbackOn ? 1 : 0, transitioning: false };
+        return fallbackOn ? STATIC_COND_ON : STATIC_COND_OFF;
     }
     return engine.getPrimitiveConductionLevel(nid);
 }
 
-export function drawFreeDiode(ctx, comp, opts) {
-    const {
-        compilation,
-        view,
-        gridSize: gs,
-        effectiveGridPx,
-        isSelected,
-        instancePath,
-        transistorFx,
-        transistorTracker,
-        nowMs,
-        animState,
-    } = opts;
-
-    const inInfo = getPointNetInfo(view, compilation, comp.x, comp.y);
-    const outInfo = getPointNetInfo(view, compilation, comp.x2, comp.y2);
-    const hasErr = inInfo.isError || outInfo.isError;
-    const rawConducting = !hasErr && !inInfo.isFloating && inInfo.val === 0 && !outInfo.isFloating;
-    const cond = hasErr
-        ? { stateOn: false, level: 0, transitioning: false }
-        : getNodeConductionVisual(view, compilation, comp, rawConducting);
-    const conducting = cond.stateOn;
-    const condLevel = cond.level;
-    const transitioning = cond.transitioning;
-    if (transitioning && animState) animState.active = true;
-    const fx = (comp.fxMode && comp.fxMode !== 'inherit') ? comp.fxMode : (transistorFx || 'pulse');
-
-    const pulse = (fx === 'pulse' && view)
-        ? getSwitchPulse(transistorTracker, `${instancePath}/${comp.id}`, conducting, nowMs, animState)
-        : { alpha: 0, toActive: conducting };
-
-    const x0 = comp.x * gs;
-    const y0 = comp.y * gs;
-    const x1 = comp.x2 * gs;
-    const y1 = comp.y2 * gs;
-    const mx = (x0 + x1) / 2;
-    const my = (y0 + y1) / 2;
-    const halfLen = Math.hypot(x1 - x0, y1 - y0) / 2;
-    const angle = Math.atan2(y1 - y0, x1 - x0);
-    const scaleFactor = Number(comp.props?.scale) || 1;
-    const maxB = Math.max(2.4, 2 * scaleFactor * gs * 0.64);
-    const b = Math.max(2.2, Math.min(maxB, halfLen * 0.52));
-
-    ctx.save();
-    ctx.translate(mx, my);
-    ctx.rotate(angle);
-
-    if (isSelected) {
-        ctx.strokeStyle = COLOR_ACCENT;
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.1)';
-        ctx.lineWidth = 1.4;
-        ctx.setLineDash([4, 3]);
-        ctx.beginPath();
-        ctx.roundRect(-halfLen - 3, -b - 3, (halfLen + 3) * 2, (b + 3) * 2, 4);
-        ctx.fill();
-        ctx.stroke();
-        ctx.setLineDash([]);
-    }
-
-    const lw = Math.max(1.3, Math.min(2.2, b * 0.2));
-    ctx.lineWidth = lw;
+function drawDiodeBodyAndFx(ctx, b, halfLen, leadW, bodyLw, inInfo, outInfo, hasErr, conducting, condLevel, transitioning, fx, pulse) {
+    ctx.lineWidth = leadW;
     ctx.strokeStyle = inInfo.color;
     ctx.beginPath();
     ctx.moveTo(-halfLen, 0);
@@ -296,7 +242,7 @@ export function drawFreeDiode(ctx, comp, opts) {
     }
 
     ctx.strokeStyle = strokeColor;
-    ctx.lineWidth = Math.max(1.3, Math.min(2.0, b * 0.19));
+    ctx.lineWidth = bodyLw;
     ctx.beginPath();
     ctx.moveTo(b, -b);
     ctx.lineTo(b, b);
@@ -306,7 +252,7 @@ export function drawFreeDiode(ctx, comp, opts) {
 
     // Cathode bar + symmetric junction charge glow while transitioning
     ctx.strokeStyle = strokeColor;
-    ctx.lineWidth = lw;
+    ctx.lineWidth = leadW;
     ctx.beginPath();
     ctx.moveTo(-b, -b * 1.06);
     ctx.lineTo(-b, b * 1.06);
@@ -338,6 +284,69 @@ export function drawFreeDiode(ctx, comp, opts) {
         ctx.closePath();
         ctx.stroke();
     }
+}
+
+export function drawFreeDiode(ctx, comp, opts, isSelected = false) {
+    const {
+        compilation,
+        view,
+        gridSize: gs,
+        effectiveGridPx,
+        instancePath,
+        transistorFx,
+        transistorTracker,
+        nowMs,
+        animState,
+    } = opts;
+
+    const inInfo = getPointNetInfo(view, compilation, comp.x, comp.y);
+    const outInfo = getPointNetInfo(view, compilation, comp.x2, comp.y2);
+    const hasErr = inInfo.isError || outInfo.isError;
+    const rawConducting = !hasErr && !inInfo.isFloating && inInfo.val === 0 && !outInfo.isFloating;
+    const cond = hasErr
+        ? STATIC_COND_OFF
+        : getNodeConductionVisual(view, compilation, comp, rawConducting);
+    const conducting = cond.stateOn;
+    const condLevel = cond.level;
+    const transitioning = cond.transitioning;
+    if (transitioning && animState) animState.active = true;
+    const fx = (comp.fxMode && comp.fxMode !== 'inherit') ? comp.fxMode : (transistorFx || 'pulse');
+
+    const pulse = (fx === 'pulse' && view)
+        ? getSwitchPulse(transistorTracker, `${instancePath}/${comp.id}`, conducting, nowMs, animState)
+        : (conducting ? NO_PULSE_ON : NO_PULSE_OFF);
+
+    const x0 = comp.x * gs;
+    const y0 = comp.y * gs;
+    const x1 = comp.x2 * gs;
+    const y1 = comp.y2 * gs;
+    const mx = (x0 + x1) / 2;
+    const my = (y0 + y1) / 2;
+    const halfLen = Math.hypot(x1 - x0, y1 - y0) / 2;
+    const angle = Math.atan2(y1 - y0, x1 - x0);
+    const scaleFactor = Number(comp.props?.scale) || 1;
+    const maxB = Math.max(2.4, 2 * scaleFactor * gs * 0.64);
+    const b = Math.max(2.2, Math.min(maxB, halfLen * 0.52));
+
+    ctx.save();
+    ctx.translate(mx, my);
+    ctx.rotate(angle);
+
+    if (isSelected) {
+        ctx.strokeStyle = COLOR_ACCENT;
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.1)';
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.roundRect(-halfLen - 3, -b - 3, (halfLen + 3) * 2, (b + 3) * 2, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+    }
+
+    const leadW = Math.max(1.3, Math.min(2.2, b * 0.2));
+    const bodyLw = Math.max(1.3, Math.min(2.0, b * 0.19));
+    drawDiodeBodyAndFx(ctx, b, halfLen, leadW, bodyLw, inInfo, outInfo, hasErr, conducting, condLevel, transitioning, fx, pulse);
 
     if (effectiveGridPx >= 4) {
         ctx.fillStyle = inInfo.color;
@@ -374,7 +383,7 @@ export function drawDiode(ctx, comp, env) {
     const hasErr = inInfo.isError || outInfo.isError;
     const rawConducting = !hasErr && !inInfo.isFloating && inInfo.val === 0 && !outInfo.isFloating;
     const cond = hasErr
-        ? { stateOn: false, level: 0, transitioning: false }
+        ? STATIC_COND_OFF
         : getNodeConductionVisual(view, compilation, comp, rawConducting);
     const conducting = cond.stateOn;
     const condLevel = cond.level;
@@ -407,128 +416,11 @@ export function drawDiode(ctx, comp, env) {
     const fx = (comp.fxMode && comp.fxMode !== 'inherit') ? comp.fxMode : (transistorFx || 'pulse');
     const pulse = (fx === 'pulse' && view)
         ? getSwitchPulse(transistorTracker, `${instancePath}/${comp.id}`, conducting, nowMs, animState)
-        : { alpha: 0, toActive: conducting };
+        : (conducting ? NO_PULSE_ON : NO_PULSE_OFF);
 
-    ctx.lineWidth = Math.max(1.4, Math.min(2.2, b * 0.2));
-    ctx.strokeStyle = inInfo.color;
-    ctx.beginPath();
-    ctx.moveTo(-halfW, 0);
-    ctx.lineTo(-b, 0);
-    ctx.stroke();
-
-    ctx.strokeStyle = outInfo.color;
-    ctx.beginPath();
-    ctx.moveTo(b, 0);
-    ctx.lineTo(halfW, 0);
-    ctx.stroke();
-
-    const bodyAlpha = fx === 'off' ? 0.14 : 0.22;
-    const strokeColor = hasErr
-        ? COLOR_ERROR
-        : transitioning
-            ? COLOR_ACCENT
-            : conducting
-                ? (fx === 'off' ? '#cbd5e1' : COLOR_HIGH)
-                : '#cbd5e1';
-
-    ctx.beginPath();
-    ctx.moveTo(b, -b);
-    ctx.lineTo(b, b);
-    ctx.lineTo(-b * 0.94, 0);
-    ctx.closePath();
-    ctx.fillStyle = '#1e293b';
-    ctx.fill();
-
-    if (hasErr) {
-        ctx.fillStyle = 'rgba(239, 68, 68, 0.2)';
-        ctx.fill();
-    } else if (pulse.alpha > 0) {
-        ctx.fillStyle = pulse.toActive
-            ? `rgba(34, 197, 94, ${(0.24 + pulse.alpha * 0.34).toFixed(3)})`
-            : `rgba(148, 163, 184, ${(pulse.alpha * 0.30).toFixed(3)})`;
-        ctx.fill();
-    } else if (transitioning) {
-        ctx.fillStyle = `rgba(34, 197, 94, ${(condLevel * bodyAlpha).toFixed(3)})`;
-        ctx.fill();
-    } else if (conducting) {
-        ctx.fillStyle = `rgba(34, 197, 94, ${bodyAlpha})`;
-        ctx.fill();
-    }
-
-    // Physically aligned Anode -> Cathode conduction channel glow (matches NPN Inverter pattern)
-    if (transitioning && !hasErr) {
-        const lvl = Math.max(0.05, condLevel);
-        ctx.save();
-        ctx.clip();
-        ctx.lineCap = 'round';
-
-        ctx.strokeStyle = `rgba(56, 189, 248, ${(0.14 + lvl * 0.36).toFixed(3)})`;
-        ctx.lineWidth = Math.max(2.0, Math.min(7.5, b * (0.22 + lvl * 0.56)));
-        ctx.beginPath();
-        ctx.moveTo(b * 0.96, 0);
-        ctx.lineTo(-b * 0.88, 0);
-        ctx.stroke();
-
-        ctx.strokeStyle = `rgba(125, 211, 252, ${(0.32 + lvl * 0.56).toFixed(3)})`;
-        ctx.lineWidth = Math.max(1.0, Math.min(3.4, b * (0.10 + lvl * 0.24)));
-        ctx.beginPath();
-        ctx.moveTo(b * 0.86, 0);
-        ctx.lineTo(-b * 0.72, 0);
-        ctx.stroke();
-        ctx.restore();
-    } else if ((fx === 'conduction' || fx === 'pulse') && conducting && !hasErr) {
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.36)';
-        ctx.lineWidth = Math.max(1.2, Math.min(2.8, b * 0.2));
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(b * 0.78, 0);
-        ctx.lineTo(-b * 0.62, 0);
-        ctx.stroke();
-    }
-
-    ctx.strokeStyle = strokeColor;
-    ctx.lineWidth = Math.max(1.4, Math.min(2.0, b * 0.19));
-    ctx.beginPath();
-    ctx.moveTo(b, -b);
-    ctx.lineTo(b, b);
-    ctx.lineTo(-b * 0.94, 0);
-    ctx.closePath();
-    ctx.stroke();
-
-    // Cathode bar + symmetric junction charge glow while transitioning
-    ctx.strokeStyle = strokeColor;
-    ctx.lineWidth = Math.max(1.4, Math.min(2.2, b * 0.2));
-    ctx.beginPath();
-    ctx.moveTo(-b, -b * 1.06);
-    ctx.lineTo(-b, b * 1.06);
-    ctx.stroke();
-
-    if (transitioning && !hasErr) {
-        const lvl = Math.max(0.05, condLevel);
-        const barHalf = b * 1.06 * lvl;
-        ctx.strokeStyle = `rgba(56, 189, 248, ${(0.45 + lvl * 0.5).toFixed(3)})`;
-        ctx.lineWidth = Math.max(2.0, Math.min(4.0, b * (0.2 + lvl * 0.2)));
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(-b, -barHalf);
-        ctx.lineTo(-b, barHalf);
-        ctx.stroke();
-    }
-
-    if (pulse.alpha > 0 && !hasErr) {
-        ctx.strokeStyle = pulse.toActive
-            ? `rgba(34, 197, 94, ${(pulse.alpha * 0.85).toFixed(3)})`
-            : `rgba(148, 163, 184, ${(pulse.alpha * 0.80).toFixed(3)})`;
-        ctx.lineWidth = Math.max(1.7, Math.min(2.4, b * 0.22));
-        const s = 1.12 + (1 - pulse.alpha) * 0.62;
-        const cx = b * 0.35;
-        ctx.beginPath();
-        ctx.moveTo(cx + (b - cx) * s, -b * s);
-        ctx.lineTo(cx + (b - cx) * s, b * s);
-        ctx.lineTo(cx + (-b * 0.94 - cx) * s, 0);
-        ctx.closePath();
-        ctx.stroke();
-    }
+    const leadW = Math.max(1.4, Math.min(2.2, b * 0.2));
+    const bodyLw = Math.max(1.4, Math.min(2.0, b * 0.19));
+    drawDiodeBodyAndFx(ctx, b, halfW, leadW, bodyLw, inInfo, outInfo, hasErr, conducting, condLevel, transitioning, fx, pulse);
 }
 
 export function drawInverter(ctx, comp, env) {
@@ -551,7 +443,7 @@ export function drawInverter(ctx, comp, env) {
     const outInfo = pinInfos[1];
     const hasErr = inInfo.isError || outInfo.isError;
     const cond = hasErr
-        ? { stateOn: false, level: 0, transitioning: false }
+        ? STATIC_COND_OFF
         : getNodeConductionVisual(view, compilation, comp, inInfo.val === 1);
     const on = cond.stateOn;
     const condLevel = cond.level;
@@ -595,7 +487,7 @@ export function drawInverter(ctx, comp, env) {
     const fx = (comp.fxMode && comp.fxMode !== 'inherit') ? comp.fxMode : (transistorFx || 'pulse');
     const pulse = (fx === 'pulse' && view)
         ? getSwitchPulse(transistorTracker, `${instancePath}/${comp.id}`, on, nowMs, animState)
-        : { alpha: 0, toActive: on };
+        : (on ? NO_PULSE_ON : NO_PULSE_OFF);
     const leadW = Math.max(1.3, Math.min(2.1, r * 0.16));
 
     // Circle perimeter attachment points (exact 3-4-5 right triangles: 0.8r, 0.6r)

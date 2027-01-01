@@ -38,6 +38,9 @@ export function clampDelayNs(val, fallback = 0) {
     return Math.max(MIN_DELAY_NS, Math.min(MAX_DELAY_NS, Math.round(n)));
 }
 
+const STEADY_CONDUCTION_OFF = Object.freeze({ stateOn: false, level: 0, transitioning: false });
+const STEADY_CONDUCTION_ON = Object.freeze({ stateOn: true, level: 1, transitioning: false });
+
 export class SimEngine {
     constructor() {
         this._numWires = 0;
@@ -843,15 +846,15 @@ export class SimEngine {
 
     getPrimitiveConductionLevel(nid) {
         if (nid < 0 || nid >= this.numPrimitives) {
-            return { stateOn: false, level: 0, transitioning: false };
+            return STEADY_CONDUCTION_OFF;
         }
         const stateOn = this.nodePulls[nid] === 1;
         if (!this.timedMode) {
-            return { stateOn, level: stateOn ? 1 : 0, transitioning: false };
+            return stateOn ? STEADY_CONDUCTION_ON : STEADY_CONDUCTION_OFF;
         }
         const pend = this.nodePendingPull[nid];
         if (pend === 255) {
-            return { stateOn, level: stateOn ? 1 : 0, transitioning: false };
+            return stateOn ? STEADY_CONDUCTION_ON : STEADY_CONDUCTION_OFF;
         }
         const start = this.nodeSchedStart[nid];
         const end = this.nodeSchedEnd[nid];

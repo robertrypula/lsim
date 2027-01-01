@@ -1,5 +1,5 @@
 import { transformOffset, formatScaleMultiplier } from '../geometry.js';
-import { COLOR_ACCENT, COLOR_WARN, getPointNetInfo } from './shared.js';
+import { COLOR_ACCENT, COLOR_WARN, getPointNetColor } from './shared.js';
 import { drawUprightText, drawVisualText, resolveLabelSizeUnits, drawModuleLabel } from './labels.js';
 
 /**
@@ -109,12 +109,15 @@ export function drawDistinctiveGate(ctx, comp, mod, metrics, opts) {
         ctx.setLineDash([]);
     }
 
-    // 1. Input signal leads terminating precisely on flat or curved back edge
+    // 1. Input signal leads terminating precisely on flat or curved back edge (cache colors for terminal dots)
+    const inputColors = new Array(inputPins.length);
     ctx.lineWidth = leadW;
     ctx.lineCap = 'round';
-    for (const pin of inputPins) {
+    for (let i = 0; i < inputPins.length; i++) {
+        const pin = inputPins[i];
         const [rx, ry] = transformOffset(pin.dx, pin.dy, comp.rotation, comp.flipX, comp.flipY);
-        const info = getPointNetInfo(view, compilation, comp.x + rx, comp.y + ry);
+        const color = getPointNetColor(view, compilation, comp.x + rx, comp.y + ry);
+        inputColors[i] = color;
         const py = pin.dy * gs;
         let stopX = bodyL;
         if (isCurved) {
@@ -123,7 +126,7 @@ export function drawDistinctiveGate(ctx, comp, mod, metrics, opts) {
             const backBase = isXor ? (bodyL - xorGap) : bodyL;
             stopX = backBase + 2 * t * (1 - t) * curveDepth;
         }
-        ctx.strokeStyle = info.color;
+        ctx.strokeStyle = color;
         ctx.beginPath();
         ctx.moveTo(pin.dx * gs, py);
         ctx.lineTo(stopX, py);
@@ -133,9 +136,9 @@ export function drawDistinctiveGate(ctx, comp, mod, metrics, opts) {
     // 2. Output signal lead from tip/bubble to right edge Q
     const outPin = outputPin || { dx: metrics.width, dy: metrics.height / 2 };
     const [orx, ory] = transformOffset(outPin.dx, outPin.dy, comp.rotation, comp.flipX, comp.flipY);
-    const outInfo = getPointNetInfo(view, compilation, comp.x + orx, comp.y + ory);
+    const outColor = getPointNetColor(view, compilation, comp.x + orx, comp.y + ory);
     const outStartX = isInverted ? bodyR + bubbleDiam : bodyR;
-    ctx.strokeStyle = outInfo.color;
+    ctx.strokeStyle = outColor;
     ctx.lineWidth = leadW;
     ctx.beginPath();
     ctx.moveTo(outStartX, cy);
@@ -253,14 +256,12 @@ export function drawDistinctiveGate(ctx, comp, mod, metrics, opts) {
         }
     }
 
-    // 7. Pin terminal dots
+    // 7. Pin terminal dots (reusing already-resolved pin colors)
     if (!xrayAutoLod || effectiveGridPx >= 2.2) {
         const drawPinStroke = !xrayAutoLod || effectiveGridPx >= 4;
         const dotR = Math.max(1.8, Math.min(2.8, gs * 0.34));
-        for (const pin of metrics.pins) {
-            const [rx, ry] = transformOffset(pin.dx, pin.dy, comp.rotation, comp.flipX, comp.flipY);
-            const info = getPointNetInfo(view, compilation, comp.x + rx, comp.y + ry);
-            ctx.fillStyle = info.color;
+        const drawDot = (pin, color) => {
+            ctx.fillStyle = color;
             ctx.beginPath();
             ctx.arc(pin.dx * gs, pin.dy * gs, dotR, 0, Math.PI * 2);
             ctx.fill();
@@ -269,6 +270,12 @@ export function drawDistinctiveGate(ctx, comp, mod, metrics, opts) {
                 ctx.lineWidth = 1.0;
                 ctx.stroke();
             }
+        };
+        for (let i = 0; i < inputPins.length; i++) {
+            drawDot(inputPins[i], inputColors[i]);
+        }
+        if (outputPin) {
+            drawDot(outputPin, outColor);
         }
     }
 }
