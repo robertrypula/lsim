@@ -6,7 +6,7 @@ import {
     applyScreenFlipFlags,
     flipComponentInPlace,
     mergeCollinearWires,
-    splitWiresAtPoint,
+    splitWiresAtPoints,
     cleanWires,
     clampModuleScaleShift,
 } from '../geometry.js';
@@ -120,11 +120,12 @@ export const selectionMethods = {
         if (!mod) return;
 
         const pointsToSplit = [];
+        const metricsCache = new Map();
         for (const comp of mod.components) {
             const hasEnd0 = this.selection.compEnds.has(`${comp.id}:0`);
             const hasEnd1 = this.selection.compEnds.has(`${comp.id}:1`);
             if (this.selection.components.has(comp.id) || hasEnd0 || hasEnd1) {
-                for (const p of getComponentWorldPins(comp, this.project, STANDARD_MODULES)) {
+                for (const p of getComponentWorldPins(comp, this.project, STANDARD_MODULES, metricsCache)) {
                     pointsToSplit.push([p.wx, p.wy]);
                 }
             }
@@ -138,9 +139,7 @@ export const selectionMethods = {
             }
         }
 
-        for (const [px, py] of pointsToSplit) {
-            mod.wires = splitWiresAtPoint(mod.wires, px, py);
-        }
+        mod.wires = splitWiresAtPoints(mod.wires, pointsToSplit);
         mod.wires = cleanWires(mod.wires);
 
         const validWireIds = new Set(mod.wires.map((w) => w.id));

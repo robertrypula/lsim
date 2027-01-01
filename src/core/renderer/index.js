@@ -398,7 +398,7 @@ function drawSchematicContent(ctx, opts) {
             const end1Sel = !!selection.compEnds?.has(`${comp.id}:1`);
             if (!isSelComp && !end0Sel && !end1Sel) continue;
 
-            const pins = getComponentWorldPins(comp, project, STANDARD_MODULES);
+            const pins = getComponentWorldPins(comp, project, STANDARD_MODULES, metricsCache);
             if (pins.length < 2) continue;
 
             if (isSelComp || end0Sel) {

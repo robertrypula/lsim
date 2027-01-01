@@ -176,6 +176,8 @@ export function compileProject(
     const pendingStandalonePorts = [];
     const ercTags = [];
     const rawViews = new Map();
+    const metricsCache = new Map();
+    const junctionDotsCache = new Map();
 
     const rootMod = resolveModuleDef(project, activeModuleId, STANDARD_MODULES);
     if (!rootMod) {
@@ -225,7 +227,7 @@ export function compileProject(
         }
 
         for (const comp of moduleDef.components) {
-            const pins = getComponentWorldPins(comp, project, STANDARD_MODULES);
+            const pins = getComponentWorldPins(comp, project, STANDARD_MODULES, metricsCache);
             const pinDsu = pins.map((p) => getPointDsu(p.wx, p.wy));
 
             if (isPrimitive(comp.moduleId)) {
@@ -370,11 +372,17 @@ export function compileProject(
             }
         }
 
+        let junctionDots = junctionDotsCache.get(moduleDef.id);
+        if (!junctionDots) {
+            junctionDots = computeJunctionDots(moduleDef, project, STANDARD_MODULES, metricsCache);
+            junctionDotsCache.set(moduleDef.id, junctionDots);
+        }
+
         rawViews.set(instancePath, {
             moduleId: moduleDef.id,
             pointToDsu,
             wireToDsu,
-            junctionDots: computeJunctionDots(moduleDef, project, STANDARD_MODULES),
+            junctionDots,
         });
     }
 
@@ -623,7 +631,7 @@ export function compileProject(
         errorWires,
         floatingWires,
         ercErrors,
-        wireHygiene: analyzeWireHygiene(rootMod, project, STANDARD_MODULES),
+        wireHygiene: analyzeWireHygiene(rootMod, project, STANDARD_MODULES, metricsCache),
         stats: {
             wires: engine.numWires,
             diodes: diodeCount,

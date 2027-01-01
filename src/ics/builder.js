@@ -1,4 +1,4 @@
-import { getModuleMetrics, getComponentWorldPins, splitWiresAtPoint, cleanWires } from '../core/geometry.js';
+import { getModuleMetrics, getComponentWorldPins, splitWiresAtPoint, splitWiresAtPoints, cleanWires } from '../core/geometry.js';
 
 export function ceilMult(v, m) {
     return Math.ceil(v / m) * m;
@@ -33,6 +33,7 @@ export class CircuitBuilder {
         this.wires = [];
         this.components = [];
         this._seq = 1;
+        this._metricsCache = new Map();
     }
 
     _nid(prefix) {
@@ -88,7 +89,7 @@ export class CircuitBuilder {
             labelMode: 'inherit',
             props: { label },
         });
-        const m = getModuleMetrics(lib[moduleId], null, scaleShift, lib);
+        const m = getModuleMetrics(lib[moduleId], null, scaleShift, lib, null, this._metricsCache);
         const pinMap = {};
         for (const p of m.pins) {
             pinMap[p.name] = [x + p.dx, y + p.dy];
@@ -112,11 +113,13 @@ export class CircuitBuilder {
     }
 
     build(lib) {
+        const splitPts = [];
         for (const comp of this.components) {
-            for (const p of getComponentWorldPins(comp, null, lib)) {
-                this.wires = splitWiresAtPoint(this.wires, p.wx, p.wy);
+            for (const p of getComponentWorldPins(comp, null, lib, this._metricsCache)) {
+                splitPts.push([p.wx, p.wy]);
             }
         }
+        this.wires = splitWiresAtPoints(this.wires, splitPts);
         const cleaned = cleanWires(this.wires);
         for (let i = 0; i < cleaned.length; i++) {
             cleaned[i] = { ...cleaned[i], id: `${this.id}_w${i + 1}` };

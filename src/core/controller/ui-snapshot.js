@@ -60,6 +60,7 @@ export const uiSnapshotMethods = {
             const [compId] = this.selection.components;
             const c = activeMod.components.find((item) => item.id === compId);
             if (c) {
+                const selMetricsCache = new Map();
                 const primLayout = isPrimitive(c.moduleId) ? getPrimitiveLayout(c) : null;
                 const freeDiode = isFreeEndpointComp(c);
                 const freeLen = freeDiode ? Math.hypot(c.x2 - c.x, c.y2 - c.y) : null;
@@ -90,7 +91,7 @@ export const uiSnapshotMethods = {
                             isCustomBox: !!primLayout.isCustomBox,
                         }
                         : null,
-                    worldPins: getComponentWorldPins(c, this.project, STANDARD_MODULES).map((p) => ({
+                    worldPins: getComponentWorldPins(c, this.project, STANDARD_MODULES, selMetricsCache).map((p) => ({
                         name: p.name,
                         x: p.wx,
                         y: p.wy,
@@ -99,7 +100,7 @@ export const uiSnapshotMethods = {
                 if (!selectedComponent.isPrimitive) {
                     selectedModuleDef = resolveModuleDef(this.project, c.moduleId, STANDARD_MODULES);
                     if (selectedModuleDef) {
-                        const m = getModuleMetrics(selectedModuleDef, this.project, c.scaleShift, STANDARD_MODULES);
+                        const m = getModuleMetrics(selectedModuleDef, this.project, c.scaleShift, STANDARD_MODULES, null, selMetricsCache);
                         selectedModuleSize = { width: m.width, height: m.height, div: m.div, scale: m.scale, shift: m.shift };
                     }
                 }

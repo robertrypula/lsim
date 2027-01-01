@@ -61,7 +61,7 @@ export function drawModuleInstance(ctx, comp, opts, drawSchematicContentFn) {
     const mod = resolveModuleDef(project, comp.moduleId, STANDARD_MODULES);
     if (!mod) return;
 
-    const metrics = getModuleMetrics(mod, project, comp.scaleShift, STANDARD_MODULES, new Set(), metricsCache);
+    const metrics = getModuleMetrics(mod, project, comp.scaleShift, STANDARD_MODULES, null, metricsCache);
     const childPath = `${instancePath}/${comp.id}`;
     const childView = compilation?.instanceViews.get(childPath);
     const isEmulated = !!(comp.useEmulation && mod.emulatorId);

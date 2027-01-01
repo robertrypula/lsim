@@ -231,7 +231,7 @@ export function formatScaleMultiplier(scale) {
     return `${Number(n.toFixed(6))}x`;
 }
 
-export function getModuleMetrics(moduleDef, project, scaleShiftOverride, standardModules = null, _visiting = new Set(), metricsCache = null) {
+export function getModuleMetrics(moduleDef, project, scaleShiftOverride, standardModules = null, _visiting = null, metricsCache = null) {
     const shift = clampModuleScaleShift(scaleShiftOverride ?? moduleDef.defaultScaleShift ?? 0);
     const cacheKey = metricsCache ? `${moduleDef.id}:${shift}` : null;
     if (cacheKey && metricsCache.has(cacheKey)) {
@@ -241,13 +241,14 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, standar
     const div = Math.pow(2, shift);
     const scale = Math.pow(2, -shift);
 
-    if (_visiting.has(moduleDef.id)) {
+    if (_visiting && _visiting.has(moduleDef.id)) {
         return {
             shift, div, scale, originX: 0, originY: 0, width: 8, height: 8,
             pins: [], hasPinCollision: false,
         };
     }
-    _visiting.add(moduleDef.id);
+    const visiting = _visiting || new Set();
+    visiting.add(moduleDef.id);
 
     let minX = Infinity;
     let minY = Infinity;
@@ -299,7 +300,7 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, standar
         } else {
             const childMod = resolveModuleDef(project, comp.moduleId, standardModules);
             if (childMod) {
-                const cm = getModuleMetrics(childMod, project, comp.scaleShift, standardModules, _visiting, metricsCache);
+                const cm = getModuleMetrics(childMod, project, comp.scaleShift, standardModules, visiting, metricsCache);
                 const corners = [
                     [0, 0], [cm.width, 0],
                     [0, cm.height], [cm.width, cm.height],
@@ -312,7 +313,7 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, standar
         }
     }
 
-    _visiting.delete(moduleDef.id);
+    visiting.delete(moduleDef.id);
 
     if (!Number.isFinite(minX)) {
         minX = 0; minY = 0; maxX = 16; maxY = 16;
@@ -396,7 +397,7 @@ export function getModuleMetrics(moduleDef, project, scaleShiftOverride, standar
     return result;
 }
 
-export function getComponentWorldPins(comp, project, standardModules = null) {
+export function getComponentWorldPins(comp, project, standardModules = null, metricsCache = null) {
     if (isFreeEndpointComp(comp)) {
         return [
             { name: 'in', dx: 0, dy: 0, wx: comp.x, wy: comp.y, role: PinRole.SIGNAL_LOAD },
@@ -425,7 +426,7 @@ export function getComponentWorldPins(comp, project, standardModules = null) {
 
     const mod = resolveModuleDef(project, comp.moduleId, standardModules);
     if (!mod) return [];
-    const metrics = getModuleMetrics(mod, project, comp.scaleShift, standardModules);
+    const metrics = getModuleMetrics(mod, project, comp.scaleShift, standardModules, null, metricsCache);
     return metrics.pins.map((pin) => {
         const [rx, ry] = transformOffset(pin.dx, pin.dy, comp.rotation, comp.flipX, comp.flipY);
         return {
@@ -442,7 +443,7 @@ function getComponentLocalHitBox(comp, project, standardModules = null, metricsC
     }
     const mod = resolveModuleDef(project, comp.moduleId, standardModules);
     if (!mod) return { minX: 0, minY: 0, maxX: 8, maxY: 8 };
-    const m = getModuleMetrics(mod, project, comp.scaleShift, standardModules, new Set(), metricsCache);
+    const m = getModuleMetrics(mod, project, comp.scaleShift, standardModules, null, metricsCache);
     return { minX: -0.5, minY: -0.5, maxX: m.width + 0.5, maxY: m.height + 0.5 };
 }
 
@@ -483,14 +484,14 @@ export function rectsIntersect(a, b) {
     return a.minX <= b.maxX && a.maxX >= b.minX && a.minY <= b.maxY && a.maxY >= b.minY;
 }
 
-export function hitTestComponent(comp, gx, gy, project, standardModules = null) {
+export function hitTestComponent(comp, gx, gy, project, standardModules = null, metricsCache = null) {
     if (isFreeEndpointComp(comp)) {
         const len = Math.hypot(comp.x2 - comp.x, comp.y2 - comp.y);
         const hitR = Math.max(0.65, Math.min(1.5, len * 0.28));
         return pointToSegmentDist(gx, gy, comp.x, comp.y, comp.x2, comp.y2) <= hitR;
     }
     const [lx, ly] = inverseTransformOffset(gx - comp.x, gy - comp.y, comp.rotation, comp.flipX, comp.flipY);
-    const box = getComponentLocalHitBox(comp, project, standardModules);
+    const box = getComponentLocalHitBox(comp, project, standardModules, metricsCache);
     return lx >= box.minX && lx <= box.maxX && ly >= box.minY && ly <= box.maxY;
 }
 
@@ -530,6 +531,140 @@ export function splitWiresAtPoint(wires, px, py) {
     return changed ? out : wires;
 }
 
+function upperBound(sortedArr, val) {
+    let lo = 0;
+    let hi = sortedArr.length;
+    while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (sortedArr[mid] <= val) lo = mid + 1;
+        else hi = mid;
+    }
+    return lo;
+}
+
+/**
+ * Single-pass batched orthogonal wire splitting equivalent to calling `splitWiresAtPoint()`
+ * sequentially for every `[px, py]` in `points`, while preserving wire directions and
+ * returning the original `wires` reference when nothing splits.
+ */
+export function splitWiresAtPoints(wires, points) {
+    if (!wires || wires.length === 0 || !points || points.length === 0) {
+        return wires;
+    }
+
+    const hCutsByY = new Map();
+    const vCutsByX = new Map();
+    for (let i = 0; i < points.length; i++) {
+        const pt = points[i];
+        const px = pt[0];
+        const py = pt[1];
+        let hArr = hCutsByY.get(py);
+        if (!hArr) {
+            hArr = [];
+            hCutsByY.set(py, hArr);
+        }
+        hArr.push(px);
+
+        let vArr = vCutsByX.get(px);
+        if (!vArr) {
+            vArr = [];
+            vCutsByX.set(px, vArr);
+        }
+        vArr.push(py);
+    }
+
+    for (const arr of hCutsByY.values()) {
+        if (arr.length > 1) arr.sort((a, b) => a - b);
+    }
+    for (const arr of vCutsByX.values()) {
+        if (arr.length > 1) arr.sort((a, b) => a - b);
+    }
+
+    let changed = false;
+    const out = [];
+
+    for (let i = 0; i < wires.length; i++) {
+        const w = wires[i];
+        const { x1, y1, x2, y2 } = w;
+
+        if (y1 === y2 && x1 !== x2) {
+            const cuts = hCutsByY.get(y1);
+            if (cuts) {
+                const lo = x1 < x2 ? x1 : x2;
+                const hi = x1 < x2 ? x2 : x1;
+                let idx = upperBound(cuts, lo);
+                if (idx < cuts.length && cuts[idx] < hi) {
+                    changed = true;
+                    const inner = [];
+                    let last = NaN;
+                    while (idx < cuts.length && cuts[idx] < hi) {
+                        const c = cuts[idx++];
+                        if (c !== last) {
+                            inner.push(c);
+                            last = c;
+                        }
+                    }
+                    let prev = x1;
+                    if (x1 < x2) {
+                        for (let k = 0; k < inner.length; k++) {
+                            const c = inner[k];
+                            out.push({ id: nextId('w'), x1: prev, y1, x2: c, y2: y1 });
+                            prev = c;
+                        }
+                    } else {
+                        for (let k = inner.length - 1; k >= 0; k--) {
+                            const c = inner[k];
+                            out.push({ id: nextId('w'), x1: prev, y1, x2: c, y2: y1 });
+                            prev = c;
+                        }
+                    }
+                    out.push({ id: nextId('w'), x1: prev, y1, x2, y2: y1 });
+                    continue;
+                }
+            }
+        } else if (x1 === x2 && y1 !== y2) {
+            const cuts = vCutsByX.get(x1);
+            if (cuts) {
+                const lo = y1 < y2 ? y1 : y2;
+                const hi = y1 < y2 ? y2 : y1;
+                let idx = upperBound(cuts, lo);
+                if (idx < cuts.length && cuts[idx] < hi) {
+                    changed = true;
+                    const inner = [];
+                    let last = NaN;
+                    while (idx < cuts.length && cuts[idx] < hi) {
+                        const c = cuts[idx++];
+                        if (c !== last) {
+                            inner.push(c);
+                            last = c;
+                        }
+                    }
+                    let prev = y1;
+                    if (y1 < y2) {
+                        for (let k = 0; k < inner.length; k++) {
+                            const c = inner[k];
+                            out.push({ id: nextId('w'), x1, y1: prev, x2: x1, y2: c });
+                            prev = c;
+                        }
+                    } else {
+                        for (let k = inner.length - 1; k >= 0; k--) {
+                            const c = inner[k];
+                            out.push({ id: nextId('w'), x1, y1: prev, x2: x1, y2: c });
+                            prev = c;
+                        }
+                    }
+                    out.push({ id: nextId('w'), x1, y1: prev, x2: x1, y2 });
+                    continue;
+                }
+            }
+        }
+
+        out.push(w);
+    }
+
+    return changed ? out : wires;
+}
+
 export function cleanWires(wires) {
     const seen = new Set();
     const out = [];
@@ -545,10 +680,11 @@ export function cleanWires(wires) {
     return out;
 }
 
-export function analyzeWireHygiene(moduleDef, project, standardModules = null) {
+export function analyzeWireHygiene(moduleDef, project, standardModules = null, metricsCache = null) {
+    const cache = metricsCache || new Map();
     const pinPoints = new Set();
     for (const comp of moduleDef.components) {
-        for (const p of getComponentWorldPins(comp, project, standardModules)) {
+        for (const p of getComponentWorldPins(comp, project, standardModules, cache)) {
             pinPoints.add(`${p.wx},${p.wy}`);
         }
     }
@@ -627,7 +763,8 @@ export function analyzeWireHygiene(moduleDef, project, standardModules = null) {
     return { overlaps, redundantSplits };
 }
 
-export function mergeCollinearWires(wires, components, project, standardModules = null) {
+export function mergeCollinearWires(wires, components, project, standardModules = null, metricsCache = null) {
+    const cache = metricsCache || new Map();
     const hGroups = new Map();
     const vGroups = new Map();
     const other = [];
@@ -635,7 +772,7 @@ export function mergeCollinearWires(wires, components, project, standardModules 
     const vSplitPts = new Set();
 
     for (const comp of components) {
-        for (const p of getComponentWorldPins(comp, project, standardModules)) {
+        for (const p of getComponentWorldPins(comp, project, standardModules, cache)) {
             const k = `${p.wx},${p.wy}`;
             hSplitPts.add(k);
             vSplitPts.add(k);
@@ -698,8 +835,9 @@ export function mergeCollinearWires(wires, components, project, standardModules 
         const cuts = hCutsByY.get(y) || [];
         for (const [a, b] of merged) {
             const pts = [a];
-            for (const c of cuts) {
-                if (c > a && c < b && pts[pts.length - 1] !== c) pts.push(c);
+            for (let idx = upperBound(cuts, a); idx < cuts.length && cuts[idx] < b; idx++) {
+                const c = cuts[idx];
+                if (pts[pts.length - 1] !== c) pts.push(c);
             }
             pts.push(b);
             for (let i = 0; i < pts.length - 1; i++) {
@@ -721,8 +859,9 @@ export function mergeCollinearWires(wires, components, project, standardModules 
         const cuts = vCutsByX.get(x) || [];
         for (const [a, b] of merged) {
             const pts = [a];
-            for (const c of cuts) {
-                if (c > a && c < b && pts[pts.length - 1] !== c) pts.push(c);
+            for (let idx = upperBound(cuts, a); idx < cuts.length && cuts[idx] < b; idx++) {
+                const c = cuts[idx];
+                if (pts[pts.length - 1] !== c) pts.push(c);
             }
             pts.push(b);
             for (let i = 0; i < pts.length - 1; i++) {
@@ -734,7 +873,8 @@ export function mergeCollinearWires(wires, components, project, standardModules 
     return result;
 }
 
-export function computeJunctionDots(moduleDef, project, standardModules = null) {
+export function computeJunctionDots(moduleDef, project, standardModules = null, metricsCache = null) {
+    const cache = metricsCache || new Map();
     const counts = new Map();
     const bump = (x, y) => {
         const k = `${x},${y}`;
@@ -747,7 +887,7 @@ export function computeJunctionDots(moduleDef, project, standardModules = null) 
     }
 
     for (const comp of moduleDef.components) {
-        const pins = getComponentWorldPins(comp, project, standardModules);
+        const pins = getComponentWorldPins(comp, project, standardModules, cache);
         for (const p of pins) bump(p.wx, p.wy);
     }
 

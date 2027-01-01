@@ -2,6 +2,17 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.38] - 2027-01-01
+
+### Changed
+- **Tech-Debt Pass 1 - Compiler & Geometry Caching (`src/core/geometry.js`, `src/core/compiler.js`, `src/core/controller/*`, `src/core/renderer/*`, `src/ics/builder.js`):**
+  - Threaded an optional `metricsCache` through `getComponentWorldPins()`, `hitTestComponent()`, `analyzeWireHygiene()`, `mergeCollinearWires()`, and `computeJunctionDots()`, and deferred `_visiting` `Set` allocation in `getModuleMetrics()` until after the cache lookup so cache hits allocate zero temporary objects.
+  - Added per-compile `metricsCache` and per-`moduleDef.id` `junctionDotsCache` in `compileProject()` so repeated submodule/gate instances reuse already-computed metrics and junction dots instead of recomputing them per instance.
+  - Added single-pass batched orthogonal wire splitting (`splitWiresAtPoints()`) backed by binary search (`upperBound()`) and adopted it across component/diode/wire placement (`pointer.js`), moved-selection finalization (`selection.js`), and Standard IC construction (`ics/builder.js`), plus binary-searched cut loops in `mergeCollinearWires()`.
+  - Shared local `metricsCache` maps across magnetic snap, hit-testing, marquee selection (`pointer.js`), UI snapshot pin calculation (`ui-snapshot.js`), and selected-diode handle rendering (`renderer/index.js`, `renderer/draw-module.js`). Zero functional changes.
+
+---
+
 ## [0.10.37] - 2027-01-01
 
 ### Changed

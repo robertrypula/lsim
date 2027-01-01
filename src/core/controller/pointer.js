@@ -7,7 +7,7 @@ import {
     rectsIntersect,
     hitTestComponent,
     pointToSegmentDist,
-    splitWiresAtPoint,
+    splitWiresAtPoints,
     cleanWires,
 } from '../geometry.js';
 import { STANDARD_MODULES } from '../../ics/index.js';
@@ -31,10 +31,11 @@ export const pointerMethods = {
         const tol = Math.max(0.65, this._gridTol(10));
         let best = null;
         let bestDist = tol;
+        const metricsCache = new Map();
 
         for (const comp of mod.components) {
             if (excludeSelection && this.selection.components.has(comp.id)) continue;
-            const pins = getComponentWorldPins(comp, this.project, STANDARD_MODULES);
+            const pins = getComponentWorldPins(comp, this.project, STANDARD_MODULES, metricsCache);
             for (let pi = 0; pi < pins.length; pi++) {
                 if (excludeSelection && this.selection.compEnds.has(`${comp.id}:${pi}`)) continue;
                 const p = pins[pi];
@@ -179,9 +180,10 @@ export const pointerMethods = {
 
     _findInteractiveComponentAt(mod, gfx, gfy) {
         if (!mod) return null;
+        const metricsCache = new Map();
         for (let i = mod.components.length - 1; i >= 0; i--) {
             const comp = mod.components[i];
-            if (!hitTestComponent(comp, gfx, gfy, this.project, STANDARD_MODULES)) continue;
+            if (!hitTestComponent(comp, gfx, gfy, this.project, STANDARD_MODULES, metricsCache)) continue;
             if (comp.moduleId === 'INPUT_SWITCH' || comp.moduleId === 'BUTTON') {
                 return comp;
             }
@@ -327,9 +329,7 @@ export const pointerMethods = {
             mod.components.push(comp);
 
             const pins = getComponentWorldPins(comp, this.project, STANDARD_MODULES);
-            for (const p of pins) {
-                mod.wires = splitWiresAtPoint(mod.wires, p.wx, p.wy);
-            }
+            mod.wires = splitWiresAtPoints(mod.wires, pins.map((p) => [p.wx, p.wy]));
             mod.wires = cleanWires(mod.wires);
             this.clearSelection();
             this.selection.components.add(comp.id);
@@ -410,9 +410,10 @@ export const pointerMethods = {
         }
 
         // 2. Hit-test components (topmost first)
+        const hitMetricsCache = new Map();
         for (let i = mod.components.length - 1; i >= 0; i--) {
             const comp = mod.components[i];
-            if (hitTestComponent(comp, gfx, gfy, this.project, STANDARD_MODULES)) {
+            if (hitTestComponent(comp, gfx, gfy, this.project, STANDARD_MODULES, hitMetricsCache)) {
                 if (additive) {
                     if (this.selection.components.has(comp.id)) {
                         this.selection.components.delete(comp.id);
@@ -706,10 +707,11 @@ export const pointerMethods = {
         const next = this._pointer.marqueeAdditive
             ? this._cloneSelection(this._pointer.marqueeBaseSelection)
             : createEmptySelection();
+        const metricsCache = new Map();
 
         for (const comp of mod.components) {
             if (comp.moduleId === 'DIODE') {
-                const pins = getComponentWorldPins(comp, this.project, STANDARD_MODULES);
+                const pins = getComponentWorldPins(comp, this.project, STANDARD_MODULES, metricsCache);
                 if (pins.length >= 2) {
                     const in0 = inside(pins[0].wx, pins[0].wy);
                     const in1 = inside(pins[1].wx, pins[1].wy);
@@ -738,7 +740,7 @@ export const pointerMethods = {
                     }
                 }
             }
-            const cb = getComponentWorldBounds(comp, this.project, STANDARD_MODULES);
+            const cb = getComponentWorldBounds(comp, this.project, STANDARD_MODULES, metricsCache);
             if (rectsIntersect(box, cb)) {
                 next.components.add(comp.id);
             }
@@ -863,9 +865,7 @@ export const pointerMethods = {
             }
             mod.components.push(comp);
             const pins = getComponentWorldPins(comp, this.project, STANDARD_MODULES);
-            for (const p of pins) {
-                mod.wires = splitWiresAtPoint(mod.wires, p.wx, p.wy);
-            }
+            mod.wires = splitWiresAtPoints(mod.wires, pins.map((p) => [p.wx, p.wy]));
             mod.wires = cleanWires(mod.wires);
             this.clearSelection();
             this.selection.components.add(comp.id);
@@ -887,16 +887,18 @@ export const pointerMethods = {
             );
             if (rawSegments.length > 0) {
                 this._pushUndo(this._snapshot());
+                const splitPts = [];
                 for (const s of rawSegments) {
-                    mod.wires = splitWiresAtPoint(mod.wires, s.x1, s.y1);
-                    mod.wires = splitWiresAtPoint(mod.wires, s.x2, s.y2);
+                    splitPts.push([s.x1, s.y1], [s.x2, s.y2]);
                     mod.wires.push({ id: nextId('w'), x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2 });
                 }
+                const metricsCache = new Map();
                 for (const comp of mod.components) {
-                    for (const p of getComponentWorldPins(comp, this.project, STANDARD_MODULES)) {
-                        mod.wires = splitWiresAtPoint(mod.wires, p.wx, p.wy);
+                    for (const p of getComponentWorldPins(comp, this.project, STANDARD_MODULES, metricsCache)) {
+                        splitPts.push([p.wx, p.wy]);
                     }
                 }
+                mod.wires = splitWiresAtPoints(mod.wires, splitPts);
                 mod.wires = cleanWires(mod.wires);
                 this.recompile();
             }
@@ -980,9 +982,10 @@ export const pointerMethods = {
     _handleDblClick(e) {
         const mod = this.getActiveModule();
         const [gfx, gfy] = this._screenToGridFloat(e.clientX, e.clientY);
+        const metricsCache = new Map();
         for (let i = mod.components.length - 1; i >= 0; i--) {
             const comp = mod.components[i];
-            if (!hitTestComponent(comp, gfx, gfy, this.project, STANDARD_MODULES)) continue;
+            if (!hitTestComponent(comp, gfx, gfy, this.project, STANDARD_MODULES, metricsCache)) continue;
             if (comp.moduleId === 'ROM' || comp.moduleId === 'RAM') {
                 this.openMemoryDrawer(comp.id);
                 return;
