@@ -354,7 +354,9 @@ export const pointerMethods = {
         }
 
         const rect = this.canvas.getBoundingClientRect();
+        const overCanvas = mode ? true : (e.target === this.canvas);
         const insideCanvas =
+            overCanvas &&
             e.clientX >= rect.left && e.clientX <= rect.right &&
             e.clientY >= rect.top && e.clientY <= rect.bottom;
 
@@ -415,9 +417,14 @@ export const pointerMethods = {
             }
         }
 
-        if (insideCanvas !== this.cursorGrid.inside || displayX !== this.cursorGrid.x || displayY !== this.cursorGrid.y) {
-            this.cursorGrid = { x: displayX, y: displayY, inside: insideCanvas };
-            this._pasteBump = 0;
+        if (insideCanvas) {
+            if (!this.cursorGrid.inside || displayX !== this.cursorGrid.x || displayY !== this.cursorGrid.y) {
+                this.cursorGrid = { x: displayX, y: displayY, inside: true };
+                this._pasteBump = 0;
+                if (this.onCursorChange) this.onCursorChange({ ...this.cursorGrid });
+            }
+        } else if (this.cursorGrid.inside) {
+            this.cursorGrid = { x: this.cursorGrid.x, y: this.cursorGrid.y, inside: false };
             if (this.onCursorChange) this.onCursorChange({ ...this.cursorGrid });
         }
 

@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue';
 
 const props = defineProps({
     stepMode: { type: String, default: 'delta' },
@@ -36,7 +36,9 @@ const STEP_MODES = [
 ];
 
 const rootRef = ref(null);
+const menuRef = ref(null);
 const menuOpen = ref(false);
+const menuPos = ref({ top: 44, left: 8 });
 
 const effectiveStepMode = computed(() => {
     const requested = STEP_MODES.find((m) => m.id === props.stepMode) || STEP_MODES[0];
@@ -45,6 +47,19 @@ const effectiveStepMode = computed(() => {
     }
     return requested;
 });
+
+function positionMenu() {
+    const el = rootRef.value;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const menuW = 232;
+    const rawLeft = rect.right - menuW;
+    const left = Math.max(8, Math.min(window.innerWidth - menuW - 8, rawLeft));
+    menuPos.value = {
+        top: Math.round(rect.bottom + 5),
+        left: Math.round(left),
+    };
+}
 
 function executeStep() {
     menuOpen.value = false;
@@ -57,7 +72,11 @@ function executeStep() {
 function toggleMenu() {
     const next = !menuOpen.value;
     menuOpen.value = next;
-    if (next) emit('menuOpened');
+    if (next) {
+        positionMenu();
+        nextTick(positionMenu);
+        emit('menuOpened');
+    }
 }
 
 function chooseStepMode(modeId) {
@@ -72,7 +91,10 @@ function close() {
 }
 
 function handleDocPointerDown(e) {
-    if (menuOpen.value && rootRef.value && !rootRef.value.contains(e.target)) {
+    if (!menuOpen.value) return;
+    const inRoot = rootRef.value?.contains(e.target);
+    const inMenu = menuRef.value?.contains(e.target);
+    if (!inRoot && !inMenu) {
         menuOpen.value = false;
         if (e.target?.closest?.('.canvas-wrap')) {
             e.stopPropagation();
@@ -87,14 +109,20 @@ function handleDocKeyDown(e) {
     }
 }
 
+function handleWindowResize() {
+    if (menuOpen.value) positionMenu();
+}
+
 onMounted(() => {
     window.addEventListener('pointerdown', handleDocPointerDown, true);
     window.addEventListener('keydown', handleDocKeyDown);
+    window.addEventListener('resize', handleWindowResize);
 });
 
 onBeforeUnmount(() => {
     window.removeEventListener('pointerdown', handleDocPointerDown, true);
     window.removeEventListener('keydown', handleDocKeyDown);
+    window.removeEventListener('resize', handleWindowResize);
 });
 
 defineExpose({ close });
@@ -140,46 +168,54 @@ defineExpose({ close });
             ▾
         </button>
 
-        <div v-if="menuOpen" class="step-menu" role="menu">
-            <button
-                v-for="m in STEP_MODES"
-                :key="m.id"
-                class="step-menu-item"
-                :class="{ selected: effectiveStepMode.id === m.id }"
-                :disabled="m.needsClock && !hasClock"
-                role="menuitemradio"
-                :aria-checked="effectiveStepMode.id === m.id"
-                @click="chooseStepMode(m.id)"
+        <Teleport to="body">
+            <div
+                v-if="menuOpen"
+                ref="menuRef"
+                class="step-menu"
+                role="menu"
+                :style="{ top: `${menuPos.top}px`, left: `${menuPos.left}px` }"
             >
-                <span class="step-check">{{ effectiveStepMode.id === m.id ? '✓' : '' }}</span>
-                <span class="step-item-main">
-                    <span class="step-item-title">
-                        <span>{{ m.label }}</span>
-                        <span class="step-item-code">
-                            <span>{{ m.short }}</span>
-                            <svg
-                                v-if="m.isClock"
-                                class="clk-wave-icon"
-                                viewBox="0 0 16 12"
-                                width="12"
-                                height="9"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="1.55"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                                aria-hidden="true"
-                            >
-                                <polyline points="1,9 4,9 4,3 8.5,3 8.5,9 12.5,9 12.5,3 15,3" />
-                            </svg>
+                <button
+                    v-for="m in STEP_MODES"
+                    :key="m.id"
+                    class="step-menu-item"
+                    :class="{ selected: effectiveStepMode.id === m.id }"
+                    :disabled="m.needsClock && !hasClock"
+                    role="menuitemradio"
+                    :aria-checked="effectiveStepMode.id === m.id"
+                    @click="chooseStepMode(m.id)"
+                >
+                    <span class="step-check">{{ effectiveStepMode.id === m.id ? '✓' : '' }}</span>
+                    <span class="step-item-main">
+                        <span class="step-item-title">
+                            <span>{{ m.label }}</span>
+                            <span class="step-item-code">
+                                <span>{{ m.short }}</span>
+                                <svg
+                                    v-if="m.isClock"
+                                    class="clk-wave-icon"
+                                    viewBox="0 0 16 12"
+                                    width="12"
+                                    height="9"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="1.55"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    aria-hidden="true"
+                                >
+                                    <polyline points="1,9 4,9 4,3 8.5,3 8.5,9 12.5,9 12.5,3 15,3" />
+                                </svg>
+                            </span>
+                        </span>
+                        <span class="step-item-desc">
+                            {{ m.needsClock && !hasClock ? 'Requires a Clock Source component' : m.desc }}
                         </span>
                     </span>
-                    <span class="step-item-desc">
-                        {{ m.needsClock && !hasClock ? 'Requires a Clock Source component' : m.desc }}
-                    </span>
-                </span>
-            </button>
-        </div>
+                </button>
+            </div>
+        </Teleport>
     </div>
 </template>
 
@@ -235,11 +271,20 @@ defineExpose({ close });
     position: relative;
     z-index: 2;
 }
+
+@media (max-width: 768px) {
+    .step-main {
+        width: 58px;
+        padding: 0 5px;
+        gap: 4px;
+    }
+}
+</style>
+
+<style>
 .step-menu {
-    position: absolute;
-    top: calc(100% + 5px);
-    right: 0;
-    min-width: 226px;
+    position: fixed;
+    width: 232px;
     padding: 4px;
     background: #0f172a;
     border: 1px solid #475569;
@@ -248,7 +293,7 @@ defineExpose({ close });
     display: flex;
     flex-direction: column;
     gap: 2px;
-    z-index: 80;
+    z-index: 110;
 }
 .step-menu-item {
     background: transparent;
@@ -319,13 +364,5 @@ defineExpose({ close });
     font-size: 10.5px;
     color: var(--muted);
     line-height: 1.25;
-}
-
-@media (max-width: 768px) {
-    .step-main {
-        width: 58px;
-        padding: 0 5px;
-        gap: 4px;
-    }
 }
 </style>

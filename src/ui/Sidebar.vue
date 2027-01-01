@@ -347,7 +347,7 @@ defineExpose({ focusSearch });
                     </div>
                 </div>
 
-                <!-- Logic Gates (Built-in compact IEEE-shape DTL gates) -->
+                <!-- Logic Gates (Built-in compact DTL gates) -->
                 <div v-if="!isSearching || filteredLogicGates.length > 0" class="section">
                     <div class="section-head">
                         <button class="section-toggle grow" @click="toggleSection('logicGates')">
@@ -355,7 +355,6 @@ defineExpose({ focusSearch });
                             <span class="section-title">Logic Gates</span>
                             <span class="section-count">{{ filteredLogicGates.length }}</span>
                         </button>
-                        <span class="std-tag">IEEE</span>
                     </div>
 
                     <div v-if="isSectionOpen('logicGates')" class="section-body">

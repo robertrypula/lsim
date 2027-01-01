@@ -74,6 +74,7 @@ export class SimulatorController {
         this.projectLocked = false;
         this.embedMode = false;
         this._autoFitOnMount = false;
+        this._preLockXRay = null;
         this.transistorTracker = new Map();
         this.statusMessage = '';
 
@@ -268,11 +269,22 @@ export class SimulatorController {
         this.clearSelection();
         this.statusMessage = '';
         if (next) {
+            this._preLockXRay = {
+                showInternals: this.showInternals,
+                showGateInternals: this.showGateInternals,
+            };
             this.tool = 'hand';
             this.placeModuleId = null;
             this.ghost = null;
-        } else if (this.tool === 'hand') {
-            this.tool = 'select';
+        } else {
+            if (this._preLockXRay) {
+                this.showInternals = this._preLockXRay.showInternals;
+                this.showGateInternals = this._preLockXRay.showGateInternals;
+                this._preLockXRay = null;
+            }
+            if (this.tool === 'hand') {
+                this.tool = 'select';
+            }
         }
         this._saveProject();
         this._emitUi();
@@ -280,6 +292,14 @@ export class SimulatorController {
 
     toggleProjectLocked() {
         this.setProjectLocked(!this.projectLocked);
+    }
+
+    toggleLockedXRay() {
+        const next = !(this.showInternals || this.showGateInternals);
+        this.showInternals = next;
+        this.showGateInternals = next;
+        this._saveProject();
+        this._emitUi();
     }
 
     _gridTol(pxRadius) {

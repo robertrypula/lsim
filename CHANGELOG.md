@@ -2,6 +2,28 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.48] - 2027-01-01
+
+### Fixed
+- **Lock Mode Step Menu & X-Ray (`src/ui/StepSplitButton.vue`, `src/core/controller/index.js`, `src/ui/Toolbar.vue`):**
+  - Teleported `StepSplitButton`'s dropdown menu to `body` with viewport-clamped `position: fixed` coordinates so `.locked-bar`'s horizontal scrolling never clips the `Delta / Half Clock / Full Clock` popover.
+  - Added `toggleLockedXRay()` so clicking `X-Ray` in Lock mode toggles both `Modules` and `Logic Gates` internals together (and restores your exact pre-lock X-Ray flags upon unlocking).
+- **Cursor X/Y Updating Through Drawers & Backdrop (`src/core/controller/pointer.js`):**
+  - Restricted idle cursor tracking (`!mode`) to events targeting `this.canvas` directly so touching or scrolling inside the Inspector, Sidebar, or mobile blurred backdrop no longer updates grid coordinates.
+
+### Changed
+- **Real-World Hardware BOM & Netlist `Circuit` Stats (`src/core/compiler.js`, `src/core/controller/ui-snapshot.js`, `src/ui/EngineStatsDock.vue`):**
+  - Upgraded the `Circuit` accordion to display physical discrete hardware BOM counts (`NPNs`, `Diodes`, `Resistors`, `Inputs`, `Outputs`, plus conditional `ROMs` / `RAMs` with capacity and lavender-highlighted `Emulated ICs`) alongside structural counts (`Nets`, `Logic Gates`, `Modules`), with a compact `Q · D · R` summary when collapsed.
+- **Custom Fast Emulator Picker Widget & Always-Confirm Module Delete (`src/ui/ModuleModal.vue`):**
+  - Replaced the system `<select>` dropdown with an inline dark-themed searchable emulator picker widget featuring category chips (`All | Storage | Arith | Mux | Gates`), port-count metadata, and click-to-select rows.
+  - Required inline confirmation before deleting any custom module - even when unused (`0` instances).
+- **Status Bar Warning Placement, `Reset` Icon, & Removed `IEEE` Badge (`src/ui/Toolbar.vue`, `src/ui/Sidebar.vue`):**
+  - Moved dynamic warning pills (`ERC`, `OSCILLATING`) to the left side of the status bar so appearing/disappearing warnings never shift persistent `TIMED`, `Clock`, `Lock`, or `▴` buttons.
+  - Shortened `Reset States` to `Reset` with a counter-clockwise reset icon across both the Sim tab and the Locked bar.
+  - Dropped the redundant `IEEE` badge from the Sidebar `Logic Gates` header and simplified gate symbol tooltips.
+
+---
+
 ## [0.10.47] - 2027-01-01
 
 ### Added

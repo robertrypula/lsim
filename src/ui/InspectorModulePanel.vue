@@ -202,7 +202,7 @@ function stepModuleScale(dir) {
     >
         <div
             class="duo-grid"
-            :title="effectiveSelectedXRay ? 'Gate Style applies when X-Ray is hidden' : 'Render gate as IEEE symbol or standard module box'"
+            :title="effectiveSelectedXRay ? 'Gate Style applies when X-Ray is hidden' : 'Render gate as logic symbol or standard module box'"
         >
             <button
                 v-for="opt in GATE_STYLE_OPTIONS"

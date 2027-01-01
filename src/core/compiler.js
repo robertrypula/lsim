@@ -178,6 +178,12 @@ export function compileProject(
     const rawViews = new Map();
     const metricsCache = new Map();
     const junctionDotsCache = new Map();
+    let inputCount = 0;
+    let outputCount = 0;
+    let gateCount = 0;
+    let moduleInstCount = 0;
+    const romSpecs = [];
+    const ramSpecs = [];
 
     const rootMod = resolveModuleDef(project, activeModuleId, STANDARD_MODULES);
     if (!rootMod) {
@@ -192,7 +198,11 @@ export function compileProject(
             floatingWires: new Set(),
             ercErrors: [],
             wireHygiene: { overlaps: [], redundantSplits: [] },
-            stats: { wires: 0, diodes: 0, inverters: 0, roms: 0, rams: 0, emulated: 0 },
+            stats: {
+                wires: 0, diodes: 0, inverters: 0, resistors: 0,
+                inputs: 0, outputs: 0, gates: 0, modules: 0,
+                roms: 0, rams: 0, romSummary: '', ramSummary: '', emulated: 0,
+            },
         };
     }
 
@@ -264,6 +274,7 @@ export function compileProject(
                         });
                     }
                 } else if (prim.isExternalDriver) {
+                    inputCount++;
                     const initialClosed = prim.isMomentary
                         ? (comp.props?.activeHigh !== false)
                         : !!comp.props?.closed;
@@ -277,6 +288,8 @@ export function compileProject(
                 } else if (prim.isMemory) {
                     const addrBits = Math.max(1, Math.min(10, Number(comp.props?.addrBits) || (comp.moduleId === 'ROM' ? 8 : 5)));
                     const dataBits = clampDataBits(comp.props?.dataBits ?? 5);
+                    if (comp.moduleId === 'ROM') romSpecs.push(`${1 << addrBits}×${dataBits}b`);
+                    else if (comp.moduleId === 'RAM') ramSpecs.push(`${1 << addrBits}×${dataBits}b`);
                     const inDsu = [];
                     const outDsu = [];
                     for (let i = 0; i < pins.length; i++) {
@@ -322,10 +335,14 @@ export function compileProject(
                         delayLH,
                         nodeId: -1,
                     });
+                } else if (comp.moduleId === 'LED_PROBE' || comp.moduleId === 'SEVEN_SEG' || comp.moduleId === 'BUS_DISPLAY') {
+                    outputCount++;
                 }
             } else {
                 const childMod = resolveModuleDef(project, comp.moduleId, STANDARD_MODULES);
                 if (!childMod || ancestors.has(childMod.id)) continue;
+                if (childMod.isGate) gateCount++;
+                else moduleInstCount++;
 
                 const childPath = `${instancePath}/${comp.id}`;
                 const emuId = comp.useEmulation && childMod.emulatorId ? childMod.emulatorId : '';
@@ -648,8 +665,15 @@ export function compileProject(
             wires: engine.numWires,
             diodes: diodeCount,
             inverters: inverterCount,
+            resistors: inverterCount * 2 + inputCount,
+            inputs: inputCount,
+            outputs: outputCount,
+            gates: gateCount,
+            modules: moduleInstCount,
             roms: romCount,
             rams: ramCount,
+            romSummary: romSpecs.length === 1 ? romSpecs[0] : '',
+            ramSummary: ramSpecs.length === 1 ? ramSpecs[0] : '',
             emulated: emulatedCount,
         },
     };

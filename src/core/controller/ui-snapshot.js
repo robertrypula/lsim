@@ -8,8 +8,15 @@ function shallowStatsEqual(a, b) {
         a.wires === b.wires &&
         a.diodes === b.diodes &&
         a.inverters === b.inverters &&
+        a.resistors === b.resistors &&
+        a.inputs === b.inputs &&
+        a.outputs === b.outputs &&
+        a.gates === b.gates &&
+        a.modules === b.modules &&
         a.roms === b.roms &&
         a.rams === b.rams &&
+        a.romSummary === b.romSummary &&
+        a.ramSummary === b.ramSummary &&
         a.emulated === b.emulated &&
         a.deltasPerSec === b.deltasPerSec &&
         a.clockActualHz === b.clockActualHz &&
@@ -26,15 +33,26 @@ function shallowStatsEqual(a, b) {
 export const uiSnapshotMethods = {
     getStatsSnapshot() {
         const engine = this.compilation?.engine;
-        const base = this.compilation?.stats || { wires: 0, diodes: 0, inverters: 0, roms: 0, rams: 0, emulated: 0 };
+        const base = this.compilation?.stats || {
+            wires: 0, diodes: 0, inverters: 0, resistors: 0,
+            inputs: 0, outputs: 0, gates: 0, modules: 0,
+            roms: 0, rams: 0, romSummary: '', ramSummary: '', emulated: 0,
+        };
         const activeQueue = engine?.activeCount || 0;
         const isOscillating = !!engine?.isOscillating;
         return {
             wires: base.wires,
             diodes: base.diodes,
             inverters: base.inverters,
+            resistors: base.resistors ?? 0,
+            inputs: base.inputs ?? 0,
+            outputs: base.outputs ?? 0,
+            gates: base.gates ?? 0,
+            modules: base.modules ?? 0,
             roms: base.roms,
             rams: base.rams,
+            romSummary: base.romSummary || '',
+            ramSummary: base.ramSummary || '',
             emulated: base.emulated,
             deltasPerSec: this.deltasPerSec,
             clockActualHz: this.clockActualHz,

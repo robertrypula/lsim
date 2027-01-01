@@ -332,18 +332,22 @@ function handleFile(e) {
             />
 
             <button
-                class="btn rbtn"
-                title="Reset latches, flip-flops, and RAM/emulated runtime states"
+                class="btn rbtn reset-btn"
+                title="Power-cycle circuit: reset flip-flops, RAM, and runtime states (keeps wiring & ROM)"
                 @click="controller.resetSimulationStates()"
             >
-                Reset
+                <svg class="btn-icon" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 8a5 5 0 1 0 1.4-3.5L3 6" />
+                    <path d="M3 2.8V6h3.2" />
+                </svg>
+                <span>Reset</span>
             </button>
 
             <button
                 class="btn rbtn"
-                :class="{ active: ui.showInternals }"
-                title="Toggle X-Ray view to inspect submodule internals live"
-                @click="controller.toggleShowInternals()"
+                :class="{ active: ui.showInternals || ui.showGateInternals }"
+                title="Toggle X-Ray view to inspect module and logic gate internals live"
+                @click="controller.toggleLockedXRay()"
             >
                 X-Ray
             </button>
@@ -352,6 +356,19 @@ function handleFile(e) {
         <div class="spacer"></div>
 
         <div class="group status-bar locked-status">
+            <span v-if="ui.ercErrors.length > 0" class="pill err" title="Illegal DTL wiring clamped to LOW">
+                ERC: {{ ui.ercErrors.length }}
+            </span>
+            <span v-if="stats?.isOscillating" class="pill warn" title="Circuit has not stabilized">
+                OSCILLATING
+            </span>
+
+            <div
+                v-if="(stats?.isOscillating || ui.ercErrors.length > 0) && (ui.simTimingMode === 'timed' || hasClock)"
+                class="status-sep"
+                aria-hidden="true"
+            ></div>
+
             <div v-if="ui.simTimingMode === 'timed'" class="timed-pill-pair">
                 <span class="pill sim-pill sim-timed pair-pill-left static-pill" title="Timed propagation active">
                     <svg class="pill-icon" viewBox="0 0 16 16" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -376,13 +393,6 @@ function handleFile(e) {
                     <polyline points="1,9 4,9 4,3 8.5,3 8.5,9 12.5,9 12.5,3 15,3" />
                 </svg>
                 <span>{{ clockPillLabel }}</span>
-            </span>
-
-            <span v-if="stats?.isOscillating" class="pill warn" title="Circuit has not stabilized">
-                OSCILLATING
-            </span>
-            <span v-if="ui.ercErrors.length > 0" class="pill err" title="Illegal DTL wiring clamped to LOW">
-                ERC: {{ ui.ercErrors.length }}
             </span>
 
             <template v-if="!ui.embedMode">
@@ -610,6 +620,19 @@ function handleFile(e) {
                     <div class="spacer"></div>
 
                     <div class="group status-bar">
+                        <span v-if="ui.ercErrors.length > 0" class="pill err" title="Illegal DTL wiring clamped to LOW">
+                            ERC: {{ ui.ercErrors.length }}
+                        </span>
+                        <span v-if="stats?.isOscillating" class="pill warn" title="Circuit has not stabilized">
+                            OSCILLATING
+                        </span>
+
+                        <div
+                            v-if="(stats?.isOscillating || ui.ercErrors.length > 0) && (ui.simTimingMode === 'timed' || hasClock)"
+                            class="status-sep"
+                            aria-hidden="true"
+                        ></div>
+
                         <div v-if="ui.simTimingMode === 'timed'" class="timed-pill-pair">
                             <button
                                 class="pill sim-pill sim-timed pair-pill-left"
@@ -673,19 +696,6 @@ function handleFile(e) {
                             </svg>
                             <span>{{ clockPillLabel }}</span>
                         </button>
-
-                        <div
-                            v-if="(ui.simTimingMode === 'timed' || hasClock) && (stats?.isOscillating || ui.ercErrors.length > 0)"
-                            class="status-sep"
-                            aria-hidden="true"
-                        ></div>
-
-                        <span v-if="stats?.isOscillating" class="pill warn" title="Circuit has not stabilized">
-                            OSCILLATING
-                        </span>
-                        <span v-if="ui.ercErrors.length > 0" class="pill err" title="Illegal DTL wiring clamped to LOW">
-                            ERC: {{ ui.ercErrors.length }}
-                        </span>
 
                         <div
                             v-if="ui.simTimingMode === 'timed' || hasClock || stats?.isOscillating || ui.ercErrors.length > 0"
@@ -979,11 +989,15 @@ function handleFile(e) {
                         <div class="rgroup">
                             <span class="rgroup-lbl">State</span>
                             <button
-                                class="btn rbtn"
-                                title="Cold-reset latches, flip-flops, and RAM/emulated runtime states"
+                                class="btn rbtn reset-btn"
+                                title="Power-cycle circuit: reset flip-flops, RAM, and runtime states (keeps wiring & ROM)"
                                 @click="controller.resetSimulationStates()"
                             >
-                                Reset States
+                                <svg class="btn-icon" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M3 8a5 5 0 1 0 1.4-3.5L3 6" />
+                                    <path d="M3 2.8V6h3.2" />
+                                </svg>
+                                <span>Reset</span>
                             </button>
                         </div>
                     </template>
@@ -1053,7 +1067,7 @@ function handleFile(e) {
                                 <button
                                     class="btn rbtn pair-left"
                                     :class="{ active: !ui.showGateInternals && ui.showGateSymbols }"
-                                    title="Render built-in logic gates as IEEE Std 91/91a-1991 distinctive shapes (overridable per gate)"
+                                    title="Render built-in logic gates as standard gate symbols (overridable per gate)"
                                     @click="controller.setGateDisplayMode('symbol')"
                                 >
                                     Symbol
@@ -1817,6 +1831,13 @@ function handleFile(e) {
     z-index: 30;
     overflow-x: auto;
     overflow-y: visible;
+}
+.reset-btn {
+    gap: 5px;
+}
+.btn-icon {
+    flex-shrink: 0;
+    display: block;
 }
 .locked-sim-group {
     gap: 5px;

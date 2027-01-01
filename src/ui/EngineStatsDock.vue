@@ -56,8 +56,8 @@ const compactSpeedLabel = computed(() => {
 
 const compactCircuitLabel = computed(() => {
     const s = props.stats;
-    if (!s) return '0W';
-    return `${s.wires}W · ${s.diodes}D · ${s.inverters}Q`;
+    if (!s) return '0Q · 0D';
+    return `${s.inverters}Q · ${s.diodes}D · ${s.resistors ?? 0}R`;
 });
 
 function formatHz(hz) {
@@ -149,12 +149,31 @@ function formatNs(ns) {
             </button>
 
             <div v-if="!circuitCollapsed" class="stats-body">
-                <div class="stat-row"><span>Wires</span><strong>{{ stats.wires }}</strong></div>
-                <div class="stat-row"><span>Diodes</span><strong>{{ stats.diodes }}</strong></div>
-                <div class="stat-row"><span>Inverters</span><strong>{{ stats.inverters }}</strong></div>
-                <div class="stat-row"><span>ROMs</span><strong>{{ stats.roms }}</strong></div>
-                <div class="stat-row"><span>RAMs</span><strong>{{ stats.rams }}</strong></div>
-                <div class="stat-row"><span>Emulated ICs</span><strong>{{ stats.emulated }}</strong></div>
+                <div class="sub-lbl">Hardware BOM</div>
+                <div class="stat-row" title="Flattened discrete NPN transistors"><span>NPNs</span><strong>{{ stats.inverters }}</strong></div>
+                <div class="stat-row" title="Flattened discrete DTL diodes"><span>Diodes</span><strong>{{ stats.diodes }}</strong></div>
+                <div class="stat-row" title="Pull-up resistors (2 per NPN + 1 per switch/button/clock)"><span>Resistors</span><strong>{{ stats.resistors }}</strong></div>
+                <div v-if="stats.inputs > 0 || stats.outputs > 0" class="stat-row" title="Switches, buttons, clocks / LEDs, 7-seg, bus displays">
+                    <span>I/O (In / Out)</span>
+                    <strong>{{ stats.inputs }} / {{ stats.outputs }}</strong>
+                </div>
+                <div v-if="stats.roms > 0" class="stat-row">
+                    <span>ROMs</span>
+                    <strong>{{ stats.roms }}<template v-if="stats.romSummary"> ({{ stats.romSummary }})</template></strong>
+                </div>
+                <div v-if="stats.rams > 0" class="stat-row">
+                    <span>RAMs</span>
+                    <strong>{{ stats.rams }}<template v-if="stats.ramSummary"> ({{ stats.ramSummary }})</template></strong>
+                </div>
+                <div v-if="stats.emulated > 0" class="stat-row" title="Behavioral shortcuts - excluded from discrete transistor BOM">
+                    <span class="text-emu">Emulated ICs</span>
+                    <strong class="text-emu">{{ stats.emulated }}</strong>
+                </div>
+
+                <div class="sub-lbl sub-lbl-sep">Structure</div>
+                <div class="stat-row" title="Compiled electrical nets"><span>Nets</span><strong>{{ stats.wires }}</strong></div>
+                <div class="stat-row" title="Placed built-in logic gate instances"><span>Logic Gates</span><strong>{{ stats.gates }}</strong></div>
+                <div v-if="stats.modules > 0" class="stat-row" title="Placed custom module & Standard IC instances"><span>Modules</span><strong>{{ stats.modules }}</strong></div>
             </div>
         </div>
     </div>
@@ -273,6 +292,22 @@ function formatNs(ns) {
 }
 .text-timed {
     color: #d8b4fe !important;
+}
+.sub-lbl {
+    font-size: 9.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.55px;
+    color: #64748b;
+    margin-top: 1px;
+}
+.sub-lbl-sep {
+    margin-top: 4px;
+    padding-top: 5px;
+    border-top: 1px solid rgba(51, 65, 85, 0.55);
+}
+.text-emu {
+    color: #c4b5fd !important;
 }
 .text-muted {
     color: #64748b !important;
