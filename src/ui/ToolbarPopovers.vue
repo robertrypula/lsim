@@ -3,7 +3,6 @@ import { ref, computed, watch } from 'vue';
 import { DEFAULT_TIMING, clampDelayNs } from '../core/engine.js';
 import {
     FREQ_UNITS,
-    DELTA_SPEED_UNITS,
     TIMED_SPEED_UNITS,
     decomposeUnitValue,
     formatCleanNumber,
@@ -29,7 +28,6 @@ const emit = defineEmits([
     'setCompLabelSize',
     'setClockHz',
     'setTimedClockHz',
-    'setSimRate',
     'setTimedSpeed',
     'setSimTimingMode',
     'setGlobalDelay',
@@ -52,15 +50,6 @@ const TIMED_CLOCK_CHIPS = [
     { value: 1000000, label: '1 MHz' },
     { value: 5000000, label: '5 MHz' },
     { value: 10000000, label: '10 MHz' },
-];
-
-const FAST_SPEED_CHIPS = [
-    { value: 0.5, label: '0.5 Δ/s' },
-    { value: 2, label: '2 Δ/s' },
-    { value: 15, label: '15 Δ/s' },
-    { value: 60, label: '60 Δ/s' },
-    { value: 1000, label: '1k Δ/s' },
-    { value: 100000, label: '100k Δ/s' },
 ];
 
 const TIMED_SPEED_CHIPS = [
@@ -198,45 +187,34 @@ function containsTarget(target) {
     return !!popoverElRef.value?.contains(target);
 }
 
-// --- Clock & Speed Popover State ---
+// --- Clock & Timed Playback Speed Popover State ---
 const activeClockHz = computed(() =>
     isTimedMode.value ? props.ui.timedClockHz : props.ui.clockHz
 );
-const clockMode = computed(() => {
-    const hz = activeClockHz.value;
-    if (hz === 0) return 'manual';
-    if (hz < 0) return 'max';
-    return 'custom';
-});
+const isClockMax = computed(() => activeClockHz.value < 0);
+const isSpeedMax = computed(() => props.ui.timedSpeed <= 0);
 
 const clockInputRef = ref(null);
 const speedInputRef = ref(null);
 const clockInputVal = ref(2);
 const clockInputUnit = ref('Hz');
-const lastCustomFastClock = ref(2);
-const lastCustomTimedClock = ref(1000000);
+const lastFixedFastClock = ref(2);
+const lastFixedTimedClock = ref(1000000);
 
-const speedInputVal = ref(100);
-const speedInputUnit = ref('kΔ/s');
-const lastCustomFastSpeed = ref(100000);
-const lastCustomTimedSpeed = ref(250);
-
-const isClockAuto = computed(() => clockMode.value === 'custom');
-
-const isSpeedMax = computed(() =>
-    isTimedMode.value ? props.ui.timedSpeed <= 0 : props.ui.simRate >= 5000000
-);
+const speedInputVal = ref(250);
+const speedInputUnit = ref('ns/s');
+const lastFixedTimedSpeed = ref(250);
 
 function syncClockInputsFromUi() {
     const hz = activeClockHz.value;
     if (hz > 0) {
-        if (isTimedMode.value) lastCustomTimedClock.value = hz;
-        else lastCustomFastClock.value = hz;
+        if (isTimedMode.value) lastFixedTimedClock.value = hz;
+        else lastFixedFastClock.value = hz;
         const d = decomposeUnitValue(hz, FREQ_UNITS);
         clockInputVal.value = d.value;
         clockInputUnit.value = d.unit;
     } else {
-        const fallback = isTimedMode.value ? lastCustomTimedClock.value : lastCustomFastClock.value;
+        const fallback = isTimedMode.value ? lastFixedTimedClock.value : lastFixedFastClock.value;
         const d = decomposeUnitValue(fallback, FREQ_UNITS);
         clockInputVal.value = d.value;
         clockInputUnit.value = d.unit;
@@ -244,21 +222,12 @@ function syncClockInputsFromUi() {
 }
 
 function syncSpeedInputsFromUi() {
-    if (isTimedMode.value) {
-        const ts = props.ui.timedSpeed;
-        const val = ts > 0 ? ts : lastCustomTimedSpeed.value;
-        if (ts > 0) lastCustomTimedSpeed.value = ts;
-        const d = decomposeUnitValue(val, TIMED_SPEED_UNITS);
-        speedInputVal.value = d.value;
-        speedInputUnit.value = d.unit;
-    } else {
-        const r = props.ui.simRate;
-        const val = r < 5000000 ? r : lastCustomFastSpeed.value;
-        if (r < 5000000) lastCustomFastSpeed.value = r;
-        const d = decomposeUnitValue(val, DELTA_SPEED_UNITS);
-        speedInputVal.value = d.value;
-        speedInputUnit.value = d.unit;
-    }
+    const ts = props.ui.timedSpeed;
+    const val = ts > 0 ? ts : lastFixedTimedSpeed.value;
+    if (ts > 0) lastFixedTimedSpeed.value = ts;
+    const d = decomposeUnitValue(val, TIMED_SPEED_UNITS);
+    speedInputVal.value = d.value;
+    speedInputUnit.value = d.unit;
 }
 
 watch(
@@ -271,7 +240,7 @@ watch(
 );
 
 watch(
-    [() => props.openPopover, () => props.ui.simTimingMode, () => props.ui.simRate, () => props.ui.timedSpeed],
+    [() => props.openPopover, () => props.ui.simTimingMode, () => props.ui.timedSpeed],
     () => {
         if (speedInputRef.value && document.activeElement === speedInputRef.value) return;
         syncSpeedInputsFromUi();
@@ -284,13 +253,11 @@ function emitClockValue(hz) {
     else emit('setClockHz', hz);
 }
 
-function setClockModeBtn(mode) {
-    if (mode === 'manual') {
-        emitClockValue(0);
-    } else if (mode === 'max') {
+function toggleClockMax(enableMax) {
+    if (enableMax) {
         emitClockValue(-1);
     } else {
-        const fallback = isTimedMode.value ? lastCustomTimedClock.value : lastCustomFastClock.value;
+        const fallback = isTimedMode.value ? lastFixedTimedClock.value : lastFixedFastClock.value;
         emitClockValue(fallback > 0 ? fallback : (isTimedMode.value ? 1000000 : 2));
     }
 }
@@ -310,7 +277,7 @@ const clockLogMax = computed(() => (isTimedMode.value ? 7.7 : 5));    // 50 MHz 
 const clockLogVal = computed(() => {
     const hz = activeClockHz.value > 0
         ? activeClockHz.value
-        : (isTimedMode.value ? lastCustomTimedClock.value : lastCustomFastClock.value);
+        : (isTimedMode.value ? lastFixedTimedClock.value : lastFixedFastClock.value);
     const clamped = Math.max(Math.pow(10, clockLogMin.value), Math.min(Math.pow(10, clockLogMax.value), hz));
     return Math.log10(clamped);
 });
@@ -319,17 +286,8 @@ function onClockSliderInput(raw) {
     emitClockValue(snapLogValue(raw));
 }
 
-function emitSpeedValue(val) {
-    if (isTimedMode.value) emit('setTimedSpeed', val);
-    else emit('setSimRate', val);
-}
-
 function toggleSpeedMax(enableMax) {
-    if (enableMax) {
-        emitSpeedValue(isTimedMode.value ? -1 : 5000000);
-    } else {
-        emitSpeedValue(isTimedMode.value ? lastCustomTimedSpeed.value : lastCustomFastSpeed.value);
-    }
+    emit('setTimedSpeed', enableMax ? -1 : lastFixedTimedSpeed.value);
 }
 
 function commitSpeedInput() {
@@ -338,26 +296,23 @@ function commitSpeedInput() {
         syncSpeedInputsFromUi();
         return;
     }
-    const units = isTimedMode.value ? TIMED_SPEED_UNITS : DELTA_SPEED_UNITS;
-    const unitObj = units.find((u) => u.id === speedInputUnit.value) || units[0];
-    emitSpeedValue(num * unitObj.mult);
+    const unitObj = TIMED_SPEED_UNITS.find((u) => u.id === speedInputUnit.value) || TIMED_SPEED_UNITS[0];
+    emit('setTimedSpeed', num * unitObj.mult);
 }
 
-const speedLogMin = computed(() => (isTimedMode.value ? 0 : -1));  // 1 ns/s or 0.1 Δ/s
-const speedLogMax = computed(() => (isTimedMode.value ? 9 : 6));   // 1 s/s or 1M Δ/s
+const speedLogMin = 0; // 1 ns/s
+const speedLogMax = 9; // 1 s/s (1:1 real-time)
 const speedLogVal = computed(() => {
-    const cur = isTimedMode.value
-        ? (props.ui.timedSpeed > 0 ? props.ui.timedSpeed : lastCustomTimedSpeed.value)
-        : (props.ui.simRate < 5000000 ? props.ui.simRate : lastCustomFastSpeed.value);
-    const clamped = Math.max(Math.pow(10, speedLogMin.value), Math.min(Math.pow(10, speedLogMax.value), cur));
+    const cur = props.ui.timedSpeed > 0 ? props.ui.timedSpeed : lastFixedTimedSpeed.value;
+    const clamped = Math.max(1, Math.min(1e9, cur));
     return Math.log10(clamped);
 });
 
 function onSpeedSliderInput(raw) {
-    emitSpeedValue(snapLogValue(raw));
+    emit('setTimedSpeed', snapLogValue(raw));
 }
 
-// Live Timed-mode visual readout & sync helper
+// Passive Timed-mode telemetry (half-period, on-screen visual rate, and DTL cutoff warning)
 const timedClockTelemetry = computed(() => {
     if (!isTimedMode.value) return null;
     const hz = props.ui.timedClockHz;
@@ -388,14 +343,6 @@ const timedClockTelemetry = computed(() => {
     };
 });
 
-function syncSpeedToClock() {
-    const hz = props.ui.timedClockHz;
-    if (hz <= 0) return;
-    // Set playback speed to 1 half-period per real second (0.5 Hz visual / 1 edge per second)
-    const targetNsPerSec = Math.max(0.1, Math.min(1e10, 5e8 / hz));
-    emit('setTimedSpeed', Number(targetNsPerSec.toPrecision(4)));
-}
-
 defineExpose({ containsTarget });
 </script>
 
@@ -414,34 +361,26 @@ defineExpose({ containsTarget });
                 </span>
             </div>
 
-            <div class="pop-tri">
+            <div class="pop-duo">
                 <button
                     class="btn"
-                    :class="{ active: clockMode === 'manual' }"
-                    title="Auto-clock OFF - step edges by hand via the Step button"
-                    @click="setClockModeBtn('manual')"
+                    :class="{ active: !isClockMax }"
+                    title="Run clock at the set frequency below"
+                    @click="toggleClockMax(false)"
                 >
-                    Manual
+                    Fixed
                 </button>
                 <button
                     class="btn"
-                    :class="{ active: clockMode === 'custom' }"
-                    title="Auto-run clock at the set frequency below"
-                    @click="setClockModeBtn('custom')"
-                >
-                    Auto
-                </button>
-                <button
-                    class="btn"
-                    :class="{ active: clockMode === 'max' }"
+                    :class="{ active: isClockMax }"
                     :title="isTimedMode ? 'Settle each half-edge then toggle as fast as CPU permits' : 'Uncapped clock frequency'"
-                    @click="setClockModeBtn('max')"
+                    @click="toggleClockMax(true)"
                 >
                     MAX
                 </button>
             </div>
 
-            <div class="pop-section" :class="{ 'is-disabled': !isClockAuto }">
+            <div class="pop-section" :class="{ 'is-disabled': isClockMax }">
                 <div class="unit-input-row">
                     <input
                         ref="clockInputRef"
@@ -451,7 +390,7 @@ defineExpose({ containsTarget });
                         inputmode="decimal"
                         step="any"
                         min="0.001"
-                        :disabled="!isClockAuto"
+                        :disabled="isClockMax"
                         aria-label="Clock frequency value"
                         @change="commitClockInput"
                         @keyup.enter="commitClockInput"
@@ -459,7 +398,7 @@ defineExpose({ containsTarget });
                     <select
                         v-model="clockInputUnit"
                         class="pop-unit-select"
-                        :disabled="!isClockAuto"
+                        :disabled="isClockMax"
                         aria-label="Clock frequency unit"
                         @change="commitClockInput"
                     >
@@ -474,7 +413,7 @@ defineExpose({ containsTarget });
                         :min="clockLogMin"
                         :max="clockLogMax"
                         step="0.02"
-                        :disabled="!isClockAuto"
+                        :disabled="isClockMax"
                         :value="clockLogVal"
                         @input="onClockSliderInput($event.target.value)"
                     />
@@ -486,15 +425,15 @@ defineExpose({ containsTarget });
                 </div>
             </div>
 
-            <div class="pop-section" :class="{ 'is-disabled': !isClockAuto }">
+            <div class="pop-section" :class="{ 'is-disabled': isClockMax }">
                 <span class="pop-lbl">Presets</span>
                 <div class="pop-tri">
                     <button
                         v-for="c in (isTimedMode ? TIMED_CLOCK_CHIPS : FAST_CLOCK_CHIPS)"
                         :key="c.value"
                         class="btn"
-                        :disabled="!isClockAuto"
-                        :class="{ active: isClockAuto && Math.abs(activeClockHz - c.value) < c.value * 0.001 }"
+                        :disabled="isClockMax"
+                        :class="{ active: !isClockMax && Math.abs(activeClockHz - c.value) < c.value * 0.001 }"
                         @click="emitClockValue(c.value)"
                     >
                         {{ c.label }}
@@ -514,41 +453,33 @@ defineExpose({ containsTarget });
                 <div v-if="timedClockTelemetry.cutoffWarn" class="tele-warn">
                     Half-period {{ timedClockTelemetry.halfPeriodLabel }} &lt; NPN {{ timedClockTelemetry.maxNpnDelay }} ns - pulses may drop.
                 </div>
-                <button
-                    class="btn sync-helper-btn"
-                    title="Set Timed playback speed so this clock toggles once per real second on screen"
-                    @click="syncSpeedToClock"
-                >
-                    Sync speed to clock (1 edge/s)
-                </button>
             </div>
         </div>
 
         <div
-            v-else-if="openPopover === 'speed'"
+            v-else-if="openPopover === 'speed' && isTimedMode"
             ref="popoverElRef"
             class="label-popover"
             :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '274px' }"
         >
             <div class="pop-head">
-                <span class="pop-title">{{ isTimedMode ? 'Playback Speed' : 'Propagation Speed' }}</span>
-                <span class="pop-mode-tag" :class="{ timed: isTimedMode }">
-                    {{ isTimedMode ? 'Timed (ns)' : 'Fast (Δ)' }}
-                </span>
+                <span class="pop-title">Playback Speed</span>
+                <span class="pop-mode-tag timed">Timed (ns)</span>
             </div>
 
             <div class="pop-duo">
                 <button
                     class="btn"
                     :class="{ active: !isSpeedMax }"
+                    title="Advance simulated time smoothly at the set rate below"
                     @click="toggleSpeedMax(false)"
                 >
-                    Custom
+                    Fixed
                 </button>
                 <button
                     class="btn"
                     :class="{ active: isSpeedMax }"
-                    :title="isTimedMode ? 'Instant event jumping (max CPU speed)' : 'Uncapped delta steps per second'"
+                    title="Instant event jumping (max CPU speed)"
                     @click="toggleSpeedMax(true)"
                 >
                     MAX
@@ -564,9 +495,9 @@ defineExpose({ containsTarget });
                         type="number"
                         inputmode="decimal"
                         step="any"
-                        min="0.05"
+                        min="0.1"
                         :disabled="isSpeedMax"
-                        aria-label="Simulation speed value"
+                        aria-label="Timed playback speed value"
                         @change="commitSpeedInput"
                         @keyup.enter="commitSpeedInput"
                     />
@@ -574,11 +505,11 @@ defineExpose({ containsTarget });
                         v-model="speedInputUnit"
                         class="pop-unit-select"
                         :disabled="isSpeedMax"
-                        aria-label="Simulation speed unit"
+                        aria-label="Timed playback speed unit"
                         @change="commitSpeedInput"
                     >
                         <option
-                            v-for="u in (isTimedMode ? TIMED_SPEED_UNITS : DELTA_SPEED_UNITS)"
+                            v-for="u in TIMED_SPEED_UNITS"
                             :key="u.id"
                             :value="u.id"
                         >
@@ -599,9 +530,9 @@ defineExpose({ containsTarget });
                         @input="onSpeedSliderInput($event.target.value)"
                     />
                     <div class="slider-ticks">
-                        <span>{{ isTimedMode ? '1 ns/s' : '0.1 Δ/s' }}</span>
-                        <span>{{ isTimedMode ? '10 us/s' : '1k Δ/s' }}</span>
-                        <span>{{ isTimedMode ? '1 s/s (1:1)' : '1M Δ/s' }}</span>
+                        <span>1 ns/s</span>
+                        <span>10 us/s</span>
+                        <span>1 s/s (1:1)</span>
                     </div>
                 </div>
             </div>
@@ -610,34 +541,25 @@ defineExpose({ containsTarget });
                 <span class="pop-lbl">Presets</span>
                 <div class="pop-tri">
                     <button
-                        v-for="p in (isTimedMode ? TIMED_SPEED_CHIPS : FAST_SPEED_CHIPS)"
+                        v-for="p in TIMED_SPEED_CHIPS"
                         :key="p.value"
                         class="btn"
                         :disabled="isSpeedMax"
                         :class="{
-                            active: !isSpeedMax && (isTimedMode
-                                ? Math.abs(ui.timedSpeed - p.value) < p.value * 0.001
-                                : Math.abs(ui.simRate - p.value) < p.value * 0.001),
+                            active: !isSpeedMax && Math.abs(ui.timedSpeed - p.value) < p.value * 0.001,
                         }"
-                        @click="emitSpeedValue(p.value)"
+                        @click="emit('setTimedSpeed', p.value)"
                     >
                         {{ p.label }}
                     </button>
                 </div>
             </div>
 
-            <div v-if="isTimedMode && hasClock && timedClockTelemetry" class="pop-telemetry">
+            <div v-if="hasClock && timedClockTelemetry" class="pop-telemetry">
                 <div class="tele-row">
                     <span>Clock on-screen</span>
                     <strong>{{ timedClockTelemetry.visualText }}</strong>
                 </div>
-                <button
-                    class="btn sync-helper-btn"
-                    title="Set Timed playback speed so the active clock toggles once per real second on screen"
-                    @click="syncSpeedToClock"
-                >
-                    Sync speed to clock (1 edge/s)
-                </button>
             </div>
         </div>
 
@@ -1268,19 +1190,5 @@ defineExpose({ containsTarget });
     border: 1px solid rgba(245, 158, 11, 0.4);
     border-radius: 4px;
     padding: 3px 6px;
-}
-.sync-helper-btn {
-    width: 100%;
-    height: 24px;
-    margin-top: 2px;
-    font-size: 10.5px;
-    background: rgba(56, 189, 248, 0.12);
-    border-color: rgba(56, 189, 248, 0.4);
-    color: #bae6fd;
-}
-.sync-helper-btn:hover {
-    background: rgba(56, 189, 248, 0.22);
-    border-color: #7dd3fc;
-    color: #f0f9ff;
 }
 </style>

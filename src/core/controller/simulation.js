@@ -48,20 +48,11 @@ export const simulationMethods = {
 
     stepHalfClock() {
         if (!this.compilation?.clocks?.length) return;
-        const activeClkHz = this.simTimingMode === 'timed' ? this.timedClockHz : this.clockHz;
-        const isSmoothSlow = this.simTimingMode === 'timed'
-            ? this.timedSpeed > 0
-            : this.simRate <= 60;
-        const slowManualWave = activeClkHz === 0 && this.running && isSmoothSlow;
-        if (!slowManualWave) {
-            this.running = false;
-        }
+        this.running = false;
         this._nextClockEdgeNs = null;
         this._toggleClocksFast();
+        this.compilation.engine.propagate(256);
         this._syncClockPropsToModel();
-        if (!slowManualWave) {
-            this.compilation.engine.propagate(256);
-        }
         this._saveProject();
         this._emitUi();
         this._emitMemorySnapshot();
@@ -85,15 +76,6 @@ export const simulationMethods = {
         this.stepHalfClock();
     },
 
-    setSimRate(val) {
-        const n = Number(val);
-        if (!Number.isFinite(n) || n <= 0) return;
-        this.simRate = Math.max(0.05, Math.min(10000000, n));
-        this._deltaAccum = 0;
-        this._saveProject();
-        this._emitUi();
-    },
-
     setTimedSpeed(val) {
         const n = Number(val);
         if (!Number.isFinite(n)) return;
@@ -104,8 +86,8 @@ export const simulationMethods = {
 
     setClockHz(val) {
         const n = Number(val);
-        if (!Number.isFinite(n)) return;
-        this.clockHz = n < 0 ? -1 : n === 0 ? 0 : Math.max(0.001, Math.min(1e6, n));
+        if (!Number.isFinite(n) || n === 0) return;
+        this.clockHz = n < 0 ? -1 : Math.max(0.001, Math.min(1e6, n));
         this._clockAccum = 0;
         this._saveProject();
         this._emitUi();
@@ -113,8 +95,8 @@ export const simulationMethods = {
 
     setTimedClockHz(val) {
         const n = Number(val);
-        if (!Number.isFinite(n)) return;
-        this.timedClockHz = n < 0 ? -1 : n === 0 ? 0 : Math.max(0.001, Math.min(1e9, n));
+        if (!Number.isFinite(n) || n === 0) return;
+        this.timedClockHz = n < 0 ? -1 : Math.max(0.001, Math.min(1e9, n));
         this._nextClockEdgeNs = null;
         this._saveProject();
         this._emitUi();
@@ -126,7 +108,6 @@ export const simulationMethods = {
         this.transistorTracker.clear();
         this._clockAccum = 0;
         this._nextClockEdgeNs = null;
-        this._deltaAccum = 0;
         this.statusMessage = 'Simulation states reset.';
         this.recompile({ warmRestart: false });
     },
@@ -215,7 +196,7 @@ export const simulationMethods = {
                         this._syncClockPropsToModel();
                     }
                 } else {
-                    // No clocks or Manual clock in Timed mode
+                    // No clocks in Timed mode
                     if (this.timedSpeed > 0) {
                         if (engine.activeCount > 0) {
                             this._deltasSinceStat += engine.advanceTime(dt * this.timedSpeed, 1024, false);
@@ -228,8 +209,8 @@ export const simulationMethods = {
                         engine.isOscillating = false;
                     }
                 }
-            } else if (hasClocks && this.clockHz !== 0 && this.simRate > 60) {
-                // Fast (Delta) mode: High-speed interleaved clock + propagation (up to 100kHz+ & MAX)
+            } else if (hasClocks) {
+                // Fast (Delta) mode with clocks: instant settle per edge up to MAX
                 let targetHalfEdges;
                 if (this.clockHz < 0) {
                     targetHalfEdges = 1000000;
@@ -261,35 +242,15 @@ export const simulationMethods = {
                     this._syncClockPropsToModel();
                 }
             } else {
-                // Fast (Delta) mode: Slow-motion wave mode OR manual clock mode
-                if (hasClocks && this.clockHz > 0) {
-                    this._clockAccum += dt * this.clockHz * 2;
-                    if (this._clockAccum >= 1) {
-                        this._clockAccum %= 1;
-                        this._toggleClocksFast();
-                        this._syncClockPropsToModel();
-                    }
-                }
-
+                // Fast (Delta) mode without clocks: instant settle (and full-speed oscillators within frame budget)
                 if (engine.activeCount > 0) {
-                    this._deltaAccum += dt * this.simRate;
-                    if (this._deltaAccum >= 1) {
-                        const want = Math.floor(this._deltaAccum);
-                        this._deltaAccum -= want;
-                        let remaining = want;
-                        while (remaining > 0 && engine.activeCount > 0) {
-                            const chunk = Math.min(remaining, 1024);
-                            const steps = engine.propagate(chunk);
-                            this._deltasSinceStat += steps;
-                            remaining -= chunk;
-                            if (performance.now() - frameStart >= FRAME_SIM_BUDGET_MS) {
-                                this._deltaAccum = 0;
-                                break;
-                            }
+                    while (engine.activeCount > 0) {
+                        this._deltasSinceStat += engine.propagate(256);
+                        if (performance.now() - frameStart >= FRAME_SIM_BUDGET_MS) {
+                            break;
                         }
                     }
                 } else {
-                    this._deltaAccum = Math.min(1, this._deltaAccum + dt * this.simRate);
                     engine.isOscillating = false;
                 }
             }

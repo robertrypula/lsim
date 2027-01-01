@@ -222,7 +222,6 @@ export const uiSnapshotMethods = {
             busPitch: this.busPitch,
             running: this.running,
             stepMode: this.stepMode,
-            simRate: this.simRate,
             simTimingMode: this.simTimingMode,
             timedSpeed: this.timedSpeed,
             timedClockHz: this.timedClockHz,

@@ -87,7 +87,6 @@ export class SimulatorController {
         // High-speed simulation & interleaved clock state
         this.running = true;
         this.stepMode = 'delta';
-        this.simRate = 100000; // Default fast; supports 0.5 Δ/s slow-motion up to MAX
         this.simTimingMode = DEFAULT_TIMING.mode;
         this.timedSpeed = 250; // ns/s in Timed mode (-1 = MAX instant)
         this.timedClockHz = 1000000; // Simulated clock Hz in Timed mode (1 MHz = 500 ns half-period)
@@ -95,8 +94,7 @@ export class SimulatorController {
         this.npnDelayLH = DEFAULT_TIMING.npnDelayLH;
         this.diodeDelayHL = DEFAULT_TIMING.diodeDelayHL;
         this.diodeDelayLH = DEFAULT_TIMING.diodeDelayLH;
-        this._deltaAccum = 0;
-        this.clockHz = 2;      // 0 = Manual, >0 = target Hz, -1 = MAX (uncapped!)
+        this.clockHz = 2;      // >0 = target Hz, -1 = MAX (uncapped)
         this._clockAccum = 0;
         this._nextClockEdgeNs = null;
         this._clockVisualAngle = 0;

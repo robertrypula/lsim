@@ -424,7 +424,6 @@ function handleImport(text) {
             @step-delta="controller.stepDelta()"
             @step-half-clock="controller.stepHalfClock()"
             @step-full-clock="controller.stepFullClock()"
-            @set-sim-rate="(v) => controller.setSimRate(v)"
             @set-timed-speed="(v) => controller.setTimedSpeed(v)"
             @set-clock-hz="(v) => controller.setClockHz(v)"
             @set-timed-clock-hz="(v) => controller.setTimedClockHz(v)"

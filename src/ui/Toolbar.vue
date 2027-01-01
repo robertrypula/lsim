@@ -4,7 +4,7 @@ import { useScrollFade } from './use-scroll-fade.js';
 import { getHotkeyOverride, formatHotkeyOverrideTitle } from './hotkey-helpers.js';
 import { APP_VERSION } from '../version.js';
 import { DEFAULT_TIMING } from '../core/engine.js';
-import { formatClockFreq, formatDeltaRate, formatTimedSpeed } from './sim-format.js';
+import { formatClockFreq, formatTimedSpeed } from './sim-format.js';
 import StepSplitButton from './StepSplitButton.vue';
 import ToolbarPopovers from './ToolbarPopovers.vue';
 
@@ -33,7 +33,6 @@ const emit = defineEmits([
     'stepDelta',
     'stepHalfClock',
     'stepFullClock',
-    'setSimRate',
     'setTimedSpeed',
     'setClockHz',
     'setTimedClockHz',
@@ -143,23 +142,20 @@ const clockPillLabel = computed(() => {
     return formatClockFreq(hz);
 });
 
-const clockPillLive = computed(() => {
-    const hz = props.ui.simTimingMode === 'timed' ? props.ui.timedClockHz : props.ui.clockHz;
-    return props.ui.running && hz !== 0;
+const clockPillLive = computed(() => props.ui.running);
+
+const timedSpeedPillLabel = computed(() => {
+    const ts = props.ui.timedSpeed;
+    return ts <= 0 ? 'MAX' : formatTimedSpeed(ts);
 });
 
-const deltaPillLabel = computed(() => {
-    if (props.ui.simTimingMode === 'timed') {
-        const ts = props.ui.timedSpeed;
-        return ts <= 0 ? 'MAX ns/s' : formatTimedSpeed(ts);
+watch(
+    () => props.ui.simTimingMode,
+    (mode) => {
+        if (mode !== 'timed' && openPopover.value === 'speed') {
+            openPopover.value = null;
+        }
     }
-    return formatDeltaRate(props.ui.simRate);
-});
-
-const deltaPillSlow = computed(() =>
-    props.ui.simTimingMode === 'timed'
-        ? props.ui.timedSpeed > 0
-        : props.ui.simRate <= 60
 );
 
 watch(
@@ -492,12 +488,13 @@ function handleFile(e) {
                             <span>TIMED</span>
                         </button>
                         <button
+                            v-if="ui.simTimingMode === 'timed'"
                             class="pill sim-pill"
-                            :class="deltaPillSlow ? 'sim-slow' : 'sim-idle'"
-                            title="Propagation speed - click to adjust in Sim tab"
+                            :class="ui.timedSpeed > 0 ? 'sim-slow' : 'sim-idle'"
+                            title="Timed playback speed - click to adjust in Sim tab"
                             @click="jumpToSimControl('speed')"
                         >
-                            <span>{{ deltaPillLabel }}</span>
+                            <span>{{ timedSpeedPillLabel }}</span>
                         </button>
                         <button
                             v-if="hasClock"
@@ -687,51 +684,7 @@ function handleFile(e) {
                     <!-- SIM TAB -->
                     <template v-else-if="activeTab === 'sim'">
                         <div class="rgroup">
-                            <span class="rgroup-lbl">Clock</span>
-                            <button
-                                ref="clockBtnRef"
-                                class="btn rbtn sim-pop-btn"
-                                :class="{
-                                    active: openPopover === 'clock',
-                                    'pulse-ring': pulseSimTarget === 'freq',
-                                }"
-                                :title="ui.simTimingMode === 'timed'
-                                    ? 'Configure simulated clock frequency (Hz / kHz / MHz, Manual, or MAX)'
-                                    : 'Configure wall-clock frequency (Hz / kHz / MHz, Manual, or MAX)'"
-                                @click.stop="toggleLabelPopover('clock')"
-                            >
-                                <span class="sim-pop-key">Freq</span>
-                                <span class="sim-pop-val">{{ clockPillLabel }}</span>
-                                <span class="sim-pop-caret">▾</span>
-                            </button>
-                        </div>
-
-                        <div class="sep"></div>
-
-                        <div class="rgroup">
-                            <span class="rgroup-lbl">Propagation</span>
-                            <button
-                                ref="speedBtnRef"
-                                class="btn rbtn sim-pop-btn"
-                                :class="{
-                                    active: openPopover === 'speed',
-                                    'pulse-ring': pulseSimTarget === 'speed',
-                                }"
-                                :title="ui.simTimingMode === 'timed'
-                                    ? 'Configure Timed playback speed (ns/s, us/s, ms/s, s/s, or MAX)'
-                                    : 'Configure Fast propagation speed (Δ/s, kΔ/s, MΔ/s, or MAX)'"
-                                @click.stop="toggleLabelPopover('speed')"
-                            >
-                                <span class="sim-pop-key">Speed</span>
-                                <span class="sim-pop-val">{{ deltaPillLabel }}</span>
-                                <span class="sim-pop-caret">▾</span>
-                            </button>
-                        </div>
-
-                        <div class="sep"></div>
-
-                        <div class="rgroup">
-                            <span class="rgroup-lbl">Timing</span>
+                            <span class="rgroup-lbl">Mode</span>
                             <div
                                 ref="timingSplitRef"
                                 class="split-pair"
@@ -740,7 +693,7 @@ function handleFile(e) {
                                 <button
                                     class="btn rbtn pair-left"
                                     :class="{ active: ui.simTimingMode === 'delta' }"
-                                    title="Fast unit-delta mode (zero overhead, max simulation speed)"
+                                    title="Fast mode - gates settle instantaneously for max CPU speed"
                                     @click="emit('setSimTimingMode', 'delta')"
                                 >
                                     Fast
@@ -748,7 +701,7 @@ function handleFile(e) {
                                 <button
                                     class="btn rbtn pair-mid"
                                     :class="{ active: ui.simTimingMode === 'timed' }"
-                                    :title="`Timed propagation mode (NPN ${ui.npnDelayHL}/${ui.npnDelayLH} ns, Diode ${ui.diodeDelayHL}/${ui.diodeDelayLH} ns)`"
+                                    :title="`Timed mode - asymmetric nanosecond delays (NPN ${ui.npnDelayHL}/${ui.npnDelayLH} ns, Diode ${ui.diodeDelayHL}/${ui.diodeDelayLH} ns)`"
                                     @click="emit('setSimTimingMode', 'timed')"
                                 >
                                     Timed
@@ -767,6 +720,50 @@ function handleFile(e) {
                                 </button>
                             </div>
                         </div>
+
+                        <div class="sep"></div>
+
+                        <div class="rgroup">
+                            <span class="rgroup-lbl">Clock</span>
+                            <button
+                                ref="clockBtnRef"
+                                class="btn rbtn sim-pop-btn"
+                                :class="{
+                                    active: openPopover === 'clock',
+                                    'pulse-ring': pulseSimTarget === 'freq',
+                                }"
+                                :title="ui.simTimingMode === 'timed'
+                                    ? 'Configure simulated clock frequency (Hz / kHz / MHz or MAX)'
+                                    : 'Configure clock frequency (Hz / kHz / MHz or MAX)'"
+                                @click.stop="toggleLabelPopover('clock')"
+                            >
+                                <span class="sim-pop-key">Freq</span>
+                                <span class="sim-pop-val">{{ clockPillLabel }}</span>
+                                <span class="sim-pop-caret">▾</span>
+                            </button>
+                        </div>
+
+                        <template v-if="ui.simTimingMode === 'timed'">
+                            <div class="sep"></div>
+
+                            <div class="rgroup">
+                                <span class="rgroup-lbl">Playback</span>
+                                <button
+                                    ref="speedBtnRef"
+                                    class="btn rbtn sim-pop-btn"
+                                    :class="{
+                                        active: openPopover === 'speed',
+                                        'pulse-ring': pulseSimTarget === 'speed',
+                                    }"
+                                    title="Configure Timed playback speed (ns/s, us/s, ms/s, s/s, or MAX)"
+                                    @click.stop="toggleLabelPopover('speed')"
+                                >
+                                    <span class="sim-pop-key">Speed</span>
+                                    <span class="sim-pop-val">{{ timedSpeedPillLabel }}</span>
+                                    <span class="sim-pop-caret">▾</span>
+                                </button>
+                            </div>
+                        </template>
 
                         <div class="sep"></div>
 
@@ -994,7 +991,6 @@ function handleFile(e) {
             @set-comp-label-size="(v) => emit('setCompLabelSize', v)"
             @set-clock-hz="(v) => emit('setClockHz', v)"
             @set-timed-clock-hz="(v) => emit('setTimedClockHz', v)"
-            @set-sim-rate="(v) => emit('setSimRate', v)"
             @set-timed-speed="(v) => emit('setTimedSpeed', v)"
             @set-sim-timing-mode="(m) => emit('setSimTimingMode', m)"
             @set-global-delay="(p) => emit('setGlobalDelay', p)"

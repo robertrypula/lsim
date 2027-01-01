@@ -1,17 +1,11 @@
 /**
- * Shared formatting, unit decomposition, and log-slider helpers for Clock & Speed popovers.
+ * Shared formatting, unit decomposition, and log-slider helpers for Clock & Timed Speed popovers.
  */
 
 export const FREQ_UNITS = [
     { id: 'Hz', mult: 1 },
     { id: 'kHz', mult: 1e3 },
     { id: 'MHz', mult: 1e6 },
-];
-
-export const DELTA_SPEED_UNITS = [
-    { id: 'Δ/s', mult: 1 },
-    { id: 'kΔ/s', mult: 1e3 },
-    { id: 'MΔ/s', mult: 1e6 },
 ];
 
 export const TIMED_SPEED_UNITS = [
@@ -48,19 +42,10 @@ export function decomposeUnitValue(val, units) {
 
 export function formatClockFreq(hz) {
     const n = Number(hz);
-    if (!Number.isFinite(n) || n === 0) return 'Manual';
-    if (n < 0) return 'MAX';
-    const d = decomposeUnitValue(n, FREQ_UNITS);
+    if (!Number.isFinite(n) || n < 0) return 'MAX';
+    const safe = n === 0 ? 1 : n;
+    const d = decomposeUnitValue(safe, FREQ_UNITS);
     return `${formatCleanNumber(d.value, 3)} ${d.unit}`;
-}
-
-export function formatDeltaRate(rate) {
-    const n = Number(rate);
-    if (!Number.isFinite(n) || n <= 0) return '1 Δ/s';
-    if (n >= 5000000) return 'MAX Δ/s';
-    if (n >= 1e6) return `${formatCleanNumber(n / 1e6, 2)}M Δ/s`;
-    if (n >= 1e3) return `${formatCleanNumber(n / 1e3, 2)}k Δ/s`;
-    return `${formatCleanNumber(n, 2)} Δ/s`;
 }
 
 export function formatTimedSpeed(nsPerSec) {

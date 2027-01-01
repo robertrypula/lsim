@@ -2,6 +2,17 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.37] - 2027-01-01
+
+### Changed
+- **Simplified Simulation Controls (`src/core/controller/*`, `src/ui/Toolbar.vue`, `src/ui/ToolbarPopovers.vue`, `src/ui/sim-format.js`, `src/ui/App.vue`):**
+  - Removed redundant Fast-mode `Δ/s` propagation speed throttling (`simRate`): **`Fast`** mode now always settles gates instantaneously at full speed, hiding the `Playback Speed` control and status pill unless **`Timed (ns)`** mode is active.
+  - Removed redundant **`Manual`** (`0 Hz`) clock mode: use **Pause + Step** (`0.5` or `1` clock) to step circuits cleanly, or place a Switch/Button for live manual pulsing.
+  - Unified both the **Clock** and **Playback Speed** popovers around a simple **`Fixed | MAX`** toggle (with inactive controls grayed out when `MAX` is active) and removed the `Sync speed to clock` helper button while keeping the compact `Half-period` / `On-screen` readout and cutoff warning in Timed mode.
+  - Reordered the `Sim` tab to lead with **`Mode`** (`[Fast | Timed | ▾]`), followed by `Clock`, `Playback` (Timed mode only), and `State` (`Reset States`).
+
+---
+
 ## [0.10.36] - 2027-01-01
 
 ### Changed

@@ -32,7 +32,6 @@ export const persistenceMethods = {
             running: !!this.running,
             stepMode: this.stepMode,
             clockHz: this.clockHz,
-            simRate: this.simRate,
             simTimingMode: this.simTimingMode,
             timedSpeed: this.timedSpeed,
             timedClockHz: this.timedClockHz,
@@ -77,12 +76,8 @@ export const persistenceMethods = {
         if (['delta', 'half-clock', 'full-clock'].includes(s.stepMode)) this.stepMode = s.stepMode;
         if (Number.isFinite(Number(s.clockHz))) {
             const cVal = Number(s.clockHz);
-            this.clockHz = cVal < 0 ? -1 : cVal === 0 ? 0 : Math.max(0.001, Math.min(1e6, cVal));
+            this.clockHz = cVal < 0 ? -1 : cVal === 0 ? 2 : Math.max(0.001, Math.min(1e6, cVal));
             this._clockAccum = 0;
-        }
-        if (Number.isFinite(Number(s.simRate)) && Number(s.simRate) > 0) {
-            this.simRate = Math.max(0.05, Math.min(10000000, Number(s.simRate)));
-            this._deltaAccum = 0;
         }
         if (s.simTimingMode === 'delta' || s.simTimingMode === 'timed') {
             this.simTimingMode = s.simTimingMode;
@@ -93,7 +88,7 @@ export const persistenceMethods = {
         }
         if (Number.isFinite(Number(s.timedClockHz))) {
             const tcVal = Number(s.timedClockHz);
-            this.timedClockHz = tcVal < 0 ? -1 : tcVal === 0 ? 0 : Math.max(0.001, Math.min(1e9, tcVal));
+            this.timedClockHz = tcVal < 0 ? -1 : tcVal === 0 ? 1000000 : Math.max(0.001, Math.min(1e9, tcVal));
             this._nextClockEdgeNs = null;
         }
         if (Number.isFinite(Number(s.npnDelayHL))) {
