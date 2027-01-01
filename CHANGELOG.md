@@ -2,6 +2,15 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.52] - 2027-01-01
+
+### Added
+- **Independent 3-Tier View Controls (`Modules`, `Flip-Flops`, `Gates`) (`src/core/controller/*`, `src/core/renderer/*`, `src/ui/Toolbar.vue`, `src/ui/InspectorModulePanel.vue`):**
+  - Split `Symbols` in the View tab into dedicated **`Flip-Flops`** (`[ Symbol | Box | X-Ray | BG ]`) and **`Gates`** (`[ Symbol | Box | X-Ray | BG ]`) controls alongside **`X-Ray -> Modules`** and **`Inputs`**, enabling 3-stage abstraction peeling (System/RTL, Gate-Level inside Flip-Flops, and Full Discrete DTL).
+  - Added persisted `showFlipFlopInternals`, `showFlipFlopBg`, and `showFlipFlopSymbols` controller settings (`setFlipFlopDisplayMode()`, `toggleShowFlipFlopBg()`), symmetric recursive X-Ray scoping in `draw-module.js`, matching Inspector inheritance in `InspectorModulePanel.vue`, and 3-tier Lock-mode X-Ray toggling/restoration.
+
+---
+
 ## [0.10.51] - 2027-01-01
 
 ### Fixed

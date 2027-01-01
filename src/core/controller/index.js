@@ -64,6 +64,9 @@ export class SimulatorController {
         this.compLabelSide = 'top';
         this.compLabelSize = 1.5;
         this.showModuleBg = true;
+        this.showFlipFlopInternals = false;
+        this.showFlipFlopBg = true;
+        this.showFlipFlopSymbols = true;
         this.showGateInternals = false;
         this.showGateBg = true;
         this.showGateSymbols = true;
@@ -271,6 +274,7 @@ export class SimulatorController {
         if (next) {
             this._preLockXRay = {
                 showInternals: this.showInternals,
+                showFlipFlopInternals: this.showFlipFlopInternals,
                 showGateInternals: this.showGateInternals,
             };
             this.tool = 'hand';
@@ -279,6 +283,7 @@ export class SimulatorController {
         } else {
             if (this._preLockXRay) {
                 this.showInternals = this._preLockXRay.showInternals;
+                this.showFlipFlopInternals = this._preLockXRay.showFlipFlopInternals;
                 this.showGateInternals = this._preLockXRay.showGateInternals;
                 this._preLockXRay = null;
             }
@@ -295,8 +300,9 @@ export class SimulatorController {
     }
 
     toggleLockedXRay() {
-        const next = !(this.showInternals || this.showGateInternals);
+        const next = !(this.showInternals || this.showFlipFlopInternals || this.showGateInternals);
         this.showInternals = next;
+        this.showFlipFlopInternals = next;
         this.showGateInternals = next;
         this._saveProject();
         this._emitUi();
@@ -559,6 +565,28 @@ export class SimulatorController {
 
     toggleShowModuleBg() {
         this.showModuleBg = !this.showModuleBg;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    setFlipFlopDisplayMode(mode) {
+        if (mode === 'symbol') {
+            this.showFlipFlopInternals = false;
+            this.showFlipFlopSymbols = true;
+        } else if (mode === 'box') {
+            this.showFlipFlopInternals = false;
+            this.showFlipFlopSymbols = false;
+        } else if (mode === 'xray') {
+            this.showFlipFlopInternals = true;
+        } else {
+            return;
+        }
+        this._saveProject();
+        this._emitUi();
+    }
+
+    toggleShowFlipFlopBg() {
+        this.showFlipFlopBg = !this.showFlipFlopBg;
         this._saveProject();
         this._emitUi();
     }

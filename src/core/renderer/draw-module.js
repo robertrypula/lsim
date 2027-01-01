@@ -62,6 +62,8 @@ export function drawModuleInstance(ctx, comp, frameCtx, scope, isSelected, drawS
         moduleLabelPlacement,
         moduleLabelSize,
         showModuleBg,
+        showFlipFlopBg,
+        showFlipFlopSymbols,
         showGateBg,
         showGateSymbols,
         showScaleTags,
@@ -72,6 +74,7 @@ export function drawModuleInstance(ctx, comp, frameCtx, scope, isSelected, drawS
         effectiveGridPx,
         viewRect,
         showInternals,
+        showFlipFlopInternals,
         showGateInternals,
         depth,
     } = scope;
@@ -87,15 +90,30 @@ export function drawModuleInstance(ctx, comp, frameCtx, scope, isSelected, drawS
     const isGate = !!mod.isGate;
     const isFlipFlop = !!mod.isFlipFlop;
     const isSymbolic = isGate || isFlipFlop;
-    const effectiveXRay = resolveTriMode(comp.xrayMode, isSymbolic ? showGateInternals : showInternals);
-    const effectiveModuleBg = resolveTriMode(comp.bgMode, isSymbolic ? showGateBg : showModuleBg);
+    const defaultXRay = isGate
+        ? showGateInternals
+        : isFlipFlop
+            ? showFlipFlopInternals
+            : showInternals;
+    const defaultBg = isGate
+        ? showGateBg
+        : isFlipFlop
+            ? showFlipFlopBg
+            : showModuleBg;
+    const defaultSymbols = isGate
+        ? !!showGateSymbols
+        : isFlipFlop
+            ? !!showFlipFlopSymbols
+            : false;
+    const effectiveXRay = resolveTriMode(comp.xrayMode, defaultXRay);
+    const effectiveModuleBg = resolveTriMode(comp.bgMode, defaultBg);
     const effectiveShowLabel = resolveTriMode(comp.labelMode, showModuleLabels);
     const effectiveShowScaleTag = resolveTriMode(comp.scaleTagMode, showScaleTags);
     const effectiveSymbolMode = comp.symbolMode === 'symbol'
         ? true
         : comp.symbolMode === 'box'
             ? false
-            : !!showGateSymbols;
+            : defaultSymbols;
 
     const screenW = metrics.width * effectiveGridPx;
     const screenH = metrics.height * effectiveGridPx;
@@ -205,6 +223,7 @@ export function drawModuleInstance(ctx, comp, frameCtx, scope, isSelected, drawS
             viewRect: childViewRect,
             selection: null,
             showInternals: isSymbolic ? showInternals : effectiveXRay,
+            showFlipFlopInternals: isFlipFlop ? effectiveXRay : showFlipFlopInternals,
             showGateInternals: isGate ? effectiveXRay : showGateInternals,
             isRoot: false,
             isSubmoduleStandalone: false,

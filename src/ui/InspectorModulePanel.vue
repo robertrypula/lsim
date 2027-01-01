@@ -25,10 +25,15 @@ const GATE_STYLE_OPTIONS = [
     { value: 'box', label: 'Box' },
 ];
 
-const hasSchematicSymbol = computed(() =>
-    !props.ui.selectedComponent?.isPrimitive &&
-    (!!props.ui.selectedModuleDef?.isGate || !!props.ui.selectedModuleDef?.isFlipFlop)
+const isSelectedGate = computed(() =>
+    !props.ui.selectedComponent?.isPrimitive && !!props.ui.selectedModuleDef?.isGate
 );
+
+const isSelectedFlipFlop = computed(() =>
+    !props.ui.selectedComponent?.isPrimitive && !!props.ui.selectedModuleDef?.isFlipFlop
+);
+
+const hasSchematicSymbol = computed(() => isSelectedGate.value || isSelectedFlipFlop.value);
 
 const selectedModuleShift = computed(() => {
     const c = props.ui.selectedComponent;
@@ -40,13 +45,37 @@ const selectedModuleScaleLabel = computed(() =>
     formatScaleMultiplier(moduleScaleFromShift(selectedModuleShift.value))
 );
 
+const globalXRayFlag = computed(() =>
+    isSelectedGate.value
+        ? !!props.ui.showGateInternals
+        : isSelectedFlipFlop.value
+            ? !!props.ui.showFlipFlopInternals
+            : !!props.ui.showInternals
+);
+
+const globalBgFlag = computed(() =>
+    isSelectedGate.value
+        ? !!props.ui.showGateBg
+        : isSelectedFlipFlop.value
+            ? !!props.ui.showFlipFlopBg
+            : !!props.ui.showModuleBg
+);
+
+const globalSymbolsFlag = computed(() =>
+    isSelectedGate.value
+        ? !!props.ui.showGateSymbols
+        : isSelectedFlipFlop.value
+            ? !!props.ui.showFlipFlopSymbols
+            : false
+);
+
 const effectiveSelectedXRay = computed(() => {
     const c = props.ui.selectedComponent;
     if (!c || c.isPrimitive) return false;
     if (c.useEmulation && props.ui.selectedModuleDef?.emulatorId) return false;
     if (c.xrayMode === 'show') return true;
     if (c.xrayMode === 'hide') return false;
-    return hasSchematicSymbol.value ? !!props.ui.showGateInternals : !!props.ui.showInternals;
+    return globalXRayFlag.value;
 });
 
 const isXRayOverridden = computed(() => {
@@ -58,8 +87,7 @@ const effectiveXRayToggle = computed(() => {
     const c = props.ui.selectedComponent;
     if (!c) return 'hide';
     if (c.xrayMode === 'show' || c.xrayMode === 'hide') return c.xrayMode;
-    const globalFlag = hasSchematicSymbol.value ? props.ui.showGateInternals : props.ui.showInternals;
-    return globalFlag ? 'show' : 'hide';
+    return globalXRayFlag.value ? 'show' : 'hide';
 });
 
 const isBgOverridden = computed(() => {
@@ -71,8 +99,7 @@ const effectiveBgToggle = computed(() => {
     const c = props.ui.selectedComponent;
     if (!c) return 'show';
     if (c.bgMode === 'show' || c.bgMode === 'hide') return c.bgMode;
-    const globalFlag = hasSchematicSymbol.value ? props.ui.showGateBg : props.ui.showModuleBg;
-    return globalFlag ? 'show' : 'hide';
+    return globalBgFlag.value ? 'show' : 'hide';
 });
 
 const isSymbolModeOverridden = computed(() => {
@@ -83,7 +110,7 @@ const isSymbolModeOverridden = computed(() => {
 const effectiveSymbolModeToggle = computed(() => {
     const m = props.ui.selectedComponent?.symbolMode;
     if (m === 'symbol' || m === 'box') return m;
-    return props.ui.showGateSymbols ? 'symbol' : 'box';
+    return globalSymbolsFlag.value ? 'symbol' : 'box';
 });
 
 const isScaleTagOverridden = computed(() => {
