@@ -154,27 +154,6 @@ function stepModuleScale(dir) {
     </div>
 
     <InheritField
-        v-if="isSelectedLogicGate"
-        label="Gate Style"
-        :inherited="!isSymbolModeOverridden"
-        :disabled="effectiveSelectedXRay"
-        @toggle="toggleSymbolModeInherit"
-    >
-        <div class="duo-grid">
-            <button
-                v-for="opt in GATE_STYLE_OPTIONS"
-                :key="opt.value"
-                class="btn"
-                :disabled="effectiveSelectedXRay"
-                :class="{ active: effectiveSymbolModeToggle === opt.value }"
-                @click="controller.updateSelectedComponent({ symbolMode: opt.value })"
-            >
-                {{ opt.label }}
-            </button>
-        </div>
-    </InheritField>
-
-    <InheritField
         label="X-Ray"
         :inherited="!isXRayOverridden"
         @toggle="toggleXRayInherit"
@@ -206,6 +185,30 @@ function stepModuleScale(dir) {
                 :disabled="!effectiveSelectedXRay"
                 :class="{ active: effectiveBgToggle === opt.value }"
                 @click="controller.updateSelectedComponent({ bgMode: opt.value })"
+            >
+                {{ opt.label }}
+            </button>
+        </div>
+    </InheritField>
+
+    <InheritField
+        v-if="isSelectedLogicGate"
+        label="Gate Style"
+        :inherited="!isSymbolModeOverridden"
+        :disabled="effectiveSelectedXRay"
+        @toggle="toggleSymbolModeInherit"
+    >
+        <div
+            class="duo-grid"
+            :title="effectiveSelectedXRay ? 'Gate Style applies when X-Ray is hidden' : 'Render gate as IEEE symbol or standard module box'"
+        >
+            <button
+                v-for="opt in GATE_STYLE_OPTIONS"
+                :key="opt.value"
+                class="btn"
+                :disabled="effectiveSelectedXRay"
+                :class="{ active: effectiveSymbolModeToggle === opt.value }"
+                @click="controller.updateSelectedComponent({ symbolMode: opt.value })"
             >
                 {{ opt.label }}
             </button>

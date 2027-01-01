@@ -2,6 +2,26 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.44] - 2027-01-01
+
+### Added
+- **Logic Gate Input-Count Filter (`src/ui/Sidebar.vue`, `src/core/controller/ui-snapshot.js`):**
+  - Added persisted `All | 1-in | 2-in | 3-in` filter chips to the Sidebar `Logic Gates` section (matching the `Standard ICs` category chip bar), derived directly from each gate's emulator `inPorts.length` (`1-in`: Not, Buffer; `2-in`: Nand2..Xnor2; `3-in`: Nand3..Nor3) and searchable via quick filter.
+
+### Changed
+- **Grouped Engine Stats (`src/ui/EngineStatsDock.vue`):**
+  - Split `Engine Stats` into two visually distinct groups separated by a subtle divider and micro-headers: **Circuit** (`Wires`, `Diodes`, `Inverters`, `ROMs`, `RAMs`, `Emulated ICs`) and **Simulation** (`State`, `Timing`, `Actual Clock`, `Last Settle`, `Sim Time`, `Speed`).
+- **Unified Gate Display Control (`src/ui/Toolbar.vue`, `src/core/controller/index.js`, `src/ui/InspectorModulePanel.vue`):**
+  - Replaced the separate `X-Ray -> Gates` toggle and distant `Display -> Gate Symbols` button with a single unified **`Gates`** segmented control right beside `X-Ray`: **`[ Symbol | Box | X-Ray | BG ]`** (`controller.setGateDisplayMode()`), making it immediately clear that a gate is a module with three mutually exclusive views (`Symbol`, `Box`, `X-Ray`) and that `BG` applies only during `X-Ray`.
+  - Moved the module `Scale` badge toggle into `Labels` (`Modules ▾ | Components ▾ | Scale`), and ordered `InspectorModulePanel.vue` controls top-to-bottom (`X-Ray` -> `X-Ray BG` -> `Gate Style`) with a clear tooltip when `Gate Style` is disabled by active X-Ray.
+- **Mobile Version Pill & GitHub Link (`src/ui/Toolbar.vue`):**
+  - Kept the version pill (`v0.10.44`) and GitHub attribution icon visible on mobile and tablet viewports instead of hiding `.version-pill` at `<= 960px`, with slightly larger touch sizing and contrast for the GitHub icon on phones.
+
+### Fixed
+- **Missing Vue `inject` Import in `Sidebar.vue`:** Restored `inject` in `Sidebar.vue`'s Vue import list after the Pass 6 `provide`/`inject` refactor.
+
+---
+
 ## [0.10.43] - 2027-01-01
 
 ### Changed

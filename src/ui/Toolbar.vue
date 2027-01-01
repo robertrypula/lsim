@@ -780,26 +780,6 @@ function handleFile(e) {
                             <div class="split-pair">
                                 <button
                                     class="btn rbtn pair-left"
-                                    :class="{ active: ui.showGateInternals }"
-                                    title="Show internal discrete DTL diodes & NPNs inside built-in logic gates (overridable per gate)"
-                                    @click="controller.toggleShowGateInternals()"
-                                >
-                                    Gates
-                                </button>
-                                <button
-                                    class="btn rbtn pair-right"
-                                    :class="{ active: ui.showGateInternals && ui.showGateBg }"
-                                    :disabled="!ui.showGateInternals"
-                                    title="Background fill inside X-Rayed logic gates (active when Gates X-Ray is on)"
-                                    @click="controller.toggleShowGateBg()"
-                                >
-                                    BG
-                                </button>
-                            </div>
-
-                            <div class="split-pair">
-                                <button
-                                    class="btn rbtn pair-left"
                                     :class="{ active: ui.showSwitchInternals }"
                                     title="Show internal schematics inside switches, push buttons, and clocks (overridable per input)"
                                     @click="controller.toggleShowSwitchInternals()"
@@ -812,6 +792,47 @@ function handleFile(e) {
                                     :disabled="!ui.showSwitchInternals"
                                     title="Background fill inside X-Rayed inputs (active when Inputs X-Ray is on)"
                                     @click="controller.toggleShowInputBg()"
+                                >
+                                    BG
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="sep"></div>
+
+                        <div class="rgroup">
+                            <span class="rgroup-lbl">Gates</span>
+                            <div class="split-pair">
+                                <button
+                                    class="btn rbtn pair-left"
+                                    :class="{ active: !ui.showGateInternals && ui.showGateSymbols }"
+                                    title="Render built-in logic gates as IEEE Std 91/91a-1991 distinctive shapes (overridable per gate)"
+                                    @click="controller.setGateDisplayMode('symbol')"
+                                >
+                                    Symbol
+                                </button>
+                                <button
+                                    class="btn rbtn pair-mid"
+                                    :class="{ active: !ui.showGateInternals && !ui.showGateSymbols }"
+                                    title="Render built-in logic gates as standard module boxes with pin labels (overridable per gate)"
+                                    @click="controller.setGateDisplayMode('box')"
+                                >
+                                    Box
+                                </button>
+                                <button
+                                    class="btn rbtn pair-mid"
+                                    :class="{ active: ui.showGateInternals }"
+                                    title="X-Ray built-in logic gates to inspect their discrete DTL diodes & NPNs (overridable per gate)"
+                                    @click="controller.setGateDisplayMode('xray')"
+                                >
+                                    X-Ray
+                                </button>
+                                <button
+                                    class="btn rbtn pair-right"
+                                    :class="{ active: ui.showGateInternals && ui.showGateBg }"
+                                    :disabled="!ui.showGateInternals"
+                                    title="Background fill inside X-Rayed logic gates (active when Gates X-Ray is on)"
+                                    @click="controller.toggleShowGateBg()"
                                 >
                                     BG
                                 </button>
@@ -861,20 +882,7 @@ function handleFile(e) {
                                     ▾
                                 </button>
                             </div>
-                        </div>
 
-                        <div class="sep"></div>
-
-                        <div class="rgroup">
-                            <span class="rgroup-lbl">Display</span>
-                            <button
-                                class="btn rbtn"
-                                :class="{ active: ui.showGateSymbols }"
-                                title="Render built-in logic gates using IEEE Std 91/91a-1991 distinctive shapes instead of boxes (overridable per gate)"
-                                @click="controller.toggleShowGateSymbols()"
-                            >
-                                Gate Symbols
-                            </button>
                             <button
                                 class="btn rbtn"
                                 :class="{ active: ui.showScaleTags }"
@@ -1425,9 +1433,12 @@ function handleFile(e) {
 
 @media (max-width: 960px) {
     .tool-label,
-    .tool-btn kbd,
-    .version-pill {
+    .tool-btn kbd {
         display: none;
+    }
+    .version-pill {
+        font-size: 9.5px;
+        padding: 1px 4px;
     }
     .tool-btn {
         width: 28px;
@@ -1465,6 +1476,11 @@ function handleFile(e) {
     }
     .deck-top {
         height: 32px;
+    }
+    .github-link {
+        width: 26px;
+        height: 26px;
+        color: #cbd5e1;
     }
     .deck-bottom {
         height: 36px;

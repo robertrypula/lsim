@@ -1,6 +1,6 @@
 import { isPrimitive, getPrimitiveLayout } from '../model.js';
 import { resolveModuleDef, getModuleMetrics, getComponentWorldPins, isFreeEndpointComp } from '../geometry.js';
-import { STANDARD_MODULES, LOGIC_GATE_LIST, STANDARD_IC_LIST, STANDARD_MODULE_LIST, isStandardModule } from '../../ics/index.js';
+import { STANDARD_MODULES, EMULATORS, LOGIC_GATE_LIST, STANDARD_IC_LIST, STANDARD_MODULE_LIST, isStandardModule } from '../../ics/index.js';
 
 function shallowStatsEqual(a, b) {
     if (!a || !b) return false;
@@ -111,6 +111,7 @@ export const uiSnapshotMethods = {
                 isStandard: true,
                 isGate: !!m.isGate,
                 gateSymbol: m.gateSymbol || '',
+                inputCount: m.isGate ? (EMULATORS[m.emulatorId]?.inPorts?.length || 0) : 0,
                 defaultScaleShift: m.defaultScaleShift ?? 0,
                 emulatorId: m.emulatorId || '',
                 usageCount: u ? u.count : 0,

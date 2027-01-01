@@ -72,35 +72,42 @@ function formatNs(ns) {
         </button>
 
         <div v-if="!statsCollapsed" class="stats-body">
-            <div class="stat-row"><span>Wires</span><strong>{{ stats.wires }}</strong></div>
-            <div class="stat-row"><span>Diodes</span><strong>{{ stats.diodes }}</strong></div>
-            <div class="stat-row"><span>Inverters</span><strong>{{ stats.inverters }}</strong></div>
-            <div class="stat-row"><span>ROMs</span><strong>{{ stats.roms }}</strong></div>
-            <div class="stat-row"><span>RAMs</span><strong>{{ stats.rams }}</strong></div>
-            <div class="stat-row"><span>Emulated ICs</span><strong>{{ stats.emulated }}</strong></div>
-            <div class="stat-row">
-                <span>State</span>
-                <strong
-                    :class="stats.isOscillating ? 'text-warn' : stats.isPropagating ? 'text-info' : 'text-ok'"
-                >
-                    {{ stats.isOscillating ? 'OSCILLATING' : stats.isPropagating ? 'PROPAGATING' : 'STABLE' }}
-                </strong>
+            <div class="stats-group">
+                <div class="stats-group-title">Circuit</div>
+                <div class="stat-row"><span>Wires</span><strong>{{ stats.wires }}</strong></div>
+                <div class="stat-row"><span>Diodes</span><strong>{{ stats.diodes }}</strong></div>
+                <div class="stat-row"><span>Inverters</span><strong>{{ stats.inverters }}</strong></div>
+                <div class="stat-row"><span>ROMs</span><strong>{{ stats.roms }}</strong></div>
+                <div class="stat-row"><span>RAMs</span><strong>{{ stats.rams }}</strong></div>
+                <div class="stat-row"><span>Emulated ICs</span><strong>{{ stats.emulated }}</strong></div>
             </div>
-            <div class="stat-row">
-                <span>Timing</span>
-                <strong :class="stats.timedMode ? 'text-timed' : ''">
-                    {{ stats.timedMode ? 'Timed (ns)' : 'Fast (Δ)' }}
-                </strong>
+
+            <div class="stats-group stats-group-sep">
+                <div class="stats-group-title">Simulation</div>
+                <div class="stat-row">
+                    <span>State</span>
+                    <strong
+                        :class="stats.isOscillating ? 'text-warn' : stats.isPropagating ? 'text-info' : 'text-ok'"
+                    >
+                        {{ stats.isOscillating ? 'OSCILLATING' : stats.isPropagating ? 'PROPAGATING' : 'STABLE' }}
+                    </strong>
+                </div>
+                <div class="stat-row">
+                    <span>Timing</span>
+                    <strong :class="stats.timedMode ? 'text-timed' : ''">
+                        {{ stats.timedMode ? 'Timed (ns)' : 'Fast (Δ)' }}
+                    </strong>
+                </div>
+                <div class="stat-row"><span>Actual Clock</span><strong>{{ formatHz(stats.clockActualHz) }}</strong></div>
+                <div class="stat-row">
+                    <span>Last Settle</span>
+                    <strong>
+                        {{ stats.lastSettleDeltas }} Δ<template v-if="stats.timedMode"> ({{ formatNs(stats.lastSettleTimeNs) }})</template>
+                    </strong>
+                </div>
+                <div v-if="stats.timedMode" class="stat-row"><span>Sim Time</span><strong>{{ formatNs(stats.simTimeNs) }}</strong></div>
+                <div class="stat-row"><span>Speed</span><strong>{{ stats.deltasPerSec.toLocaleString() }} Δ/s</strong></div>
             </div>
-            <div class="stat-row"><span>Actual Clock</span><strong>{{ formatHz(stats.clockActualHz) }}</strong></div>
-            <div class="stat-row">
-                <span>Last Settle</span>
-                <strong>
-                    {{ stats.lastSettleDeltas }} Δ<template v-if="stats.timedMode"> ({{ formatNs(stats.lastSettleTimeNs) }})</template>
-                </strong>
-            </div>
-            <div v-if="stats.timedMode" class="stat-row"><span>Sim Time</span><strong>{{ formatNs(stats.simTimeNs) }}</strong></div>
-            <div class="stat-row"><span>Speed</span><strong>{{ stats.deltasPerSec.toLocaleString() }} Δ/s</strong></div>
         </div>
     </div>
 </template>
@@ -182,7 +189,24 @@ function formatNs(ns) {
     padding: 2px 10px 9px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 7px;
+}
+.stats-group {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+.stats-group-sep {
+    padding-top: 7px;
+    border-top: 1px solid rgba(51, 65, 85, 0.72);
+}
+.stats-group-title {
+    font-size: 9.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.65px;
+    color: #64748b;
+    margin-bottom: 1px;
 }
 .stat-row {
     display: flex;

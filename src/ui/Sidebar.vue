@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, nextTick } from 'vue';
+import { ref, computed, watch, nextTick, inject } from 'vue';
 import { PRIMITIVE_LIST } from '../core/model.js';
 import { moduleScaleFromShift, formatScaleMultiplier } from '../core/geometry.js';
 import { useScrollFade } from './use-scroll-fade.js';
@@ -25,6 +25,13 @@ const GROUPS = [
     { id: 'schematic', title: 'Schematic' },
 ];
 
+const GATE_INPUT_FILTERS = [
+    { id: 'all', label: 'All', title: 'All logic gates' },
+    { id: 1, label: '1-in', title: '1-input gates (Not, Buffer)' },
+    { id: 2, label: '2-in', title: '2-input gates' },
+    { id: 3, label: '3-in', title: '3-input gates' },
+];
+
 const STD_CATEGORIES = [
     { id: 'all', label: 'All' },
     { id: 'Mux', label: 'Mux' },
@@ -46,6 +53,9 @@ const saved = loadSavedState();
 
 const searchQuery = ref('');
 const searchInputRef = ref(null);
+const gateInputFilter = ref(
+    GATE_INPUT_FILTERS.some((f) => f.id === saved.gateInputFilter) ? saved.gateInputFilter : 'all'
+);
 const stdCategory = ref(
     STD_CATEGORIES.some((c) => c.id === saved.stdCategory) ? saved.stdCategory : 'all'
 );
@@ -61,13 +71,14 @@ const collapsed = ref({
 });
 
 watch(
-    [collapsed, stdCategory],
+    [collapsed, gateInputFilter, stdCategory],
     () => {
         try {
             localStorage.setItem(
                 SIDEBAR_STATE_KEY,
                 JSON.stringify({
                     collapsed: collapsed.value,
+                    gateInputFilter: gateInputFilter.value,
                     stdCategory: stdCategory.value,
                 })
             );
@@ -132,13 +143,19 @@ const filteredCustomModules = computed(() => {
 const filteredLogicGates = computed(() => {
     const list = props.ui.logicGates || [];
     const q = normalizedQuery.value;
-    if (!q) return list;
-    return list.filter(
-        (m) =>
+    return list.filter((m) => {
+        if (!q && gateInputFilter.value !== 'all' && m.inputCount !== gateInputFilter.value) {
+            return false;
+        }
+        if (!q) return true;
+        const inTag = m.inputCount ? `${m.inputCount}-in` : '';
+        return (
             m.name.toLowerCase().includes(q) ||
             (m.gateSymbol && m.gateSymbol.toLowerCase().includes(q)) ||
+            (inTag && inTag.includes(q)) ||
             'logic gate'.includes(q)
-    );
+        );
+    });
 });
 
 const filteredStandardIcs = computed(() => {
@@ -342,6 +359,19 @@ defineExpose({ focusSearch });
                     </div>
 
                     <div v-if="isSectionOpen('logicGates')" class="section-body">
+                        <div v-if="!isSearching" class="cat-chips">
+                            <button
+                                v-for="f in GATE_INPUT_FILTERS"
+                                :key="f.id"
+                                class="cat-chip"
+                                :class="{ active: gateInputFilter === f.id }"
+                                :title="f.title"
+                                @click="gateInputFilter = f.id"
+                            >
+                                {{ f.label }}
+                            </button>
+                        </div>
+
                         <div class="palette-list">
                             <div
                                 v-for="m in filteredLogicGates"
