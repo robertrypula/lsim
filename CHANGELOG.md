@@ -2,6 +2,21 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.31] - 2027-01-01
+
+### Added
+- **Falstad-Style Simulated Clock in Timed Mode (`src/core/controller/simulation.js`, `src/core/controller/index.js`, `src/core/controller/persistence.js`, `src/ui/Toolbar.vue`, `src/ui/App.vue`):**
+  - Tied the Clock generator to simulated `simTime` in **`Timed (ns)`** mode via a dedicated **`timedClockHz`** setting (default **`1 MHz`** / `500 ns` half-period, presets from `Manual` and `100 kHz` through `25 MHz` and `MAX (Settle)`), so changing `Speed (ns/s)` slows down both the clock and gate propagation in exact lockstep.
+  - Raised default Timed playback speed to **`250 ns/s`** (and added a `500 ns/s` preset) so a `1 MHz` clock flips smoothly every 2 seconds while asymmetric DTL rise/fall delays animate clearly; intentionally setting `5-25 MHz` reproduces real discrete DTL frequency cutoffs even at `MAX` playback speed.
+  - Phase-locked the X-Ray Clock motor cam angle to `simTime` in Timed mode so the cam physically strikes the plunger on the exact nanosecond of each clock edge.
+
+### Fixed
+- **Stale Heap TypedArray Reference in `SimEngine.advanceTime()` (`src/core/engine.js`):** Replaced cached local `hTime`/`hNode`/`hGen` references with live `this._heapTime`/`this._heapNode`/`this._heapGen` reads inside the event loop so heap reallocation (`_growHeap()`) mid-frame can never stall or drop scheduled transitions.
+- **Buffer-to-Buffer Signal Drop under Clock in Timed Mode (`src/core/engine.js`, `src/core/controller/simulation.js`):** Resolved the wall-clock vs. simulated-time mismatch that previously overclocked discrete DTL gates to an effective 20 MHz and cancelled `Buffer` transitions via inertial glitch rejection, and added `advanceWhenIdle` support to `advanceTime()` while keeping `lastSettleTimeNs` exact.
+- **Sub-10 Hz Actual Clock Display (`src/core/controller/simulation.js`, `src/ui/EngineStatsDock.vue`):** Preserved 1-decimal precision for slow-motion `Actual Clock` readouts below `10 Hz` instead of rounding to `0 Hz`.
+
+---
+
 ## [0.10.30] - 2026-12-31
 
 ### Added

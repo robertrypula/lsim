@@ -37,6 +37,7 @@ const compactSpeedLabel = computed(() => {
 function formatHz(hz) {
     if (hz >= 1000000) return `${(hz / 1000000).toFixed(2)} MHz`;
     if (hz >= 1000) return `${(hz / 1000).toFixed(1)} kHz`;
+    if (hz > 0 && hz < 10) return `${hz.toFixed(1)} Hz`;
     return `${hz} Hz`;
 }
 

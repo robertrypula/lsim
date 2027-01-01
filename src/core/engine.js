@@ -866,32 +866,34 @@ export class SimEngine {
         };
     }
 
-    advanceTime(deltaNs, maxSteps = 1024) {
+    advanceTime(deltaNs, maxSteps = 1024, advanceWhenIdle = false) {
         if (!this.timedMode) {
             return this.propagate(maxSteps);
         }
+        const span = Math.max(0, Number(deltaNs) || 0);
         if (this.activeCount === 0) {
+            if (advanceWhenIdle && span > 0) {
+                this.simTime += span;
+            }
             this.isOscillating = false;
             this._burstActive = false;
             return 0;
         }
 
-        const targetTime = this.simTime + Math.max(0, Number(deltaNs) || 0);
-        const hTime = this._heapTime;
-        const hNode = this._heapNode;
-        const hGen = this._heapGen;
+        const targetTime = this.simTime + span;
         const nodeGen = this.nodeGen;
 
         let steps = 0;
         while (this.activeCount > 0 && steps < maxSteps) {
-            while (this._heapSize > 0 && hGen[0] !== nodeGen[hNode[0]]) {
+            // Read live heap arrays every iteration because _stepTimed() may call _growHeap()
+            while (this._heapSize > 0 && this._heapGen[0] !== nodeGen[this._heapNode[0]]) {
                 this._heapPop();
             }
             if (this._heapSize === 0) {
                 this.activeCount = 0;
                 break;
             }
-            if (hTime[0] > targetTime) {
+            if (this._heapTime[0] > targetTime) {
                 this.simTime = targetTime;
                 break;
             }
@@ -906,6 +908,9 @@ export class SimEngine {
             this._burstDeltas = 0;
             this._burstActive = false;
             this.isOscillating = false;
+            if (advanceWhenIdle && this.simTime < targetTime) {
+                this.simTime = targetTime;
+            }
         } else if (this._burstDeltas >= 64) {
             this.isOscillating = true;
         }

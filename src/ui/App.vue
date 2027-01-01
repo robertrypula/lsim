@@ -421,6 +421,7 @@ function handleImport(text) {
             @set-sim-rate="(v) => controller.setSimRate(v)"
             @set-timed-speed="(v) => controller.setTimedSpeed(v)"
             @set-clock-hz="(v) => controller.setClockHz(v)"
+            @set-timed-clock-hz="(v) => controller.setTimedClockHz(v)"
             @set-sim-timing-mode="(m) => controller.setSimTimingMode(m)"
             @set-global-delay="({ key, value }) => controller.setGlobalDelay(key, value)"
             @apply-timing-preset="(p) => controller.applyTimingPreset(p)"

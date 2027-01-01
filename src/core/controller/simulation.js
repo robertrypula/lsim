@@ -48,13 +48,15 @@ export const simulationMethods = {
 
     stepHalfClock() {
         if (!this.compilation?.clocks?.length) return;
+        const activeClkHz = this.simTimingMode === 'timed' ? this.timedClockHz : this.clockHz;
         const isSmoothSlow = this.simTimingMode === 'timed'
             ? this.timedSpeed > 0
             : this.simRate <= 60;
-        const slowManualWave = this.clockHz === 0 && this.running && isSmoothSlow;
+        const slowManualWave = activeClkHz === 0 && this.running && isSmoothSlow;
         if (!slowManualWave) {
             this.running = false;
         }
+        this._nextClockEdgeNs = null;
         this._toggleClocksFast();
         this._syncClockPropsToModel();
         if (!slowManualWave) {
@@ -68,6 +70,7 @@ export const simulationMethods = {
     stepFullClock() {
         if (!this.compilation?.clocks?.length) return;
         this.running = false;
+        this._nextClockEdgeNs = null;
         this._toggleClocksFast();
         this.compilation.engine.propagate(256);
         this._toggleClocksFast();
@@ -108,11 +111,21 @@ export const simulationMethods = {
         this._emitUi();
     },
 
+    setTimedClockHz(val) {
+        const n = Number(val);
+        if (!Number.isFinite(n)) return;
+        this.timedClockHz = n < 0 ? -1 : n === 0 ? 0 : Math.max(1, Math.min(1e9, n));
+        this._nextClockEdgeNs = null;
+        this._saveProject();
+        this._emitUi();
+    },
+
     resetSimulationStates() {
         this.behavioralStates.clear();
         this.standalonePortStates.clear();
         this.transistorTracker.clear();
         this._clockAccum = 0;
+        this._nextClockEdgeNs = null;
         this._deltaAccum = 0;
         this.statusMessage = 'Simulation states reset.';
         this.recompile({ warmRestart: false });
@@ -127,32 +140,98 @@ export const simulationMethods = {
             const hasClocks = this.compilation.clocks.length > 0;
             const frameStart = performance.now();
 
-            const useSmoothTimed = engine.timedMode && this.timedSpeed > 0;
-            const useFastInterleaved = hasClocks && this.clockHz !== 0 && (
-                engine.timedMode ? this.timedSpeed <= 0 : this.simRate > 60
-            );
-
-            if (useSmoothTimed) {
-                // Smooth real-time nanosecond progression for visual delay waves
-                if (hasClocks && this.clockHz > 0) {
-                    this._clockAccum += dt * this.clockHz * 2;
-                    if (this._clockAccum >= 1) {
-                        this._clockAccum %= 1;
+            if (engine.timedMode) {
+                // Falstad-style Timed Mode: both gates and clocks share one simulated timeline (simTime)
+                if (hasClocks && this.timedClockHz < 0) {
+                    // MAX (Settle): settle each half-period then toggle as fast as CPU permits
+                    if (engine.activeCount > 0) {
+                        this._deltasSinceStat += engine.propagate(256);
+                    }
+                    let ranHalfEdges = 0;
+                    let clocksToggled = false;
+                    while (ranHalfEdges < 1000000) {
                         this._toggleClocksFast();
+                        clocksToggled = true;
+                        ranHalfEdges++;
+                        this._deltasSinceStat += engine.propagate(256);
+                        if ((ranHalfEdges & 31) === 0 && performance.now() - frameStart >= FRAME_SIM_BUDGET_MS) {
+                            break;
+                        }
+                    }
+                    if (clocksToggled) {
                         this._syncClockPropsToModel();
                     }
-                }
-                if (engine.activeCount > 0) {
-                    const steps = engine.advanceTime(dt * this.timedSpeed, 1024);
-                    this._deltasSinceStat += steps;
+                } else if (hasClocks && this.timedClockHz > 0) {
+                    const halfPeriodNs = 5e8 / this.timedClockHz;
+                    if (
+                        this._nextClockEdgeNs === null ||
+                        this._nextClockEdgeNs < engine.simTime ||
+                        this._nextClockEdgeNs > engine.simTime + halfPeriodNs * 1.0001
+                    ) {
+                        this._nextClockEdgeNs = engine.simTime + halfPeriodNs;
+                    }
+
+                    let clocksToggled = false;
+                    if (this.timedSpeed > 0) {
+                        // Smooth playback at timedSpeed ns/s: clocks & delays scale in lockstep
+                        let remainingNs = dt * this.timedSpeed;
+                        let iter = 0;
+                        while (remainingNs > 1e-6) {
+                            const distToEdge = this._nextClockEdgeNs - engine.simTime;
+                            if (distToEdge <= remainingNs + 1e-6) {
+                                const stepSpan = Math.max(0, distToEdge);
+                                this._deltasSinceStat += engine.advanceTime(stepSpan, 1024, true);
+                                engine.simTime = this._nextClockEdgeNs;
+                                this._toggleClocksFast();
+                                clocksToggled = true;
+                                this._nextClockEdgeNs = engine.simTime + halfPeriodNs;
+                                remainingNs -= stepSpan;
+                            } else {
+                                this._deltasSinceStat += engine.advanceTime(remainingNs, 1024, true);
+                                remainingNs = 0;
+                            }
+                            iter++;
+                            if ((iter & 15) === 0 && performance.now() - frameStart >= FRAME_SIM_BUDGET_MS) {
+                                break;
+                            }
+                        }
+                    } else {
+                        // MAX (Instant) playback at exact simulated timedClockHz (preserves real DTL frequency limits)
+                        let ranHalfEdges = 0;
+                        while (ranHalfEdges < 1000000) {
+                            const distToEdge = Math.max(0, this._nextClockEdgeNs - engine.simTime);
+                            this._deltasSinceStat += engine.advanceTime(distToEdge, 1024, true);
+                            engine.simTime = this._nextClockEdgeNs;
+                            this._toggleClocksFast();
+                            clocksToggled = true;
+                            ranHalfEdges++;
+                            this._nextClockEdgeNs = engine.simTime + halfPeriodNs;
+                            if ((ranHalfEdges & 15) === 0 && performance.now() - frameStart >= FRAME_SIM_BUDGET_MS) {
+                                break;
+                            }
+                        }
+                    }
+                    if (clocksToggled) {
+                        this._syncClockPropsToModel();
+                    }
                 } else {
-                    engine.isOscillating = false;
+                    // No clocks or Manual clock in Timed mode
+                    if (this.timedSpeed > 0) {
+                        if (engine.activeCount > 0) {
+                            this._deltasSinceStat += engine.advanceTime(dt * this.timedSpeed, 1024, false);
+                        } else {
+                            engine.isOscillating = false;
+                        }
+                    } else if (engine.activeCount > 0) {
+                        this._deltasSinceStat += engine.propagate(1024);
+                    } else {
+                        engine.isOscillating = false;
+                    }
                 }
-            } else if (useFastInterleaved) {
-                // High-speed interleaved clock + propagation mode (supports up to 100kHz+ & MAX!)
+            } else if (hasClocks && this.clockHz !== 0 && this.simRate > 60) {
+                // Fast (Delta) mode: High-speed interleaved clock + propagation (up to 100kHz+ & MAX)
                 let targetHalfEdges;
                 if (this.clockHz < 0) {
-                    // MAX (Uncapped) - run as many full settle cycles as fit in FRAME_SIM_BUDGET_MS
                     targetHalfEdges = 1000000;
                 } else {
                     this._clockAccum += dt * this.clockHz * 2;
@@ -160,7 +239,6 @@ export const simulationMethods = {
                     this._clockAccum -= targetHalfEdges;
                 }
 
-                // Settle any pending pre-edge events first
                 if (engine.activeCount > 0) {
                     this._deltasSinceStat += engine.propagate(256);
                 }
@@ -174,9 +252,7 @@ export const simulationMethods = {
                     const steps = engine.propagate(256);
                     this._deltasSinceStat += steps;
 
-                    // Check wall-clock budget periodically to keep 60 FPS UI responsive
                     if ((ranHalfEdges & 31) === 0 && performance.now() - frameStart >= FRAME_SIM_BUDGET_MS) {
-                        // Drop backlog if CPU can't keep up with requested clockHz
                         this._clockAccum = 0;
                         break;
                     }
@@ -185,7 +261,7 @@ export const simulationMethods = {
                     this._syncClockPropsToModel();
                 }
             } else {
-                // Slow-motion wave mode OR manual clock mode
+                // Fast (Delta) mode: Slow-motion wave mode OR manual clock mode
                 if (hasClocks && this.clockHz > 0) {
                     this._clockAccum += dt * this.clockHz * 2;
                     if (this._clockAccum >= 1) {
@@ -195,10 +271,7 @@ export const simulationMethods = {
                     }
                 }
 
-                if (engine.activeCount > 0 && engine.timedMode && this.timedSpeed <= 0) {
-                    const steps = engine.propagate(1024);
-                    this._deltasSinceStat += steps;
-                } else if (engine.activeCount > 0) {
+                if (engine.activeCount > 0) {
                     this._deltaAccum += dt * this.simRate;
                     if (this._deltaAccum >= 1) {
                         const want = Math.floor(this._deltaAccum);
@@ -236,16 +309,30 @@ export const simulationMethods = {
         this._statsTimer += dt;
         if (this._statsTimer >= 0.25) {
             this.deltasPerSec = Math.round(this._deltasSinceStat / this._statsTimer);
-            this.clockActualHz = Math.round((this._halfEdgesSinceStat / 2) / this._statsTimer);
+            const rawHz = (this._halfEdgesSinceStat / 2) / this._statsTimer;
+            this.clockActualHz = rawHz >= 10 ? Math.round(rawHz) : Math.round(rawHz * 10) / 10;
             this._deltasSinceStat = 0;
             this._halfEdgesSinceStat = 0;
             this._statsTimer = 0;
             this._emitUi();
         }
 
-        const clockHighSpeed = this.running && (this.clockHz < 0 || this.clockHz > 15);
+        const engineRef = this.compilation?.engine;
+        const isTimed = !!engineRef?.timedMode;
+        const activeClockHz = isTimed ? this.timedClockHz : this.clockHz;
+        const clockHighSpeed = this.running && activeClockHz !== 0 && (
+            isTimed
+                ? (activeClockHz < 0 || this.timedSpeed <= 0 || (activeClockHz * this.timedSpeed) / 1e9 > 15)
+                : (activeClockHz < 0 || activeClockHz > 15)
+        );
         if (clockHighSpeed) {
             this._clockVisualAngle = (this._clockVisualAngle + dt * Math.PI * 10) % (Math.PI * 2);
+        }
+
+        let clockAnimAccum = this._clockAccum;
+        if (isTimed && activeClockHz > 0 && this._nextClockEdgeNs !== null) {
+            const halfPeriodNs = 5e8 / activeClockHz;
+            clockAnimAccum = 1 - Math.max(0, Math.min(1, (this._nextClockEdgeNs - engineRef.simTime) / halfPeriodNs));
         }
 
         if (this.ctx && this.canvas) {
@@ -287,8 +374,8 @@ export const simulationMethods = {
                 standalonePortStates: this.standalonePortStates,
                 clockAnim: {
                     running: this.running,
-                    clockHz: this.clockHz,
-                    accum: this._clockAccum,
+                    clockHz: activeClockHz,
+                    accum: clockAnimAccum,
                     highSpeed: clockHighSpeed,
                     spinAngle: this._clockVisualAngle,
                 },

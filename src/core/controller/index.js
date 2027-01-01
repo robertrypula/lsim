@@ -88,7 +88,8 @@ export class SimulatorController {
         this.stepMode = 'delta';
         this.simRate = 100000; // Default fast; supports 0.5 Δ/s slow-motion up to MAX
         this.simTimingMode = DEFAULT_TIMING.mode;
-        this.timedSpeed = 100; // ns/s in Timed mode (-1 = MAX instant)
+        this.timedSpeed = 250; // ns/s in Timed mode (-1 = MAX instant)
+        this.timedClockHz = 1000000; // Simulated clock Hz in Timed mode (1 MHz = 500 ns half-period)
         this.npnDelayHL = DEFAULT_TIMING.npnDelayHL;
         this.npnDelayLH = DEFAULT_TIMING.npnDelayLH;
         this.diodeDelayHL = DEFAULT_TIMING.diodeDelayHL;
@@ -96,6 +97,7 @@ export class SimulatorController {
         this._deltaAccum = 0;
         this.clockHz = 2;      // 0 = Manual, >0 = target Hz, -1 = MAX (uncapped!)
         this._clockAccum = 0;
+        this._nextClockEdgeNs = null;
         this._clockVisualAngle = 0;
         this._lastFrameTs = 0;
         this._statsTimer = 0;
@@ -211,6 +213,7 @@ export class SimulatorController {
 
     recompile({ warmRestart = true, prevWireStateOverride = null } = {}) {
         this._releaseAllButtons();
+        this._nextClockEdgeNs = null;
         const prevWireStateByPos = prevWireStateOverride || (warmRestart ? this._captureWireStatesByPos() : null);
         this.compilation = compileProject(this.project, this.activeModuleId, {
             behavioralStates: this.behavioralStates,
@@ -446,6 +449,7 @@ export class SimulatorController {
         if (mode !== 'delta' && mode !== 'timed') return;
         if (this.simTimingMode === mode) return;
         this.simTimingMode = mode;
+        this._nextClockEdgeNs = null;
         this.recompile({ warmRestart: true });
     }
 

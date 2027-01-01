@@ -34,6 +34,7 @@ const emit = defineEmits([
     'setSimRate',
     'setTimedSpeed',
     'setClockHz',
+    'setTimedClockHz',
     'setSimTimingMode',
     'setGlobalDelay',
     'applyTimingPreset',
@@ -119,11 +120,25 @@ const TIMED_SPEED_PRESETS = [
     { value: 25, label: '25 ns/s (Slow)' },
     { value: 50, label: '50 ns/s (Wave)' },
     { value: 100, label: '100 ns/s (Wave)' },
-    { value: 250, label: '250 ns/s' },
+    { value: 250, label: '250 ns/s (Wave)' },
+    { value: 500, label: '500 ns/s' },
     { value: 1000, label: '1 us/s' },
     { value: 10000, label: '10 us/s' },
     { value: 1000000, label: '1 ms/s' },
     { value: -1, label: 'MAX (Instant)' },
+];
+
+const TIMED_CLOCK_PRESETS = [
+    { value: 0, label: 'Manual' },
+    { value: 100000, label: '100 kHz (5 us)' },
+    { value: 250000, label: '250 kHz (2 us)' },
+    { value: 500000, label: '500 kHz (1 us)' },
+    { value: 1000000, label: '1 MHz (500 ns)' },
+    { value: 2000000, label: '2 MHz (250 ns)' },
+    { value: 5000000, label: '5 MHz (100 ns)' },
+    { value: 10000000, label: '10 MHz (50 ns)' },
+    { value: 25000000, label: '25 MHz (20 ns)' },
+    { value: -1, label: 'MAX (Settle)' },
 ];
 
 const CLOCK_PRESETS = [
@@ -169,14 +184,18 @@ const hasCustomDelays = computed(() =>
 
 
 const clockPillLabel = computed(() => {
-    const hz = props.ui.clockHz;
+    const hz = props.ui.simTimingMode === 'timed' ? props.ui.timedClockHz : props.ui.clockHz;
     if (hz === 0) return 'Manual';
     if (hz === -1) return 'MAX';
+    if (hz >= 1000000) return `${hz / 1000000} MHz`;
     if (hz >= 1000) return `${hz / 1000} kHz`;
     return `${hz} Hz`;
 });
 
-const clockPillLive = computed(() => props.ui.running && props.ui.clockHz !== 0);
+const clockPillLive = computed(() => {
+    const hz = props.ui.simTimingMode === 'timed' ? props.ui.timedClockHz : props.ui.clockHz;
+    return props.ui.running && hz !== 0;
+});
 
 const deltaPillLabel = computed(() => {
     if (props.ui.simTimingMode === 'timed') {
@@ -683,7 +702,28 @@ function handleFile(e) {
                     <template v-else-if="activeTab === 'sim'">
                         <div class="rgroup">
                             <span class="rgroup-lbl">Clock</span>
-                            <label class="inline-field" title="Target clock frequency (interleaved high-speed up to MAX)">
+                            <label
+                                v-if="ui.simTimingMode === 'timed'"
+                                class="inline-field"
+                                title="Simulated clock frequency tied to simTime (half-period shown in parentheses; scales smoothly with Speed ns/s)"
+                            >
+                                <span>Freq</span>
+                                <select
+                                    class="tb-select"
+                                    :class="{ 'pulse-ring': pulseSimTarget === 'freq' }"
+                                    :value="ui.timedClockHz"
+                                    @change="emit('setTimedClockHz', Number($event.target.value))"
+                                >
+                                    <option v-for="c in TIMED_CLOCK_PRESETS" :key="c.value" :value="c.value">
+                                        {{ c.label }}
+                                    </option>
+                                </select>
+                            </label>
+                            <label
+                                v-else
+                                class="inline-field"
+                                title="Target clock frequency (interleaved high-speed up to MAX)"
+                            >
                                 <span>Freq</span>
                                 <select
                                     class="tb-select"
