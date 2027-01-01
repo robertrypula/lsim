@@ -75,11 +75,12 @@ export const persistenceMethods = {
         if (typeof s.running === 'boolean') this.running = s.running;
         if (['delta', 'half-clock', 'full-clock'].includes(s.stepMode)) this.stepMode = s.stepMode;
         if (Number.isFinite(Number(s.clockHz))) {
-            this.clockHz = Number(s.clockHz);
+            const cVal = Number(s.clockHz);
+            this.clockHz = cVal < 0 ? -1 : cVal === 0 ? 0 : Math.max(0.001, Math.min(1e6, cVal));
             this._clockAccum = 0;
         }
         if (Number.isFinite(Number(s.simRate)) && Number(s.simRate) > 0) {
-            this.simRate = Math.max(0.25, Math.min(10000000, Number(s.simRate)));
+            this.simRate = Math.max(0.05, Math.min(10000000, Number(s.simRate)));
             this._deltaAccum = 0;
         }
         if (s.simTimingMode === 'delta' || s.simTimingMode === 'timed') {
@@ -87,11 +88,11 @@ export const persistenceMethods = {
         }
         if (Number.isFinite(Number(s.timedSpeed))) {
             const tsVal = Number(s.timedSpeed);
-            this.timedSpeed = tsVal <= 0 ? -1 : Math.max(1, Math.min(1e9, tsVal));
+            this.timedSpeed = tsVal <= 0 ? -1 : Math.max(0.1, Math.min(1e10, tsVal));
         }
         if (Number.isFinite(Number(s.timedClockHz))) {
             const tcVal = Number(s.timedClockHz);
-            this.timedClockHz = tcVal < 0 ? -1 : tcVal === 0 ? 0 : Math.max(1, Math.min(1e9, tcVal));
+            this.timedClockHz = tcVal < 0 ? -1 : tcVal === 0 ? 0 : Math.max(0.001, Math.min(1e9, tcVal));
             this._nextClockEdgeNs = null;
         }
         if (Number.isFinite(Number(s.npnDelayHL))) {

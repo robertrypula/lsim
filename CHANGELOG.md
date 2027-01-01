@@ -2,6 +2,17 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.33] - 2027-01-01
+
+### Added
+- **Free-Range Clock & Speed Popovers (`src/ui/sim-format.js`, `src/ui/ToolbarPopovers.vue`, `src/ui/Toolbar.vue`):**
+  - Replaced the fixed Clock and Propagation Speed `<select>` dropdowns in the `Sim` tab with compact popovers featuring free numeric input + unit selector (`Hz | kHz | MHz` for Clock; `Δ/s | kΔ/s | MΔ/s` for Fast Speed; `ns/s | us/s | ms/s | s/s` for Timed Speed), `Manual` / `MAX` mode toggles, a smooth logarithmic slider, and quick preset chips (including super-slow `0.1 Hz`, `32.768 kHz` watch crystal, and `1 s/s` real-time).
+  - Added live Timed-mode telemetry inside both popovers showing simulated half-period, resulting on-screen visual clock rate, an amber warning whenever the simulated half-period is shorter than the configured NPN delay, and a 1-click **`Sync speed to clock (1 edge/s)`** helper button.
+- **Expanded Frequency & Speed Bounds (`src/core/controller/simulation.js`, `src/core/controller/persistence.js`):**
+  - Opened Clock frequency range down to `0.001 Hz` (up to `1 MHz` in Fast mode and `1 GHz` in Timed mode), Fast delta speed down to `0.05 Δ/s`, and Timed playback speed from `0.1 ns/s` up to `10 s/s` (`1e10 ns/s`, covering `1 s/s` true 1:1 real-time).
+
+---
+
 ## [0.10.32] - 2027-01-01
 
 ### Changed

@@ -88,7 +88,7 @@ export const simulationMethods = {
     setSimRate(val) {
         const n = Number(val);
         if (!Number.isFinite(n) || n <= 0) return;
-        this.simRate = Math.max(0.25, Math.min(10000000, n));
+        this.simRate = Math.max(0.05, Math.min(10000000, n));
         this._deltaAccum = 0;
         this._saveProject();
         this._emitUi();
@@ -97,7 +97,7 @@ export const simulationMethods = {
     setTimedSpeed(val) {
         const n = Number(val);
         if (!Number.isFinite(n)) return;
-        this.timedSpeed = n <= 0 ? -1 : Math.max(1, Math.min(1e9, n));
+        this.timedSpeed = n <= 0 ? -1 : Math.max(0.1, Math.min(1e10, n));
         this._saveProject();
         this._emitUi();
     },
@@ -105,7 +105,7 @@ export const simulationMethods = {
     setClockHz(val) {
         const n = Number(val);
         if (!Number.isFinite(n)) return;
-        this.clockHz = n; // -1 = MAX, 0 = Manual, >0 = target Hz
+        this.clockHz = n < 0 ? -1 : n === 0 ? 0 : Math.max(0.001, Math.min(1e6, n));
         this._clockAccum = 0;
         this._saveProject();
         this._emitUi();
@@ -114,7 +114,7 @@ export const simulationMethods = {
     setTimedClockHz(val) {
         const n = Number(val);
         if (!Number.isFinite(n)) return;
-        this.timedClockHz = n < 0 ? -1 : n === 0 ? 0 : Math.max(1, Math.min(1e9, n));
+        this.timedClockHz = n < 0 ? -1 : n === 0 ? 0 : Math.max(0.001, Math.min(1e9, n));
         this._nextClockEdgeNs = null;
         this._saveProject();
         this._emitUi();

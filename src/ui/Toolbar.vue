@@ -4,6 +4,7 @@ import { useScrollFade } from './use-scroll-fade.js';
 import { getHotkeyOverride, formatHotkeyOverrideTitle } from './hotkey-helpers.js';
 import { APP_VERSION } from '../version.js';
 import { DEFAULT_TIMING } from '../core/engine.js';
+import { formatClockFreq, formatDeltaRate, formatTimedSpeed } from './sim-format.js';
 import StepSplitButton from './StepSplitButton.vue';
 import ToolbarPopovers from './ToolbarPopovers.vue';
 
@@ -103,59 +104,6 @@ const GRID_SNAP_PRESETS = [
     { value: 8, label: '8' },
 ];
 
-const SPEED_PRESETS = [
-    { value: 0.5, label: '0.5 Δ/s (Ultra Slow)' },
-    { value: 1, label: '1 Δ/s (Slow)' },
-    { value: 2, label: '2 Δ/s (Slow)' },
-    { value: 5, label: '5 Δ/s (Wave)' },
-    { value: 15, label: '15 Δ/s' },
-    { value: 60, label: '60 Δ/s' },
-    { value: 1000, label: '1k Δ/s' },
-    { value: 100000, label: '100k Δ/s (Fast)' },
-    { value: 5000000, label: 'MAX Δ/s' },
-];
-
-const TIMED_SPEED_PRESETS = [
-    { value: 10, label: '10 ns/s (Ultra Slow)' },
-    { value: 25, label: '25 ns/s (Slow)' },
-    { value: 50, label: '50 ns/s (Wave)' },
-    { value: 100, label: '100 ns/s (Wave)' },
-    { value: 250, label: '250 ns/s (Wave)' },
-    { value: 500, label: '500 ns/s' },
-    { value: 1000, label: '1 us/s' },
-    { value: 10000, label: '10 us/s' },
-    { value: 1000000, label: '1 ms/s' },
-    { value: -1, label: 'MAX (Instant)' },
-];
-
-const TIMED_CLOCK_PRESETS = [
-    { value: 0, label: 'Manual' },
-    { value: 100000, label: '100 kHz (5 us)' },
-    { value: 250000, label: '250 kHz (2 us)' },
-    { value: 500000, label: '500 kHz (1 us)' },
-    { value: 1000000, label: '1 MHz (500 ns)' },
-    { value: 2000000, label: '2 MHz (250 ns)' },
-    { value: 5000000, label: '5 MHz (100 ns)' },
-    { value: 10000000, label: '10 MHz (50 ns)' },
-    { value: 25000000, label: '25 MHz (20 ns)' },
-    { value: -1, label: 'MAX (Settle)' },
-];
-
-const CLOCK_PRESETS = [
-    { value: 0, label: 'Manual' },
-    { value: 0.5, label: '0.5 Hz' },
-    { value: 1, label: '1 Hz' },
-    { value: 2, label: '2 Hz' },
-    { value: 5, label: '5 Hz' },
-    { value: 10, label: '10 Hz' },
-    { value: 60, label: '60 Hz' },
-    { value: 1000, label: '1 kHz' },
-    { value: 10000, label: '10 kHz' },
-    { value: 50000, label: '50 kHz' },
-    { value: 100000, label: '100 kHz' },
-    { value: -1, label: 'MAX (Uncapped)' },
-];
-
 const tabRowRef = ref(null);
 const stripRef = ref(null);
 const stepSplitRef = ref(null);
@@ -163,9 +111,10 @@ const tabFade = useScrollFade(tabRowRef, 'x');
 const stripFade = useScrollFade(stripRef, 'x');
 const fileInput = ref(null);
 
-
-const openPopover = ref(null); // 'timing' | 'xrayModules' | 'modLabels' | 'compLabels' | null
+const openPopover = ref(null); // 'clock' | 'speed' | 'timing' | 'xrayModules' | 'modLabels' | 'compLabels' | null
 const popoverPos = ref({ top: 0, left: 0 });
+const clockBtnRef = ref(null);
+const speedBtnRef = ref(null);
 const timingSplitRef = ref(null);
 const xrayModSplitRef = ref(null);
 const modLabelSplitRef = ref(null);
@@ -182,14 +131,9 @@ const hasCustomDelays = computed(() =>
     props.ui.diodeDelayLH !== DEFAULT_TIMING.diodeDelayLH
 );
 
-
 const clockPillLabel = computed(() => {
     const hz = props.ui.simTimingMode === 'timed' ? props.ui.timedClockHz : props.ui.clockHz;
-    if (hz === 0) return 'Manual';
-    if (hz === -1) return 'MAX';
-    if (hz >= 1000000) return `${hz / 1000000} MHz`;
-    if (hz >= 1000) return `${hz / 1000} kHz`;
-    return `${hz} Hz`;
+    return formatClockFreq(hz);
 });
 
 const clockPillLive = computed(() => {
@@ -200,15 +144,9 @@ const clockPillLive = computed(() => {
 const deltaPillLabel = computed(() => {
     if (props.ui.simTimingMode === 'timed') {
         const ts = props.ui.timedSpeed;
-        if (ts <= 0) return 'MAX ns/s';
-        if (ts >= 1000000) return `${Math.round(ts / 1000000)} ms/s`;
-        if (ts >= 1000) return `${Math.round(ts / 1000)} us/s`;
-        return `${ts} ns/s`;
+        return ts <= 0 ? 'MAX ns/s' : formatTimedSpeed(ts);
     }
-    const rate = props.ui.simRate;
-    if (rate >= 5000000) return 'MAX Δ/s';
-    if (rate >= 1000) return `${Math.round(rate / 1000)}k Δ/s`;
-    return `${rate} Δ/s`;
+    return formatDeltaRate(props.ui.simRate);
 });
 
 const deltaPillSlow = computed(() =>
@@ -258,24 +196,26 @@ function toggleLabelPopover(kind) {
         return;
     }
     stepSplitRef.value?.close();
-    const anchorEl =
-        kind === 'timing'
-            ? timingSplitRef.value
-            : kind === 'xrayModules'
-                ? xrayModSplitRef.value
-                : kind === 'modLabels'
-                    ? modLabelSplitRef.value
-                    : compLabelSplitRef.value;
+    const anchorMap = {
+        clock: clockBtnRef.value,
+        speed: speedBtnRef.value,
+        timing: timingSplitRef.value,
+        xrayModules: xrayModSplitRef.value,
+        modLabels: modLabelSplitRef.value,
+        compLabels: compLabelSplitRef.value,
+    };
+    const widthMap = {
+        clock: 274,
+        speed: 274,
+        timing: 264,
+        xrayModules: 238,
+        modLabels: 234,
+        compLabels: 226,
+    };
+    const anchorEl = anchorMap[kind];
     if (!anchorEl) return;
     const rect = anchorEl.getBoundingClientRect();
-    const popW =
-        kind === 'timing'
-            ? 264
-            : kind === 'xrayModules'
-                ? 238
-                : kind === 'modLabels'
-                    ? 234
-                    : 226;
+    const popW = widthMap[kind] || 240;
     const left = Math.max(8, Math.min(window.innerWidth - popW - 8, rect.left));
     popoverPos.value = { top: Math.round(rect.bottom + 5), left: Math.round(left) };
     openPopover.value = kind;
@@ -288,12 +228,14 @@ function closePopovers() {
 
 function handleDocPointerDown(e) {
     if (openPopover.value) {
+        const inClock = clockBtnRef.value?.contains(e.target);
+        const inSpeed = speedBtnRef.value?.contains(e.target);
         const inTiming = timingSplitRef.value?.contains(e.target);
         const inXray = xrayModSplitRef.value?.contains(e.target);
         const inMod = modLabelSplitRef.value?.contains(e.target);
         const inComp = compLabelSplitRef.value?.contains(e.target);
         const inPop = popoversRef.value?.containsTarget(e.target);
-        if (!inTiming && !inXray && !inMod && !inComp && !inPop) {
+        if (!inClock && !inSpeed && !inTiming && !inXray && !inMod && !inComp && !inPop) {
             openPopover.value = null;
         }
     }
@@ -702,80 +644,44 @@ function handleFile(e) {
                     <template v-else-if="activeTab === 'sim'">
                         <div class="rgroup">
                             <span class="rgroup-lbl">Clock</span>
-                            <label
-                                v-if="ui.simTimingMode === 'timed'"
-                                class="inline-field"
-                                title="Simulated clock frequency tied to simTime (half-period shown in parentheses; scales smoothly with Speed ns/s)"
+                            <button
+                                ref="clockBtnRef"
+                                class="btn rbtn sim-pop-btn"
+                                :class="{
+                                    active: openPopover === 'clock',
+                                    'pulse-ring': pulseSimTarget === 'freq',
+                                }"
+                                :title="ui.simTimingMode === 'timed'
+                                    ? 'Configure simulated clock frequency (Hz / kHz / MHz, Manual, or MAX)'
+                                    : 'Configure wall-clock frequency (Hz / kHz / MHz, Manual, or MAX)'"
+                                @click.stop="toggleLabelPopover('clock')"
                             >
-                                <span>Freq</span>
-                                <select
-                                    class="tb-select"
-                                    :class="{ 'pulse-ring': pulseSimTarget === 'freq' }"
-                                    :value="ui.timedClockHz"
-                                    @change="emit('setTimedClockHz', Number($event.target.value))"
-                                >
-                                    <option v-for="c in TIMED_CLOCK_PRESETS" :key="c.value" :value="c.value">
-                                        {{ c.label }}
-                                    </option>
-                                </select>
-                            </label>
-                            <label
-                                v-else
-                                class="inline-field"
-                                title="Target clock frequency (interleaved high-speed up to MAX)"
-                            >
-                                <span>Freq</span>
-                                <select
-                                    class="tb-select"
-                                    :class="{ 'pulse-ring': pulseSimTarget === 'freq' }"
-                                    :value="ui.clockHz"
-                                    @change="emit('setClockHz', Number($event.target.value))"
-                                >
-                                    <option v-for="c in CLOCK_PRESETS" :key="c.value" :value="c.value">
-                                        {{ c.label }}
-                                    </option>
-                                </select>
-                            </label>
+                                <span class="sim-pop-key">Freq</span>
+                                <span class="sim-pop-val">{{ clockPillLabel }}</span>
+                                <span class="sim-pop-caret">▾</span>
+                            </button>
                         </div>
 
                         <div class="sep"></div>
 
                         <div class="rgroup">
                             <span class="rgroup-lbl">Propagation</span>
-                            <label
-                                v-if="ui.simTimingMode === 'timed'"
-                                class="inline-field"
-                                title="Timed propagation speed in ns/s (use 10-250 ns/s to watch asymmetric delays animate smoothly)"
+                            <button
+                                ref="speedBtnRef"
+                                class="btn rbtn sim-pop-btn"
+                                :class="{
+                                    active: openPopover === 'speed',
+                                    'pulse-ring': pulseSimTarget === 'speed',
+                                }"
+                                :title="ui.simTimingMode === 'timed'
+                                    ? 'Configure Timed playback speed (ns/s, us/s, ms/s, s/s, or MAX)'
+                                    : 'Configure Fast propagation speed (Δ/s, kΔ/s, MΔ/s, or MAX)'"
+                                @click.stop="toggleLabelPopover('speed')"
                             >
-                                <span>Speed</span>
-                                <select
-                                    class="tb-select"
-                                    :class="{ 'pulse-ring': pulseSimTarget === 'speed' }"
-                                    :value="ui.timedSpeed"
-                                    @change="emit('setTimedSpeed', Number($event.target.value))"
-                                >
-                                    <option v-for="p in TIMED_SPEED_PRESETS" :key="p.value" :value="p.value">
-                                        {{ p.label }}
-                                    </option>
-                                </select>
-                            </label>
-                            <label
-                                v-else
-                                class="inline-field"
-                                title="Propagation speed (use 0.5-5 Δ/s for slow-motion wave stepping)"
-                            >
-                                <span>Speed</span>
-                                <select
-                                    class="tb-select"
-                                    :class="{ 'pulse-ring': pulseSimTarget === 'speed' }"
-                                    :value="ui.simRate"
-                                    @change="emit('setSimRate', Number($event.target.value))"
-                                >
-                                    <option v-for="p in SPEED_PRESETS" :key="p.value" :value="p.value">
-                                        {{ p.label }}
-                                    </option>
-                                </select>
-                            </label>
+                                <span class="sim-pop-key">Speed</span>
+                                <span class="sim-pop-val">{{ deltaPillLabel }}</span>
+                                <span class="sim-pop-caret">▾</span>
+                            </button>
                         </div>
 
                         <div class="sep"></div>
@@ -1034,6 +940,7 @@ function handleFile(e) {
             :open-popover="openPopover"
             :popover-pos="popoverPos"
             :ui="ui"
+            :has-clock="hasClock"
             @set-xray-max-depth="(d) => emit('setXrayMaxDepth', d)"
             @toggle-xray-auto-lod="emit('toggleXrayAutoLod')"
             @set-module-label-pos="(p) => emit('setModuleLabelPos', p)"
@@ -1041,6 +948,10 @@ function handleFile(e) {
             @set-module-label-size="(v) => emit('setModuleLabelSize', v)"
             @set-comp-label-side="(s) => emit('setCompLabelSide', s)"
             @set-comp-label-size="(v) => emit('setCompLabelSize', v)"
+            @set-clock-hz="(v) => emit('setClockHz', v)"
+            @set-timed-clock-hz="(v) => emit('setTimedClockHz', v)"
+            @set-sim-rate="(v) => emit('setSimRate', v)"
+            @set-timed-speed="(v) => emit('setTimedSpeed', v)"
             @set-sim-timing-mode="(m) => emit('setSimTimingMode', m)"
             @set-global-delay="(p) => emit('setGlobalDelay', p)"
             @apply-timing-preset="(p) => emit('applyTimingPreset', p)"
@@ -1409,7 +1320,26 @@ function handleFile(e) {
         border-color: var(--border);
     }
 }
+.sim-pop-btn {
+    gap: 5px;
+    padding: 0 7px;
+}
+.sim-pop-key {
+    font-size: 11px;
+    color: var(--muted);
+}
+.sim-pop-val {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text);
+}
+.sim-pop-caret {
+    font-size: 10px;
+    color: var(--muted);
+}
 .tb-select.pulse-ring,
+.sim-pop-btn.pulse-ring,
 .split-pair.pulse-ring {
     border-radius: 5px;
     animation: clockFreqPulse 1.15s ease-out;
