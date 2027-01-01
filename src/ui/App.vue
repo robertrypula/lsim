@@ -99,27 +99,29 @@ function onDrawerBackdropUp() {
     drawerBackdropDown = false;
 }
 
-watch(
-    [activeRibbonTab, ribbonCollapsed, showSidebar, showInspector, showHints, sidebarWidth, inspectorWidth],
-    () => {
-        if (isMobile.value || ui.value?.projectLocked) return;
-        try {
-            localStorage.setItem(
-                LAYOUT_STORAGE_KEY,
-                JSON.stringify({
-                    activeRibbonTab: activeRibbonTab.value,
-                    ribbonCollapsed: ribbonCollapsed.value,
-                    showSidebar: showSidebar.value,
-                    showInspector: showInspector.value,
-                    showHints: showHints.value,
-                    sidebarWidth: sidebarWidth.value,
-                    inspectorWidth: inspectorWidth.value,
-                })
-            );
-        } catch {
-            // Ignore storage quota errors
-        }
+function persistUiLayout() {
+    if (isMobile.value || ui.value?.projectLocked) return;
+    try {
+        localStorage.setItem(
+            LAYOUT_STORAGE_KEY,
+            JSON.stringify({
+                activeRibbonTab: activeRibbonTab.value,
+                ribbonCollapsed: ribbonCollapsed.value,
+                showSidebar: showSidebar.value,
+                showInspector: showInspector.value,
+                showHints: showHints.value,
+                sidebarWidth: sidebarWidth.value,
+                inspectorWidth: inspectorWidth.value,
+            })
+        );
+    } catch {
+        // Ignore storage quota errors
     }
+}
+
+watch(
+    [activeRibbonTab, ribbonCollapsed, showSidebar, showInspector, showHints],
+    persistUiLayout
 );
 
 const tabsFade = useScrollFade(tabsRef, 'x');
@@ -405,10 +407,12 @@ function onSideResizeMove(e) {
 }
 
 function stopSideResize() {
+    const wasResizing = activeResizeSide !== null;
     activeResizeSide = null;
     document.body.style.cursor = '';
     window.removeEventListener('pointermove', onSideResizeMove);
     window.removeEventListener('pointerup', stopSideResize);
+    if (wasResizing) persistUiLayout();
 }
 
 function openCreateModal() {

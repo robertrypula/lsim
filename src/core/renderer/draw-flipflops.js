@@ -1,6 +1,7 @@
-import { transformOffset, formatScaleMultiplier } from '../geometry.js';
+import { transformOffset } from '../geometry.js';
 import { COLOR_ACCENT, COLOR_WARN, getPointNetColor } from './shared.js';
-import { drawUprightText, drawVisualText, resolveLabelSizeUnits, drawModuleLabel } from './labels.js';
+import { drawUprightText } from './labels.js';
+import { drawSymbolChrome, drawPinDots } from './symbol-chrome.js';
 
 const FF_BADGES = {
     sr: 'SR',
@@ -55,11 +56,6 @@ export function drawFlipFlopSymbol(ctx, comp, mod, metrics, opts) {
         xrayAutoLod,
         isSelected,
         isEmulated,
-        effectiveShowLabel,
-        effectiveShowScaleTag,
-        moduleLabelPos,
-        moduleLabelPlacement,
-        moduleLabelSize,
         sx,
         sy,
     } = opts;
@@ -202,64 +198,24 @@ export function drawFlipFlopSymbol(ctx, comp, mod, metrics, opts) {
             drawUprightText(ctx, badge, (bodyL + bodyR) / 2, (bodyTop + bodyBot) / 2, sx, sy, 'center', 'middle');
         }
 
-        // Module label (matches draw-gates.js Auto-top & inside/outside placement behavior)
-        let labelDrawnInfo = null;
-        if (effectiveShowLabel) {
-            const customLabel = (comp.props?.label || '').trim();
-            const title = customLabel || mod.name;
-            const effPos = (comp.labelPos && comp.labelPos !== 'inherit') ? comp.labelPos : moduleLabelPos;
-            const effPlace = (comp.labelPlacement && comp.labelPlacement !== 'inherit') ? comp.labelPlacement : moduleLabelPlacement;
-            const fontPx = Math.max(7, Math.round(resolveLabelSizeUnits(comp, moduleLabelSize) * gs));
-            labelDrawnInfo = drawModuleLabel(ctx, title, bw, bh, effPos, effPlace, fontPx, gs, sx, sy, true, isEmulated);
-        }
-
-        // Corner scale tag (only shown when resized away from default scale, matching draw-gates.js)
-        if (effectiveShowScaleTag && metrics.shift !== mod.defaultScaleShift && bw >= 28 && bh >= 18) {
-            const scaleText = formatScaleMultiplier(metrics.scale);
-            const tagFont = Math.max(7, Math.min(10, Math.round(gs * 0.9)));
-            ctx.fillStyle = 'rgba(148, 163, 184, 0.78)';
-            ctx.font = `600 ${tagFont}px monospace`;
-            const labelBlocksBottomRight =
-                labelDrawnInfo &&
-                labelDrawnInfo.effPos === 'bottom-right' &&
-                !labelDrawnInfo.isOutside;
-            const vLeft = sx === -1 ? bodyR : bodyL;
-            const vRight = sx === -1 ? bodyL : bodyR;
-            const vBottom = sy === -1 ? bodyTop : bodyBot;
-            const tagX = labelBlocksBottomRight ? vLeft + 4 * sx : vRight - 4 * sx;
-            const tagY = vBottom - 3 * sy;
-            const tagAlign = labelBlocksBottomRight ? 'left' : 'right';
-            drawVisualText(ctx, scaleText, tagX, tagY, sx, sy, tagAlign, 'bottom');
-        }
-
-        if (isEmulated && bodyH >= 42) {
-            ctx.fillStyle = '#c4b5fd';
-            ctx.font = `bold ${Math.max(7, Math.round(gs * 0.85))}px monospace`;
-            drawUprightText(ctx, 'EMU', (bodyL + bodyR) / 2, bodyBot - 8 * sy, sx, sy, 'center', 'middle');
-        }
-
-        if (metrics.hasPinCollision) {
-            ctx.fillStyle = COLOR_WARN;
-            ctx.font = 'bold 10px sans-serif';
-            drawUprightText(ctx, '! Pin overlap', bw / 2, sy === -1 ? 3 : bh - 3, sx, sy, 'center', sy === -1 ? 'top' : 'bottom');
-        }
     }
 
-    // 5. Pin terminal dots
-    if (!xrayAutoLod || effectiveGridPx >= 2.2) {
-        const drawPinStroke = !xrayAutoLod || effectiveGridPx >= 4;
-        const dotR = Math.max(2.0, Math.min(3.0, gs * 0.36));
-        for (let i = 0; i < metrics.pins.length; i++) {
-            const pin = metrics.pins[i];
-            ctx.fillStyle = pinColors[i];
-            ctx.beginPath();
-            ctx.arc(pin.dx * gs, pin.dy * gs, dotR, 0, Math.PI * 2);
-            ctx.fill();
-            if (drawPinStroke) {
-                ctx.strokeStyle = '#0f172a';
-                ctx.lineWidth = 1.0;
-                ctx.stroke();
-            }
-        }
-    }
+    // 5. Shared Module Label, Scale Tag, EMU indicator & Pin-Overlap Warning
+    drawSymbolChrome(ctx, comp, mod, metrics, opts, {
+        tagLeft: bodyL,
+        tagRight: bodyR,
+        tagTop: bodyTop,
+        tagBottom: bodyBot,
+        tagPadX: 4,
+        tagPadY: 3,
+        tagMinW: 28,
+        tagMinH: 18,
+        tagFontRatio: 0.9,
+        tagColor: 'rgba(148, 163, 184, 0.78)',
+        showEmuTag: true,
+    });
+
+    // 6. Pin terminal dots
+    const dotR = Math.max(2.0, Math.min(3.0, gs * 0.36));
+    drawPinDots(ctx, metrics.pins, pinColors, gs, effectiveGridPx, xrayAutoLod, dotR);
 }

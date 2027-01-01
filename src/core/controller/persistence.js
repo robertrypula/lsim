@@ -211,11 +211,13 @@ export const persistenceMethods = {
         }
         if (typeof s.showScaleTags === 'boolean') this.showScaleTags = s.showScaleTags;
         if (['off', 'conduction', 'pulse'].includes(s.transistorFx)) this.transistorFx = s.transistorFx;
-        if (typeof s.projectLocked === 'boolean' && !this.embedMode) {
-            this.projectLocked = s.projectLocked;
+        if (!this.embedMode) {
+            this.projectLocked = typeof s.projectLocked === 'boolean' ? s.projectLocked : false;
             if (this.projectLocked) {
                 this.tool = 'hand';
                 this.placeModuleId = null;
+            } else if (this.tool === 'hand') {
+                this.tool = 'select';
             }
         }
         if (s.activeModuleId && resolveModuleDef(this.project, s.activeModuleId, STANDARD_MODULES)) {
@@ -305,6 +307,7 @@ export const persistenceMethods = {
     },
 
     newBlankProject() {
+        if (this.projectLocked) return;
         this._pushUndo(this._snapshot());
         this.project = createBlankProject();
         this.activeModuleId = this.project.rootModuleId;
@@ -320,6 +323,7 @@ export const persistenceMethods = {
     },
 
     resetDemoProject() {
+        if (this.projectLocked) return;
         this._pushUndo(this._snapshot());
         this.project = createStarterProject();
         this.activeModuleId = this.project.rootModuleId;
@@ -339,6 +343,7 @@ export const persistenceMethods = {
     },
 
     importProjectJson(jsonText) {
+        if (this.projectLocked) return;
         const parsed = JSON.parse(jsonText);
         const bundle = this._extractProjectBundle(parsed);
         if (!bundle) {

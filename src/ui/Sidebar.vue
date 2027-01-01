@@ -328,7 +328,7 @@ defineExpose({ focusSearch });
                             <div class="section-head sub-head">
                                 <button class="section-toggle grow" @click="toggleSection(g.id)">
                                     <span class="chevron">{{ isSectionOpen(g.id) ? '▾' : '▸' }}</span>
-                                    <span class="sub-swatch" :class="`dot-${g.id}`" aria-hidden="true"></span>
+                                    <span class="sub-swatch" :class="`swatch-${g.id}`" aria-hidden="true"></span>
                                     <span class="section-title">{{ g.title }}</span>
                                     <span class="section-count">{{ g.items.length }}</span>
                                 </button>
@@ -443,7 +443,7 @@ defineExpose({ focusSearch });
                             <div class="section-head sub-head">
                                 <button class="section-toggle grow" @click="toggleSection('logicGates')">
                                     <span class="chevron">{{ isSectionOpen('logicGates') ? '▾' : '▸' }}</span>
-                                    <span class="sub-swatch dot-gate" aria-hidden="true"></span>
+                                    <span class="sub-swatch swatch-gate" aria-hidden="true"></span>
                                     <span class="section-title">Logic Gates</span>
                                     <span class="section-count">{{ filteredLogicGates.length }}</span>
                                 </button>
@@ -519,7 +519,7 @@ defineExpose({ focusSearch });
                             <div class="section-head sub-head">
                                 <button class="section-toggle grow" @click="toggleSection('flipFlops')">
                                     <span class="chevron">{{ isSectionOpen('flipFlops') ? '▾' : '▸' }}</span>
-                                    <span class="sub-swatch dot-ff" aria-hidden="true"></span>
+                                    <span class="sub-swatch swatch-ff" aria-hidden="true"></span>
                                     <span class="section-title">Bistables</span>
                                     <span class="section-count">{{ filteredFlipFlops.length }}</span>
                                 </button>
@@ -595,7 +595,7 @@ defineExpose({ focusSearch });
                             <div class="section-head sub-head">
                                 <button class="section-toggle grow" @click="toggleSection('standardIcs')">
                                     <span class="chevron">{{ isSectionOpen('standardIcs') ? '▾' : '▸' }}</span>
-                                    <span class="sub-swatch dot-std" aria-hidden="true"></span>
+                                    <span class="sub-swatch swatch-std" aria-hidden="true"></span>
                                     <span class="section-title">Standard ICs</span>
                                     <span class="section-count">{{ filteredStandardIcs.length }}</span>
                                 </button>
@@ -856,28 +856,28 @@ defineExpose({ focusSearch });
 .section-head:hover .sub-swatch {
     opacity: 0.95;
 }
-.dot-logic {
+.swatch-logic {
     background: #4ade80;
 }
-.dot-inputs {
+.swatch-inputs {
     background: #38bdf8;
 }
-.dot-outputs {
+.swatch-outputs {
     background: #34d399;
 }
-.dot-mem {
+.swatch-mem {
     background: #c4b5fd;
 }
-.dot-schematic {
+.swatch-schematic {
     background: #fde68a;
 }
-.dot-gate {
+.swatch-gate {
     background: #7dd3fc;
 }
-.dot-ff {
+.swatch-ff {
     background: #a5b4fc;
 }
-.dot-std {
+.swatch-std {
     background: #38bdf8;
 }
 .section-body {

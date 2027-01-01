@@ -295,10 +295,6 @@ export class SimulatorController {
         this._emitUi();
     }
 
-    toggleProjectLocked() {
-        this.setProjectLocked(!this.projectLocked);
-    }
-
     toggleLockedXRay() {
         const next = !(this.showInternals || this.showFlipFlopInternals || this.showGateInternals);
         this.showInternals = next;

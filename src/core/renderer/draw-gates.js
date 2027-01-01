@@ -1,6 +1,6 @@
-import { transformOffset, formatScaleMultiplier } from '../geometry.js';
+import { transformOffset } from '../geometry.js';
 import { COLOR_ACCENT, COLOR_WARN, getPointNetColor } from './shared.js';
-import { drawUprightText, drawVisualText, resolveLabelSizeUnits, drawModuleLabel } from './labels.js';
+import { drawSymbolChrome, drawPinDots } from './symbol-chrome.js';
 
 /**
  * Draws an IEEE Std 91/91a-1991 distinctive-shape logic gate inside [0, bw] x [0, bh].
@@ -16,13 +16,6 @@ export function drawDistinctiveGate(ctx, comp, mod, metrics, opts) {
         xrayAutoLod,
         isSelected,
         isEmulated,
-        effectiveShowLabel,
-        effectiveShowScaleTag,
-        moduleLabelPos,
-        moduleLabelPlacement,
-        moduleLabelSize,
-        sx,
-        sy,
     } = opts;
 
     const bw = metrics.width * gs;
@@ -218,64 +211,13 @@ export function drawDistinctiveGate(ctx, comp, mod, metrics, opts) {
         ctx.stroke();
     }
 
-    // 6. Optional Label, Scale Tag, and Emulation indicator
-    if (effectiveGridPx >= 3) {
-        let labelDrawnInfo = null;
-        if (effectiveShowLabel) {
-            const customLabel = (comp.props?.label || '').trim();
-            const title = customLabel || mod.name;
-            const effPos = (comp.labelPos && comp.labelPos !== 'inherit') ? comp.labelPos : moduleLabelPos;
-            const effPlace = (comp.labelPlacement && comp.labelPlacement !== 'inherit') ? comp.labelPlacement : moduleLabelPlacement;
-            const fontPx = Math.max(7, Math.round(resolveLabelSizeUnits(comp, moduleLabelSize) * gs));
-            // In Auto mode on a distinctive symbol, place label cleanly outside top (like X-Ray) so it never clutters the symbol body
-            labelDrawnInfo = drawModuleLabel(ctx, title, bw, bh, effPos, effPlace, fontPx, gs, sx, sy, true, isEmulated);
-        }
-
-        if (effectiveShowScaleTag && metrics.shift !== mod.defaultScaleShift && bw >= 22 && bh >= 16) {
-            const scaleText = formatScaleMultiplier(metrics.scale);
-            const tagFont = Math.max(7, Math.min(10, Math.round(gs * 0.85)));
-            ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
-            ctx.font = `600 ${tagFont}px monospace`;
-            const labelBlocksBottomRight =
-                labelDrawnInfo &&
-                labelDrawnInfo.effPos === 'bottom-right' &&
-                !labelDrawnInfo.isOutside;
-            const vLeft = sx === -1 ? bw : 0;
-            const vRight = sx === -1 ? 0 : bw;
-            const vBottom = sy === -1 ? 0 : bh;
-            const tagX = labelBlocksBottomRight ? vLeft + 2 * sx : vRight - 2 * sx;
-            const tagY = vBottom - 1 * sy;
-            const tagAlign = labelBlocksBottomRight ? 'left' : 'right';
-            drawVisualText(ctx, scaleText, tagX, tagY, sx, sy, tagAlign, 'bottom');
-        }
-
-        if (metrics.hasPinCollision) {
-            ctx.fillStyle = COLOR_WARN;
-            ctx.font = 'bold 10px sans-serif';
-            drawUprightText(ctx, '! Pin overlap', bw / 2, sy === -1 ? 3 : bh - 3, sx, sy, 'center', sy === -1 ? 'top' : 'bottom');
-        }
-    }
+    // 6. Optional Label, Scale Tag, and Pin-Overlap Warning
+    drawSymbolChrome(ctx, comp, mod, metrics, opts);
 
     // 7. Pin terminal dots (reusing already-resolved pin colors)
-    if (!xrayAutoLod || effectiveGridPx >= 2.2) {
-        const drawPinStroke = !xrayAutoLod || effectiveGridPx >= 4;
-        const dotR = Math.max(1.8, Math.min(2.8, gs * 0.34));
-        const drawDot = (pin, color) => {
-            ctx.fillStyle = color;
-            ctx.beginPath();
-            ctx.arc(pin.dx * gs, pin.dy * gs, dotR, 0, Math.PI * 2);
-            ctx.fill();
-            if (drawPinStroke) {
-                ctx.strokeStyle = '#0f172a';
-                ctx.lineWidth = 1.0;
-                ctx.stroke();
-            }
-        };
-        for (let i = 0; i < inputPins.length; i++) {
-            drawDot(inputPins[i], inputColors[i]);
-        }
-        if (outputPin) {
-            drawDot(outputPin, outColor);
-        }
+    const dotR = Math.max(1.8, Math.min(2.8, gs * 0.34));
+    drawPinDots(ctx, inputPins, inputColors, gs, effectiveGridPx, xrayAutoLod, dotR);
+    if (outputPin) {
+        drawPinDots(ctx, [outputPin], [outColor], gs, effectiveGridPx, xrayAutoLod, dotR);
     }
 }

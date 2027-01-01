@@ -340,10 +340,6 @@ function stepModuleScale(dir) {
     font-family: monospace;
     font-size: 12px;
 }
-.tiny-hint {
-    font-size: 10.5px;
-    color: var(--muted);
-}
 .duo-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;

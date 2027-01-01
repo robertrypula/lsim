@@ -1744,10 +1744,6 @@ function handleFile(e) {
     cursor: pointer;
     transition: background 0.12s, border-color 0.12s, color 0.12s;
 }
-.delta-glyph {
-    font-size: 10.5px;
-    line-height: 1;
-}
 .sim-pill.sim-live {
     background: rgba(34, 197, 94, 0.16);
     border: 1px solid rgba(34, 197, 94, 0.55);
@@ -1857,7 +1853,7 @@ function handleFile(e) {
     .tab-row-wrap {
         height: 32px;
     }
-    .ribbon-strip-wrap {
+    .strip-wrap {
         height: 38px;
     }
     .rtab {

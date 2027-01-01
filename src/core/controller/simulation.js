@@ -72,10 +72,6 @@ export const simulationMethods = {
         this._emitMemorySnapshot();
     },
 
-    tickClocks() {
-        this.stepHalfClock();
-    },
-
     setTimedSpeed(val) {
         const n = Number(val);
         if (!Number.isFinite(n)) return;

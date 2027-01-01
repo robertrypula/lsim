@@ -2,6 +2,24 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.55] - 2027-01-01
+
+### Fixed
+- **Mobile Ribbon Strip Height Selector (`src/ui/Toolbar.vue`):**
+  - Fixed the no-op `.ribbon-strip-wrap` selector inside `@media (max-width: 640px)` to target `.strip-wrap` so the mobile ribbon strip height applies as intended.
+- **Eliminated `localStorage` Write Spam During Panel Resizing (`src/ui/App.vue`):**
+  - Removed `sidebarWidth` and `inspectorWidth` from the synchronous layout `watch()` and persisted panel widths once on pointer release in `stopSideResize()`, eliminating per-pixel JSON serialization overhead while dragging panel edges.
+- **Lock-Mode Guards on Project Reset & Import (`src/core/controller/persistence.js`):**
+  - Guarded `newBlankProject()`, `resetDemoProject()`, and `importProjectJson()` when `projectLocked` is active, and normalized `projectLocked` when importing older JSON files that omit the flag.
+
+### Changed
+- **Shared Symbol Chrome Renderer (`src/core/renderer/symbol-chrome.js`, `src/core/renderer/draw-gates.js`, `src/core/renderer/draw-flipflops.js`):**
+  - Extracted duplicated module-label, resized scale-tag, pin-overlap warning, and terminal pin-dot rendering into shared `drawSymbolChrome()` and `drawPinDots()` helpers so Logic Gates and Bistables stay visually synchronized.
+- **Dead Code & Stale CSS Cleanup (`src/core/controller/simulation.js`, `src/core/controller/index.js`, `src/ui/InspectorModulePanel.vue`, `src/ui/Toolbar.vue`, `src/ui/Sidebar.vue`):**
+  - Removed unused controller methods (`tickClocks()`, `toggleProjectLocked()`), unused CSS rules (`.tiny-hint`, `.delta-glyph`), and renamed leftover `.dot-*` swatch classes in `Sidebar.vue` to `.swatch-*`.
+
+---
+
 ## [0.10.54] - 2027-01-01
 
 ### Changed
