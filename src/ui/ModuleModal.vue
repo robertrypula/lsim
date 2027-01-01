@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { EMULATORS, listEmulatorGroups } from '../ics/index.js';
 import {
     MIN_MODULE_SCALE_SHIFT,
@@ -82,6 +82,22 @@ function requestDelete() {
     }
     emit('delete', { id: props.moduleData.id, force: true });
 }
+
+function handleKeyDown(e) {
+    if (props.open && e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        emit('close');
+    }
+}
+
+onMounted(() => {
+    window.addEventListener('keydown', handleKeyDown, true);
+});
+
+onBeforeUnmount(() => {
+    window.removeEventListener('keydown', handleKeyDown, true);
+});
 </script>
 
 <template>
@@ -238,6 +254,9 @@ function requestDelete() {
 }
 .modal {
     width: 420px;
+    max-width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
     background: var(--panel);
     border: 1px solid var(--border);
     border-radius: 8px;

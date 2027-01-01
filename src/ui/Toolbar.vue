@@ -241,6 +241,22 @@ onBeforeUnmount(() => {
     if (pulseTimer) clearTimeout(pulseTimer);
 });
 
+function executeCollapsedStep() {
+    if (props.stepMode === 'half-clock' && hasClock.value) {
+        controller.stepHalfClock();
+    } else if (props.stepMode === 'full-clock' && hasClock.value) {
+        controller.stepFullClock();
+    } else {
+        controller.stepDelta();
+    }
+}
+
+const collapsedStepTitle = computed(() => {
+    if (props.stepMode === 'half-clock' && hasClock.value) return 'Step Half Clock (0.5 clk)';
+    if (props.stepMode === 'full-clock' && hasClock.value) return 'Step Full Clock (1 clk)';
+    return 'Step 1 Delta Cycle';
+});
+
 function triggerImport() {
     fileInput.value?.click();
 }
@@ -312,6 +328,29 @@ function handleFile(e) {
                             <path d="M9.5 4L12 6.5L9.5 9" />
                         </svg>
                     </button>
+                    <template v-if="ribbonCollapsed">
+                        <span class="top-mini-sep" aria-hidden="true"></span>
+                        <button
+                            class="btn history-btn collapsed-run-btn"
+                            :class="ui.running ? 'is-running' : 'primary'"
+                            :title="ui.running ? 'Pause simulation' : 'Run simulation'"
+                            :aria-label="ui.running ? 'Pause simulation' : 'Run simulation'"
+                            @click="controller.toggleRun()"
+                        >
+                            <span class="collapsed-play-glyph">{{ ui.running ? '❚❚' : '▶' }}</span>
+                        </button>
+                        <button
+                            class="btn history-btn collapsed-step-btn"
+                            :title="collapsedStepTitle"
+                            :aria-label="collapsedStepTitle"
+                            @click="executeCollapsedStep"
+                        >
+                            <svg class="collapsed-step-icon" viewBox="0 0 14 14" width="11" height="11" fill="currentColor" aria-hidden="true">
+                                <rect x="1.5" y="2.5" width="2" height="9" rx="0.6" />
+                                <polygon points="5.2,2.5 12.5,7 5.2,11.5" />
+                            </svg>
+                        </button>
+                    </template>
                 </div>
             </div>
 
@@ -1117,6 +1156,30 @@ function handleFile(e) {
     height: 22px;
     padding: 0;
     background: rgba(30, 41, 59, 0.85);
+}
+.top-mini-sep {
+    width: 1px;
+    height: 14px;
+    background: rgba(71, 85, 105, 0.72);
+    margin: 0 2px;
+}
+.collapsed-run-btn.primary {
+    background: rgba(56, 189, 248, 0.22);
+    border-color: rgba(56, 189, 248, 0.65);
+    color: #e0f2fe;
+}
+.collapsed-run-btn.is-running {
+    background: rgba(245, 158, 11, 0.2);
+    border-color: rgba(245, 158, 11, 0.62);
+    color: #fde68a;
+}
+.collapsed-play-glyph {
+    font-size: 9px;
+    line-height: 1;
+}
+.collapsed-step-icon {
+    color: #22c55e;
+    display: block;
 }
 .tool-icon {
     flex-shrink: 0;

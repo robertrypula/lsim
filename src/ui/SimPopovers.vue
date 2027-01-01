@@ -509,6 +509,7 @@ defineExpose({ containsTarget });
                         <input
                             class="pop-num-input"
                             type="number"
+                            inputmode="numeric"
                             min="0"
                             max="10000"
                             :disabled="!isTimedMode"
@@ -525,6 +526,7 @@ defineExpose({ containsTarget });
                         <input
                             class="pop-num-input"
                             type="number"
+                            inputmode="numeric"
                             min="0"
                             max="10000"
                             :disabled="!isTimedMode"
@@ -545,6 +547,7 @@ defineExpose({ containsTarget });
                         <input
                             class="pop-num-input"
                             type="number"
+                            inputmode="numeric"
                             min="0"
                             max="10000"
                             :disabled="!isTimedMode"
@@ -561,6 +564,7 @@ defineExpose({ containsTarget });
                         <input
                             class="pop-num-input"
                             type="number"
+                            inputmode="numeric"
                             min="0"
                             max="10000"
                             :disabled="!isTimedMode"

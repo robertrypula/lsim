@@ -559,6 +559,7 @@ function handleImport(text) {
                     <div
                         v-if="!showInspector && !ui.isReadOnlyView && ui.selectionSummary.total > 0"
                         class="canvas-float-bar selection-float"
+                        :class="{ 'netlify-lift': netlifyDeploy }"
                     >
                         <button
                             v-if="ui.selectionSummary.components > 0"
@@ -1041,7 +1042,8 @@ function handleImport(text) {
 }
 
 @media (max-width: 768px), (hover: none) and (pointer: coarse) {
-    .hints-float {
+    .hints-float,
+    .selection-float kbd {
         display: none;
     }
 }
@@ -1055,10 +1057,14 @@ function handleImport(text) {
         bottom: 54px;
     }
     .selection-float {
-        top: 8px;
+        top: auto;
+        bottom: 50px;
         max-width: calc(100% - 16px);
         flex-wrap: wrap;
         justify-content: center;
+    }
+    .selection-float.netlify-lift {
+        bottom: 96px;
     }
     .float-btn {
         height: 28px;

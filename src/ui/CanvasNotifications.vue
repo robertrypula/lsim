@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch } from 'vue';
+import { ref, watch, onBeforeUnmount } from 'vue';
 
 const props = defineProps({
     statusMessage: { type: String, default: '' },
@@ -8,7 +8,37 @@ const props = defineProps({
 
 const emit = defineEmits(['dismissStatus']);
 
+const AUTO_DISMISS_MS = 4000;
 const ercCollapsed = ref(false);
+let dismissTimer = null;
+
+function isStickyStatus(msg) {
+    return /^(Import failed|Blocked:|Cannot delete|Error)/i.test(String(msg || '').trim());
+}
+
+function clearDismissTimer() {
+    if (dismissTimer !== null) {
+        clearTimeout(dismissTimer);
+        dismissTimer = null;
+    }
+}
+
+function scheduleDismiss(msg) {
+    clearDismissTimer();
+    if (!msg || isStickyStatus(msg)) return;
+    dismissTimer = setTimeout(() => {
+        dismissTimer = null;
+        emit('dismissStatus');
+    }, AUTO_DISMISS_MS);
+}
+
+watch(
+    () => props.statusMessage,
+    (msg) => {
+        scheduleDismiss(msg);
+    },
+    { immediate: true }
+);
 
 watch(
     () => props.ercErrors.length,
@@ -18,6 +48,10 @@ watch(
         }
     }
 );
+
+onBeforeUnmount(() => {
+    clearDismissTimer();
+});
 </script>
 
 <template>
@@ -51,7 +85,12 @@ watch(
         </div>
 
         <!-- Yellow Status Notification Toast -->
-        <div v-if="statusMessage" class="notif-card status-card">
+        <div
+            v-if="statusMessage"
+            class="notif-card status-card"
+            @pointerenter="clearDismissTimer"
+            @pointerleave="scheduleDismiss(statusMessage)"
+        >
             <svg class="notif-icon status-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="8" cy="8" r="6" />
                 <line x1="8" y1="5.2" x2="8" y2="8.4" />

@@ -2,6 +2,24 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.46] - 2027-01-01
+
+### Fixed
+- **Mobile Modal Overflow & Escape Key (`src/ui/ModuleModal.vue`):**
+  - Constrained `.modal` to `max-width: calc(100vw - 24px)` and `max-height: calc(100dvh - 24px)` with internal vertical scrolling so long module settings (emulator card + usage + delete warning) never clip on phone viewports.
+  - Added a capture-phase `Escape` key listener while open so pressing `Escape` dismisses the modal without clearing the canvas selection behind it.
+- **Mobile Floating Selection Bar & Numeric Keypads (`src/ui/App.vue`, `src/ui/SimPopovers.vue`, `src/ui/InspectorPrimitivePanel.vue`):**
+  - Hid `<kbd>` shortcut badges inside `.selection-float` on touch / narrow screens and anchored `.selection-float` above the bottom Zoom HUD on `<= 640px` viewports so it never collides with top-right ERC/status notifications or the Zoom bar.
+  - Added `inputmode="numeric"` to all 6 propagation-delay `<input type="number">` fields in `SimPopovers.vue` and `InspectorPrimitivePanel.vue`.
+
+### Changed
+- **Auto-Dismissing Informational Toasts (`src/ui/CanvasNotifications.vue`):**
+  - Automatically dismisses routine informational status messages after 4 seconds (pausing on pointer hover) while keeping warning/error notices (`Import failed`, `Blocked`, `Cannot delete`) sticky until dismissed.
+- **Collapsed Ribbon Quick Run & Step (`src/ui/Toolbar.vue`):**
+  - Surfaced compact `Run/Pause` and `Step` buttons in the top deck bar whenever the ribbon is collapsed so simulation playback and stepping remain one click away in compact mode.
+
+---
+
 ## [0.10.45] - 2027-01-01
 
 ### Changed

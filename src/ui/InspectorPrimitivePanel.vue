@@ -576,6 +576,7 @@ function resetDims() {
                 <input
                     class="step-num-input"
                     type="number"
+                    inputmode="numeric"
                     min="0"
                     max="10000"
                     :disabled="ui.simTimingMode !== 'timed'"
@@ -597,6 +598,7 @@ function resetDims() {
                 <input
                     class="step-num-input"
                     type="number"
+                    inputmode="numeric"
                     min="0"
                     max="10000"
                     :disabled="ui.simTimingMode !== 'timed'"
