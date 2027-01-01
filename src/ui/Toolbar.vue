@@ -986,106 +986,8 @@ function handleFile(e) {
                         </div>
                     </template>
 
-                    <!-- VIEW TAB -->
+                    <!-- VIEW TAB (Target-first display controls ordered bottom-up: Gates -> Bistables -> Modules -> Inputs) -->
                     <template v-else-if="activeTab === 'view'">
-                        <div class="rgroup">
-                            <span class="rgroup-lbl">X-Ray</span>
-                            <div ref="xrayModSplitRef" class="split-pair">
-                                <button
-                                    class="btn rbtn pair-left"
-                                    :class="{ active: ui.showInternals }"
-                                    title="Show internal DTL schematics inside submodules (overridable per module)"
-                                    @click="controller.toggleShowInternals()"
-                                >
-                                    Modules
-                                </button>
-                                <button
-                                    class="btn rbtn pair-mid"
-                                    :class="{ active: ui.showInternals && ui.showModuleBg }"
-                                    :disabled="!ui.showInternals"
-                                    title="Background fill inside X-Rayed submodules (active when Modules X-Ray is on)"
-                                    @click="controller.toggleShowModuleBg()"
-                                >
-                                    BG
-                                </button>
-                                <button
-                                    class="btn rbtn pair-caret"
-                                    :class="{
-                                        active: openPopover === 'xrayModules',
-                                        'has-cap': ui.xrayMaxDepth > 0 || !ui.xrayAutoLod,
-                                    }"
-                                    :title="`Module X-Ray depth (${ui.xrayMaxDepth === 0 ? 'All' : ui.xrayMaxDepth}) & Auto LOD (${ui.xrayAutoLod ? 'On' : 'Off'})`"
-                                    aria-label="Module X-Ray depth and LOD settings"
-                                    @click.stop="toggleLabelPopover('xrayModules')"
-                                >
-                                    ▾
-                                </button>
-                            </div>
-
-                            <div class="split-pair">
-                                <button
-                                    class="btn rbtn pair-left"
-                                    :class="{ active: ui.showSwitchInternals }"
-                                    title="Show internal schematics inside switches, push buttons, and clocks (overridable per input)"
-                                    @click="controller.toggleShowSwitchInternals()"
-                                >
-                                    Inputs
-                                </button>
-                                <button
-                                    class="btn rbtn pair-right"
-                                    :class="{ active: ui.showSwitchInternals && ui.showInputBg }"
-                                    :disabled="!ui.showSwitchInternals"
-                                    title="Background fill inside X-Rayed inputs (active when Inputs X-Ray is on)"
-                                    @click="controller.toggleShowInputBg()"
-                                >
-                                    BG
-                                </button>
-                            </div>
-                        </div>
-
-                        <div class="sep"></div>
-
-                        <div class="rgroup">
-                            <span class="rgroup-lbl">Flip-Flops</span>
-                            <div class="split-pair">
-                                <button
-                                    class="btn rbtn pair-left"
-                                    :class="{ active: !ui.showFlipFlopInternals && ui.showFlipFlopSymbols }"
-                                    title="Render built-in latches & flip-flops as standard schematic symbols (overridable per instance)"
-                                    @click="controller.setFlipFlopDisplayMode('symbol')"
-                                >
-                                    Symbol
-                                </button>
-                                <button
-                                    class="btn rbtn pair-mid"
-                                    :class="{ active: !ui.showFlipFlopInternals && !ui.showFlipFlopSymbols }"
-                                    title="Render built-in latches & flip-flops as standard module boxes (overridable per instance)"
-                                    @click="controller.setFlipFlopDisplayMode('box')"
-                                >
-                                    Box
-                                </button>
-                                <button
-                                    class="btn rbtn pair-mid"
-                                    :class="{ active: ui.showFlipFlopInternals }"
-                                    title="X-Ray built-in latches & flip-flops to inspect their internal gate schematics (overridable per instance)"
-                                    @click="controller.setFlipFlopDisplayMode('xray')"
-                                >
-                                    X-Ray
-                                </button>
-                                <button
-                                    class="btn rbtn pair-right"
-                                    :class="{ active: ui.showFlipFlopInternals && ui.showFlipFlopBg }"
-                                    :disabled="!ui.showFlipFlopInternals"
-                                    title="Background fill inside X-Rayed latches & flip-flops (active when Flip-Flops X-Ray is on)"
-                                    @click="controller.toggleShowFlipFlopBg()"
-                                >
-                                    BG
-                                </button>
-                            </div>
-                        </div>
-
-                        <div class="sep"></div>
-
                         <div class="rgroup">
                             <span class="rgroup-lbl">Gates</span>
                             <div class="split-pair">
@@ -1119,6 +1021,125 @@ function handleFile(e) {
                                     :disabled="!ui.showGateInternals"
                                     title="Background fill inside X-Rayed logic gates (active when Gates X-Ray is on)"
                                     @click="controller.toggleShowGateBg()"
+                                >
+                                    BG
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="sep"></div>
+
+                        <div class="rgroup">
+                            <span class="rgroup-lbl">Bistables</span>
+                            <div class="split-pair">
+                                <button
+                                    class="btn rbtn pair-left"
+                                    :class="{ active: !ui.showFlipFlopInternals && ui.showFlipFlopSymbols }"
+                                    title="Render built-in bistables (latches & flip-flops) as standard schematic symbols (overridable per instance)"
+                                    @click="controller.setFlipFlopDisplayMode('symbol')"
+                                >
+                                    Symbol
+                                </button>
+                                <button
+                                    class="btn rbtn pair-mid"
+                                    :class="{ active: !ui.showFlipFlopInternals && !ui.showFlipFlopSymbols }"
+                                    title="Render built-in bistables (latches & flip-flops) as standard module boxes (overridable per instance)"
+                                    @click="controller.setFlipFlopDisplayMode('box')"
+                                >
+                                    Box
+                                </button>
+                                <button
+                                    class="btn rbtn pair-mid"
+                                    :class="{ active: ui.showFlipFlopInternals }"
+                                    title="X-Ray built-in bistables (latches & flip-flops) to inspect their internal gate schematics (overridable per instance)"
+                                    @click="controller.setFlipFlopDisplayMode('xray')"
+                                >
+                                    X-Ray
+                                </button>
+                                <button
+                                    class="btn rbtn pair-right"
+                                    :class="{ active: ui.showFlipFlopInternals && ui.showFlipFlopBg }"
+                                    :disabled="!ui.showFlipFlopInternals"
+                                    title="Background fill inside X-Rayed bistables (active when Bistables X-Ray is on)"
+                                    @click="controller.toggleShowFlipFlopBg()"
+                                >
+                                    BG
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="sep"></div>
+
+                        <div class="rgroup">
+                            <span class="rgroup-lbl">Modules</span>
+                            <div ref="xrayModSplitRef" class="split-pair">
+                                <button
+                                    class="btn rbtn pair-left"
+                                    :class="{ active: !ui.showInternals }"
+                                    title="Render custom modules & Standard ICs as clean boxes (overridable per module)"
+                                    @click="controller.setModuleDisplayMode('box')"
+                                >
+                                    Box
+                                </button>
+                                <button
+                                    class="btn rbtn pair-mid"
+                                    :class="{ active: ui.showInternals }"
+                                    title="X-Ray custom modules & Standard ICs to inspect internals live (overridable per module)"
+                                    @click="controller.setModuleDisplayMode('xray')"
+                                >
+                                    X-Ray
+                                </button>
+                                <button
+                                    class="btn rbtn pair-mid"
+                                    :class="{ active: ui.showInternals && ui.showModuleBg }"
+                                    :disabled="!ui.showInternals"
+                                    title="Background fill inside X-Rayed modules (active when Modules X-Ray is on)"
+                                    @click="controller.toggleShowModuleBg()"
+                                >
+                                    BG
+                                </button>
+                                <button
+                                    class="btn rbtn pair-caret"
+                                    :class="{
+                                        active: openPopover === 'xrayModules',
+                                        'has-cap': ui.xrayMaxDepth > 0 || !ui.xrayAutoLod,
+                                    }"
+                                    :title="`Module X-Ray depth (${ui.xrayMaxDepth === 0 ? 'All' : ui.xrayMaxDepth}) & Auto LOD (${ui.xrayAutoLod ? 'On' : 'Off'})`"
+                                    aria-label="Module X-Ray depth and LOD settings"
+                                    @click.stop="toggleLabelPopover('xrayModules')"
+                                >
+                                    ▾
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="sep"></div>
+
+                        <div class="rgroup">
+                            <span class="rgroup-lbl">Inputs</span>
+                            <div class="split-pair">
+                                <button
+                                    class="btn rbtn pair-left"
+                                    :class="{ active: !ui.showSwitchInternals }"
+                                    title="Render switches, push buttons, and clocks as compact interactive controls (overridable per input)"
+                                    @click="controller.setInputDisplayMode('symbol')"
+                                >
+                                    Symbol
+                                </button>
+                                <button
+                                    class="btn rbtn pair-mid"
+                                    :class="{ active: ui.showSwitchInternals }"
+                                    title="X-Ray switches, push buttons, and clocks to inspect their pull-up & ground schematic (overridable per input)"
+                                    @click="controller.setInputDisplayMode('xray')"
+                                >
+                                    X-Ray
+                                </button>
+                                <button
+                                    class="btn rbtn pair-right"
+                                    :class="{ active: ui.showSwitchInternals && ui.showInputBg }"
+                                    :disabled="!ui.showSwitchInternals"
+                                    title="Background fill inside X-Rayed inputs (active when Inputs X-Ray is on)"
+                                    @click="controller.toggleShowInputBg()"
                                 >
                                     BG
                                 </button>
@@ -1653,6 +1674,8 @@ function handleFile(e) {
     padding: 2px 7px;
     border-radius: 999px;
     letter-spacing: 0.4px;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 .status-sep {
     width: 1px;

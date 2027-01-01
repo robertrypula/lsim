@@ -493,8 +493,14 @@ export class SimulatorController {
         this._emitUi();
     }
 
-    toggleShowInternals() {
-        this.showInternals = !this.showInternals;
+    setModuleDisplayMode(mode) {
+        if (mode === 'box') {
+            this.showInternals = false;
+        } else if (mode === 'xray') {
+            this.showInternals = true;
+        } else {
+            return;
+        }
         this._saveProject();
         this._emitUi();
     }
@@ -613,8 +619,14 @@ export class SimulatorController {
         this._emitUi();
     }
 
-    toggleShowSwitchInternals() {
-        this.showSwitchInternals = !this.showSwitchInternals;
+    setInputDisplayMode(mode) {
+        if (mode === 'symbol') {
+            this.showSwitchInternals = false;
+        } else if (mode === 'xray') {
+            this.showSwitchInternals = true;
+        } else {
+            return;
+        }
         this._saveProject();
         this._emitUi();
     }

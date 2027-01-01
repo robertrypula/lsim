@@ -187,7 +187,8 @@ const filteredFlipFlops = computed(() => {
             m.name.toLowerCase().includes(q) ||
             (m.ffSymbol && m.ffSymbol.toLowerCase().includes(q)) ||
             (m.ffKind === 'latch' && 'latch'.includes(q)) ||
-            (m.ffKind === 'ff' && 'flip-flop'.includes(q))
+            (m.ffKind === 'ff' && 'flip-flop'.includes(q)) ||
+            'bistables'.includes(q)
         );
     });
 });
@@ -327,7 +328,7 @@ defineExpose({ focusSearch });
                             <div class="section-head sub-head">
                                 <button class="section-toggle grow" @click="toggleSection(g.id)">
                                     <span class="chevron">{{ isSectionOpen(g.id) ? '▾' : '▸' }}</span>
-                                    <span class="sub-dot" :class="`dot-${g.id}`" aria-hidden="true"></span>
+                                    <span class="sub-swatch" :class="`dot-${g.id}`" aria-hidden="true"></span>
                                     <span class="section-title">{{ g.title }}</span>
                                     <span class="section-count">{{ g.items.length }}</span>
                                 </button>
@@ -442,7 +443,7 @@ defineExpose({ focusSearch });
                             <div class="section-head sub-head">
                                 <button class="section-toggle grow" @click="toggleSection('logicGates')">
                                     <span class="chevron">{{ isSectionOpen('logicGates') ? '▾' : '▸' }}</span>
-                                    <span class="sub-dot dot-gate" aria-hidden="true"></span>
+                                    <span class="sub-swatch dot-gate" aria-hidden="true"></span>
                                     <span class="section-title">Logic Gates</span>
                                     <span class="section-count">{{ filteredLogicGates.length }}</span>
                                 </button>
@@ -509,7 +510,7 @@ defineExpose({ focusSearch });
                             </div>
                         </div>
 
-                        <!-- Built-in Sub 2: Latches & Flip-Flops -->
+                        <!-- Built-in Sub 2: Bistables -->
                         <div
                             v-if="!isSearching || filteredFlipFlops.length > 0"
                             class="sub-section"
@@ -518,8 +519,8 @@ defineExpose({ focusSearch });
                             <div class="section-head sub-head">
                                 <button class="section-toggle grow" @click="toggleSection('flipFlops')">
                                     <span class="chevron">{{ isSectionOpen('flipFlops') ? '▾' : '▸' }}</span>
-                                    <span class="sub-dot dot-ff" aria-hidden="true"></span>
-                                    <span class="section-title">Latches &amp; Flip-Flops</span>
+                                    <span class="sub-swatch dot-ff" aria-hidden="true"></span>
+                                    <span class="section-title">Bistables</span>
                                     <span class="section-count">{{ filteredFlipFlops.length }}</span>
                                 </button>
                             </div>
@@ -594,7 +595,7 @@ defineExpose({ focusSearch });
                             <div class="section-head sub-head">
                                 <button class="section-toggle grow" @click="toggleSection('standardIcs')">
                                     <span class="chevron">{{ isSectionOpen('standardIcs') ? '▾' : '▸' }}</span>
-                                    <span class="sub-dot dot-std" aria-hidden="true"></span>
+                                    <span class="sub-swatch dot-std" aria-hidden="true"></span>
                                     <span class="section-title">Standard ICs</span>
                                     <span class="section-count">{{ filteredStandardIcs.length }}</span>
                                 </button>
@@ -843,49 +844,41 @@ defineExpose({ focusSearch });
 .sub-section.is-open > .sub-head:hover {
     background: rgba(30, 41, 59, 0.56);
 }
-.sub-dot {
-    width: 5px;
-    height: 5px;
-    border-radius: 999px;
+.sub-swatch {
+    width: 2.5px;
+    height: 10px;
+    border-radius: 2px;
     flex-shrink: 0;
-    opacity: 0.78;
-    transition: opacity 0.12s, transform 0.12s;
+    opacity: 0.72;
+    transition: opacity 0.12s;
 }
-.sub-section.is-open .sub-dot,
-.section-head:hover .sub-dot {
-    opacity: 1;
+.sub-section.is-open .sub-swatch,
+.section-head:hover .sub-swatch {
+    opacity: 0.95;
 }
 .dot-logic {
     background: #4ade80;
-    box-shadow: 0 0 5px rgba(74, 222, 128, 0.45);
 }
 .dot-inputs {
     background: #38bdf8;
-    box-shadow: 0 0 5px rgba(56, 189, 248, 0.45);
 }
 .dot-outputs {
     background: #34d399;
-    box-shadow: 0 0 5px rgba(52, 211, 153, 0.45);
 }
 .dot-mem {
     background: #c4b5fd;
-    box-shadow: 0 0 5px rgba(196, 181, 253, 0.45);
 }
 .dot-schematic {
     background: #fde68a;
-    box-shadow: 0 0 5px rgba(253, 230, 138, 0.45);
 }
 .dot-gate {
     background: #7dd3fc;
-    box-shadow: 0 0 5px rgba(125, 211, 252, 0.45);
 }
 .dot-ff {
     background: #a5b4fc;
-    box-shadow: 0 0 5px rgba(165, 180, 252, 0.5);
 }
 .dot-std {
     background: #38bdf8;
-    box-shadow: 0 0 5px rgba(56, 189, 248, 0.45);
 }
 .section-body {
     display: flex;

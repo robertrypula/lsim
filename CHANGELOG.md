@@ -2,6 +2,24 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.54] - 2027-01-01
+
+### Changed
+- **Unified `Bistables` Category Name (`src/ui/Sidebar.vue`, `src/ui/Toolbar.vue`, `src/ui/ModuleModal.vue`, `src/ui/EngineStatsDock.vue`, `src/ics/index.js`):**
+  - Renamed `Latches & Flip-Flops` / `Flip-Flops` headers, View group, emulator group/filter chip, and Structure stats row to **`Bistables`** (preserving `All | Latches | Flip-Flops` filter chips in the Sidebar).
+- **Matte Category Swatch Bars in Sidebar (`src/ui/Sidebar.vue`):**
+  - Replaced glowing circular sub-section dots with flat matte `2.5px × 10px` vertical color swatch bars (zero glow) so category color coding never reads like an active toggle LED.
+- **Target-First View Tab Ordered Bottom-Up (`src/ui/Toolbar.vue`, `src/core/controller/index.js`):**
+  - Unified every display group in the View tab around the target first and ordered from most-used primitives upward: **`Gates`** (`Symbol | Box | X-Ray | BG`), **`Bistables`** (`Symbol | Box | X-Ray | BG`), **`Modules`** (`Box | X-Ray | BG | ▾`), and **`Inputs`** (`Symbol | X-Ray | BG`), backed by `setModuleDisplayMode()` and `setInputDisplayMode()`.
+- **Single Clearable Fast Emulator Picker (`src/ui/ModuleModal.vue`):**
+  - Replaced the redundant `Attach Fast Behavioral Emulator` checkbox + dropdown combo with a single clearable picker card (`None (pure discrete DTL)` when empty; `Name` + `ID` chip + dedicated one-click `×` Clear button when selected).
+
+### Fixed
+- **Lock Mode Clock Pill Text Wrapping (`src/ui/Toolbar.vue`):**
+  - Added `white-space: nowrap; flex-shrink: 0;` to `.pill` so the Clock frequency badge in Lock mode (and status bar pills in general) never wraps onto two lines.
+
+---
+
 ## [0.10.53] - 2027-01-01
 
 ### Changed

@@ -173,7 +173,7 @@ function formatNs(ns) {
                 <div class="sub-lbl sub-lbl-sep">Structure</div>
                 <div class="stat-row" title="Compiled electrical nets"><span>Nets</span><strong>{{ stats.wires }}</strong></div>
                 <div class="stat-row" title="Placed built-in logic gate instances"><span>Logic Gates</span><strong>{{ stats.gates }}</strong></div>
-                <div v-if="stats.flipFlops > 0" class="stat-row" title="Placed built-in latch & flip-flop instances"><span>Flip-Flops</span><strong>{{ stats.flipFlops }}</strong></div>
+                <div v-if="stats.flipFlops > 0" class="stat-row" title="Placed built-in bistable (latch & flip-flop) instances"><span>Bistables</span><strong>{{ stats.flipFlops }}</strong></div>
                 <div v-if="stats.modules > 0" class="stat-row" title="Placed custom module & Standard IC instances"><span>Modules</span><strong>{{ stats.modules }}</strong></div>
             </div>
         </div>

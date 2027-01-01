@@ -122,7 +122,7 @@ export function isStandardModule(moduleId) {
 
 export function listEmulatorGroups() {
     const groups = [
-        { label: 'Latches & Flip-Flops', items: [] },
+        { label: 'Bistables', items: [] },
         { label: 'Storage', items: [] },
         { label: 'Arithmetic', items: [] },
         { label: 'Mux', items: [] },
@@ -143,7 +143,7 @@ export function listEmulatorGroups() {
             const inCount = emu.inPorts?.length || 2;
             groupLabel = `Logic Gates (${inCount}-in)`;
         } else if (mod.isFlipFlop) {
-            groupLabel = 'Latches & Flip-Flops';
+            groupLabel = 'Bistables';
         }
         let bucket = byLabel.get(groupLabel);
         if (!bucket) {
