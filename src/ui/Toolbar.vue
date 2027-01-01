@@ -441,23 +441,46 @@ function handleFile(e) {
                     <div class="spacer"></div>
 
                     <div class="group status-bar">
-                        <button
-                            v-if="ui.simTimingMode === 'timed'"
-                            class="pill sim-pill sim-timed"
-                            :title="`Timed propagation active (NPN ${ui.npnDelayHL}/${ui.npnDelayLH} ns, Diode ${ui.diodeDelayHL}/${ui.diodeDelayLH} ns) - click to adjust`"
-                            @click="jumpToSimControl('timing')"
-                        >
-                            <span>TIMED</span>
-                        </button>
-                        <button
-                            v-if="ui.simTimingMode === 'timed'"
-                            class="pill sim-pill"
-                            :class="ui.timedSpeed > 0 ? 'sim-slow' : 'sim-idle'"
-                            title="Timed playback speed - click to adjust in Sim tab"
-                            @click="jumpToSimControl('speed')"
-                        >
-                            <span>{{ timedSpeedPillLabel }}</span>
-                        </button>
+                        <div v-if="ui.simTimingMode === 'timed'" class="timed-pill-pair">
+                            <button
+                                class="pill sim-pill sim-timed pair-pill-left"
+                                :title="`Timed propagation active (NPN ${ui.npnDelayHL}/${ui.npnDelayLH} ns, Diode ${ui.diodeDelayHL}/${ui.diodeDelayLH} ns) - click to adjust`"
+                                @click="jumpToSimControl('timing')"
+                            >
+                                <svg
+                                    class="pill-icon"
+                                    viewBox="0 0 16 16"
+                                    width="10"
+                                    height="10"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="1.8"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    aria-hidden="true"
+                                >
+                                    <circle cx="8" cy="9" r="5" />
+                                    <path d="M8 6.5V9l1.8 1.2" />
+                                    <path d="M6.2 2h3.6" />
+                                </svg>
+                                <span>TIMED</span>
+                            </button>
+                            <button
+                                class="pill sim-pill pair-pill-right"
+                                :class="ui.timedSpeed > 0 ? 'sim-slow' : 'sim-idle'"
+                                title="Timed playback speed - click to adjust in Sim tab"
+                                @click="jumpToSimControl('speed')"
+                            >
+                                <span>{{ timedSpeedPillLabel }}</span>
+                            </button>
+                        </div>
+
+                        <div
+                            v-if="ui.simTimingMode === 'timed' && hasClock"
+                            class="status-sep"
+                            aria-hidden="true"
+                        ></div>
+
                         <button
                             v-if="hasClock"
                             class="pill sim-pill"
@@ -481,15 +504,26 @@ function handleFile(e) {
                             </svg>
                             <span>{{ clockPillLabel }}</span>
                         </button>
+
+                        <div
+                            v-if="(ui.simTimingMode === 'timed' || hasClock) && (stats?.isOscillating || ui.ercErrors.length > 0)"
+                            class="status-sep"
+                            aria-hidden="true"
+                        ></div>
+
                         <span v-if="stats?.isOscillating" class="pill warn" title="Circuit has not stabilized">
                             OSCILLATING
-                        </span>
-                        <span v-else-if="stats?.isPropagating" class="pill info" title="Wave propagating in slow motion">
-                            WAVE
                         </span>
                         <span v-if="ui.ercErrors.length > 0" class="pill err" title="Illegal DTL wiring clamped to LOW">
                             ERC: {{ ui.ercErrors.length }}
                         </span>
+
+                        <div
+                            v-if="ui.simTimingMode === 'timed' || hasClock || stats?.isOscillating || ui.ercErrors.length > 0"
+                            class="status-sep"
+                            aria-hidden="true"
+                        ></div>
+
                         <button
                             class="btn collapse-btn"
                             :title="ribbonCollapsed ? 'Expand Ribbon strip' : 'Collapse Ribbon strip'"
@@ -646,33 +680,64 @@ function handleFile(e) {
                     <!-- SIM TAB -->
                     <template v-else-if="activeTab === 'sim'">
                         <div class="rgroup">
-                            <span class="rgroup-lbl">Mode</span>
+                            <span class="rgroup-lbl">Engine</span>
                             <div
                                 ref="timingSplitRef"
-                                class="split-pair"
-                                :class="{ 'pulse-ring': pulseSimTarget === 'timing' }"
+                                class="split-pair engine-split"
+                                :class="{
+                                    'pulse-ring': pulseSimTarget === 'timing',
+                                    'is-timed': ui.simTimingMode === 'timed',
+                                }"
                             >
                                 <button
-                                    class="btn rbtn pair-left"
+                                    class="btn rbtn pair-left engine-btn engine-fast"
                                     :class="{ active: ui.simTimingMode === 'delta' }"
-                                    title="Fast mode - gates settle instantaneously for max CPU speed"
+                                    title="Fast engine - zero-delay unit-delta settling for max CPU speed"
                                     @click="controller.setSimTimingMode('delta')"
                                 >
-                                    Fast
+                                    <svg
+                                        class="engine-icon"
+                                        viewBox="0 0 16 16"
+                                        width="12"
+                                        height="12"
+                                        fill="currentColor"
+                                        aria-hidden="true"
+                                    >
+                                        <path d="M9.4 1.2L3.2 8.8h4.2L6.6 14.8l6.2-7.6H8.6l.8-6Z" />
+                                    </svg>
+                                    <span>Fast</span>
                                 </button>
                                 <button
-                                    class="btn rbtn pair-mid"
+                                    class="btn rbtn pair-mid engine-btn engine-timed"
                                     :class="{ active: ui.simTimingMode === 'timed' }"
-                                    :title="`Timed mode - asymmetric nanosecond delays (NPN ${ui.npnDelayHL}/${ui.npnDelayLH} ns, Diode ${ui.diodeDelayHL}/${ui.diodeDelayLH} ns)`"
+                                    :title="`Timed engine - asymmetric nanosecond delays (NPN ${ui.npnDelayHL}/${ui.npnDelayLH} ns, Diode ${ui.diodeDelayHL}/${ui.diodeDelayLH} ns)`"
                                     @click="controller.setSimTimingMode('timed')"
                                 >
-                                    Timed
+                                    <svg
+                                        class="engine-icon"
+                                        viewBox="0 0 16 16"
+                                        width="12"
+                                        height="12"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        stroke-width="1.65"
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                        aria-hidden="true"
+                                    >
+                                        <circle cx="8" cy="9" r="5" />
+                                        <path d="M8 6.4V9l2 1.2" />
+                                        <path d="M6 2h4" />
+                                        <path d="M8 2v2" />
+                                    </svg>
+                                    <span>Timed</span>
                                 </button>
                                 <button
-                                    class="btn rbtn pair-caret"
+                                    class="btn rbtn pair-caret engine-caret"
                                     :class="{
                                         active: openPopover === 'timing',
                                         'has-cap': ui.simTimingMode === 'timed' && hasCustomDelays,
+                                        'timed-tint': ui.simTimingMode === 'timed',
                                     }"
                                     title="Configure global NPN & Diode HIGH -> LOW / LOW -> HIGH propagation delays"
                                     aria-label="Propagation delay settings"
@@ -1368,6 +1433,64 @@ function handleFile(e) {
     border-radius: 999px;
     letter-spacing: 0.4px;
 }
+.status-sep {
+    width: 1px;
+    height: 14px;
+    background: rgba(71, 85, 105, 0.72);
+    margin: 0 2px;
+    flex-shrink: 0;
+}
+.timed-pill-pair {
+    display: inline-flex;
+    align-items: center;
+}
+.pair-pill-left {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+.pair-pill-right {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+    margin-left: -1px;
+}
+.pill-icon {
+    flex-shrink: 0;
+    display: block;
+}
+.engine-btn {
+    gap: 4px;
+}
+.engine-icon {
+    flex-shrink: 0;
+    opacity: 0.72;
+}
+.engine-btn.active .engine-icon {
+    opacity: 1;
+}
+.engine-fast.active {
+    background: rgba(56, 189, 248, 0.2);
+    border-color: rgba(56, 189, 248, 0.72);
+    color: #e0f2fe;
+}
+.engine-fast.active .engine-icon {
+    color: #38bdf8;
+}
+.engine-timed.active {
+    background: rgba(168, 85, 247, 0.22);
+    border-color: rgba(192, 132, 252, 0.78);
+    color: #f3e8ff;
+}
+.engine-timed.active:hover:not(:disabled) {
+    background: rgba(168, 85, 247, 0.3);
+    border-color: #d8b4fe;
+}
+.engine-timed.active .engine-icon {
+    color: #d8b4fe;
+}
+.engine-caret.timed-tint:not(.active) {
+    border-color: rgba(192, 132, 252, 0.45);
+    color: #d8b4fe;
+}
 .sim-pill {
     display: inline-flex;
     align-items: center;
@@ -1419,11 +1542,6 @@ function handleFile(e) {
     background: rgba(245, 158, 11, 0.18);
     border: 1px solid rgba(245, 158, 11, 0.6);
     color: #fde68a;
-}
-.pill.info {
-    background: rgba(56, 189, 248, 0.16);
-    border: 1px solid rgba(56, 189, 248, 0.6);
-    color: #bae6fd;
 }
 .pill.err {
     background: rgba(239, 68, 68, 0.18);

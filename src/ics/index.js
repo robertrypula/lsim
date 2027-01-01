@@ -103,6 +103,36 @@ export function isStandardModule(moduleId) {
 }
 
 
-export function listEmulators() {
-    return Object.values(EMULATORS).sort((a, b) => a.name.localeCompare(b.name));
+export function listEmulatorGroups() {
+    const groups = [
+        { label: 'Storage', items: [] },
+        { label: 'Arithmetic', items: [] },
+        { label: 'Mux', items: [] },
+        { label: 'Logic Gates (1-in)', items: [] },
+        { label: 'Logic Gates (2-in)', items: [] },
+        { label: 'Logic Gates (3-in)', items: [] },
+    ];
+    const byLabel = new Map(groups.map((g) => [g.label, g.items]));
+    const seen = new Set();
+
+    for (const mod of STANDARD_MODULE_LIST) {
+        const emu = mod.emulatorId ? EMULATORS[mod.emulatorId] : null;
+        if (!emu || seen.has(emu.id)) continue;
+        seen.add(emu.id);
+
+        let groupLabel = mod.category || 'Storage';
+        if (mod.isGate) {
+            const inCount = emu.inPorts?.length || 2;
+            groupLabel = `Logic Gates (${inCount}-in)`;
+        }
+        let bucket = byLabel.get(groupLabel);
+        if (!bucket) {
+            bucket = [];
+            groups.push({ label: groupLabel, items: bucket });
+            byLabel.set(groupLabel, bucket);
+        }
+        bucket.push(emu);
+    }
+
+    return groups.filter((g) => g.items.length > 0);
 }

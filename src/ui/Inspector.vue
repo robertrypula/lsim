@@ -29,6 +29,12 @@ const hasLabelField = computed(() => {
     if (!c.isPrimitive) return true;
     return ['INPUT_SWITCH', 'BUTTON', 'CLOCK', 'LED_PROBE', 'SEVEN_SEG', 'BUS_DISPLAY', 'ROM', 'RAM', 'PORT'].includes(c.moduleId);
 });
+
+const isBoxResizablePrim = computed(() => {
+    const c = props.ui.selectedComponent;
+    if (!c || c.isFreeEndpoint) return false;
+    return ['DIODE', 'INVERTER', 'SEVEN_SEG', 'BUS_DISPLAY', 'ROM', 'RAM', 'INPUT_SWITCH', 'BUTTON', 'CLOCK'].includes(c.moduleId);
+});
 </script>
 
 <template>
@@ -96,20 +102,20 @@ const hasLabelField = computed(() => {
                 </div>
 
 
-                <LabelSettingsFields
-                    v-if="hasLabelField"
-                    :ui="ui"
-                />
+                <div v-if="hasLabelField" class="insp-section">
+                    <LabelSettingsFields :ui="ui" />
+                </div>
 
-                <InspectorPrimitivePanel
-                    v-if="ui.selectedComponent.isPrimitive"
-                    :ui="ui"
-                />
-
-                <InspectorModulePanel
-                    v-else
-                    :ui="ui"
-                />
+                <div class="insp-section">
+                    <InspectorPrimitivePanel
+                        v-if="ui.selectedComponent.isPrimitive"
+                        :ui="ui"
+                    />
+                    <InspectorModulePanel
+                        v-else
+                        :ui="ui"
+                    />
+                </div>
 
                 <div class="actions">
                     <button class="btn" title="Rotate 90° clockwise (R)" @click="controller.rotateAction()">
@@ -389,11 +395,19 @@ const hasLabelField = computed(() => {
     padding: 1px 4px;
     color: #cbd5e1;
 }
+.insp-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(51, 65, 85, 0.6);
+}
 .actions {
     display: flex;
     flex-wrap: wrap;
     gap: 5px;
-    padding-top: 2px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(51, 65, 85, 0.6);
 }
 .hint, .empty {
     font-size: 12px;

@@ -8,20 +8,40 @@ const props = defineProps({
 
 const INSPECTOR_STATE_KEY = 'lsim_inspector_state_v1';
 
-function loadStatsCollapsed() {
+function loadDockState() {
     try {
         const raw = localStorage.getItem(INSPECTOR_STATE_KEY);
-        if (raw) return !!JSON.parse(raw).statsCollapsed;
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (typeof parsed.simCollapsed === 'boolean' || typeof parsed.circuitCollapsed === 'boolean') {
+                return {
+                    simCollapsed: !!parsed.simCollapsed,
+                    circuitCollapsed: !!parsed.circuitCollapsed,
+                };
+            }
+            if (typeof parsed.statsCollapsed === 'boolean') {
+                return {
+                    simCollapsed: parsed.statsCollapsed,
+                    circuitCollapsed: parsed.statsCollapsed,
+                };
+            }
+        }
     } catch {
         // Ignore storage read errors
     }
-    return false;
+    return { simCollapsed: false, circuitCollapsed: false };
 }
 
-const statsCollapsed = ref(loadStatsCollapsed());
-watch(statsCollapsed, (val) => {
+const initial = loadDockState();
+const simCollapsed = ref(initial.simCollapsed);
+const circuitCollapsed = ref(initial.circuitCollapsed);
+
+watch([simCollapsed, circuitCollapsed], ([simVal, circVal]) => {
     try {
-        localStorage.setItem(INSPECTOR_STATE_KEY, JSON.stringify({ statsCollapsed: !!val }));
+        localStorage.setItem(
+            INSPECTOR_STATE_KEY,
+            JSON.stringify({ simCollapsed: !!simVal, circuitCollapsed: !!circVal })
+        );
     } catch {
         // Ignore storage quota errors
     }
@@ -32,6 +52,12 @@ const compactSpeedLabel = computed(() => {
     if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M Δ/s`;
     if (n >= 1000) return `${Math.round(n / 1000)}k Δ/s`;
     return `${n} Δ/s`;
+});
+
+const compactCircuitLabel = computed(() => {
+    const s = props.stats;
+    if (!s) return '0W';
+    return `${s.wires}W · ${s.diodes}D · ${s.inverters}Q`;
 });
 
 function formatHz(hz) {
@@ -51,39 +77,29 @@ function formatNs(ns) {
 </script>
 
 <template>
-    <div class="stats-dock" :class="{ 'netlify-pad': netlifyDeploy, collapsed: statsCollapsed }">
-        <button
-            class="stats-toggle"
-            :aria-expanded="!statsCollapsed"
-            :title="statsCollapsed ? 'Expand Engine Stats' : 'Collapse Engine Stats'"
-            @click="statsCollapsed = !statsCollapsed"
-        >
-            <span class="stats-head-left">
-                <span class="chevron">{{ statsCollapsed ? '▸' : '▾' }}</span>
-                <span class="section-title">Engine Stats</span>
-            </span>
-            <span v-if="statsCollapsed" class="stats-summary">
-                <span
-                    class="stats-state-dot"
-                    :class="stats.isOscillating ? 'dot-warn' : stats.isPropagating ? 'dot-info' : 'dot-ok'"
-                ></span>
-                <span class="stats-summary-val">{{ compactSpeedLabel }}</span>
-            </span>
-        </button>
+    <div class="stats-dock" :class="{ 'netlify-pad': netlifyDeploy }">
+        <!-- Simulation Accordion (top so live telemetry is primary) -->
+        <div class="stats-accordion">
+            <button
+                class="stats-toggle"
+                :aria-expanded="!simCollapsed"
+                :title="simCollapsed ? 'Expand Simulation Stats' : 'Collapse Simulation Stats'"
+                @click="simCollapsed = !simCollapsed"
+            >
+                <span class="stats-head-left">
+                    <span class="chevron">{{ simCollapsed ? '▸' : '▾' }}</span>
+                    <span class="section-title">Simulation</span>
+                </span>
+                <span v-if="simCollapsed" class="stats-summary">
+                    <span
+                        class="stats-state-dot"
+                        :class="stats.isOscillating ? 'dot-warn' : stats.isPropagating ? 'dot-info' : 'dot-ok'"
+                    ></span>
+                    <span class="stats-summary-val">{{ compactSpeedLabel }}</span>
+                </span>
+            </button>
 
-        <div v-if="!statsCollapsed" class="stats-body">
-            <div class="stats-group">
-                <div class="stats-group-title">Circuit</div>
-                <div class="stat-row"><span>Wires</span><strong>{{ stats.wires }}</strong></div>
-                <div class="stat-row"><span>Diodes</span><strong>{{ stats.diodes }}</strong></div>
-                <div class="stat-row"><span>Inverters</span><strong>{{ stats.inverters }}</strong></div>
-                <div class="stat-row"><span>ROMs</span><strong>{{ stats.roms }}</strong></div>
-                <div class="stat-row"><span>RAMs</span><strong>{{ stats.rams }}</strong></div>
-                <div class="stat-row"><span>Emulated ICs</span><strong>{{ stats.emulated }}</strong></div>
-            </div>
-
-            <div class="stats-group stats-group-sep">
-                <div class="stats-group-title">Simulation</div>
+            <div v-if="!simCollapsed" class="stats-body">
                 <div class="stat-row">
                     <span>State</span>
                     <strong
@@ -93,8 +109,8 @@ function formatNs(ns) {
                     </strong>
                 </div>
                 <div class="stat-row">
-                    <span>Timing</span>
-                    <strong :class="stats.timedMode ? 'text-timed' : ''">
+                    <span>Engine</span>
+                    <strong :class="stats.timedMode ? 'text-timed' : 'text-fast'">
                         {{ stats.timedMode ? 'Timed (ns)' : 'Fast (Δ)' }}
                     </strong>
                 </div>
@@ -105,8 +121,40 @@ function formatNs(ns) {
                         {{ stats.lastSettleDeltas }} Δ<template v-if="stats.timedMode"> ({{ formatNs(stats.lastSettleTimeNs) }})</template>
                     </strong>
                 </div>
-                <div v-if="stats.timedMode" class="stat-row"><span>Sim Time</span><strong>{{ formatNs(stats.simTimeNs) }}</strong></div>
+                <div class="stat-row">
+                    <span>Sim Time</span>
+                    <strong :class="{ 'text-muted': !stats.timedMode }">
+                        {{ stats.timedMode ? formatNs(stats.simTimeNs) : '-' }}
+                    </strong>
+                </div>
                 <div class="stat-row"><span>Speed</span><strong>{{ stats.deltasPerSec.toLocaleString() }} Δ/s</strong></div>
+            </div>
+        </div>
+
+        <!-- Circuit Accordion (bottom so static netlist counts can fold away independently) -->
+        <div class="stats-accordion stats-accordion-sep">
+            <button
+                class="stats-toggle"
+                :aria-expanded="!circuitCollapsed"
+                :title="circuitCollapsed ? 'Expand Circuit Stats' : 'Collapse Circuit Stats'"
+                @click="circuitCollapsed = !circuitCollapsed"
+            >
+                <span class="stats-head-left">
+                    <span class="chevron">{{ circuitCollapsed ? '▸' : '▾' }}</span>
+                    <span class="section-title">Circuit</span>
+                </span>
+                <span v-if="circuitCollapsed" class="stats-summary muted-summary">
+                    <span class="stats-summary-val">{{ compactCircuitLabel }}</span>
+                </span>
+            </button>
+
+            <div v-if="!circuitCollapsed" class="stats-body">
+                <div class="stat-row"><span>Wires</span><strong>{{ stats.wires }}</strong></div>
+                <div class="stat-row"><span>Diodes</span><strong>{{ stats.diodes }}</strong></div>
+                <div class="stat-row"><span>Inverters</span><strong>{{ stats.inverters }}</strong></div>
+                <div class="stat-row"><span>ROMs</span><strong>{{ stats.roms }}</strong></div>
+                <div class="stat-row"><span>RAMs</span><strong>{{ stats.rams }}</strong></div>
+                <div class="stat-row"><span>Emulated ICs</span><strong>{{ stats.emulated }}</strong></div>
             </div>
         </div>
     </div>
@@ -123,9 +171,16 @@ function formatNs(ns) {
 .stats-dock.netlify-pad {
     padding-bottom: 54px;
 }
+.stats-accordion {
+    display: flex;
+    flex-direction: column;
+}
+.stats-accordion-sep {
+    border-top: 1px solid rgba(51, 65, 85, 0.85);
+}
 .stats-toggle {
     width: 100%;
-    height: 30px;
+    height: 29px;
     padding: 0 10px;
     background: transparent;
     border: none;
@@ -167,6 +222,9 @@ function formatNs(ns) {
     font-size: 10.5px;
     color: var(--text);
 }
+.stats-summary.muted-summary {
+    color: #94a3b8;
+}
 .stats-state-dot {
     width: 7px;
     height: 7px;
@@ -186,27 +244,10 @@ function formatNs(ns) {
     box-shadow: 0 0 6px rgba(251, 191, 36, 0.55);
 }
 .stats-body {
-    padding: 2px 10px 9px;
-    display: flex;
-    flex-direction: column;
-    gap: 7px;
-}
-.stats-group {
+    padding: 2px 10px 8px;
     display: flex;
     flex-direction: column;
     gap: 3px;
-}
-.stats-group-sep {
-    padding-top: 7px;
-    border-top: 1px solid rgba(51, 65, 85, 0.72);
-}
-.stats-group-title {
-    font-size: 9.5px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.65px;
-    color: #64748b;
-    margin-bottom: 1px;
 }
 .stat-row {
     display: flex;
@@ -227,7 +268,13 @@ function formatNs(ns) {
 .text-ok {
     color: #4ade80 !important;
 }
+.text-fast {
+    color: #7dd3fc !important;
+}
 .text-timed {
     color: #d8b4fe !important;
+}
+.text-muted {
+    color: #64748b !important;
 }
 </style>

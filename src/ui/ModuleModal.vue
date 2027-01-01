@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, watch } from 'vue';
-import { EMULATORS, listEmulators } from '../ics/index.js';
+import { EMULATORS, listEmulatorGroups } from '../ics/index.js';
 import {
     MIN_MODULE_SCALE_SHIFT,
     MAX_MODULE_SCALE_SHIFT,
@@ -17,14 +17,16 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'save', 'delete', 'generatePorts']);
 
-const emulators = listEmulators();
+const emulatorGroups = listEmulatorGroups();
 const name = ref('');
 const defaultScaleShift = ref(0);
+const useEmulator = ref(false);
 const emulatorId = ref('');
 const autoPorts = ref(true);
 const confirmDeleteInUse = ref(false);
 
-const selectedEmulator = computed(() => (emulatorId.value ? EMULATORS[emulatorId.value] : null));
+const effectiveEmulatorId = computed(() => (useEmulator.value ? emulatorId.value : ''));
+const selectedEmulator = computed(() => (effectiveEmulatorId.value ? EMULATORS[effectiveEmulatorId.value] : null));
 const usageCount = computed(() => props.moduleData?.usageCount || 0);
 const usedByList = computed(() => props.moduleData?.usedBy || []);
 const scaleMultiplier = computed(() => moduleScaleFromShift(defaultScaleShift.value));
@@ -45,10 +47,12 @@ watch(
             name.value = props.moduleData.name;
             defaultScaleShift.value = clampModuleScaleShift(props.moduleData.defaultScaleShift ?? 0);
             emulatorId.value = props.moduleData.emulatorId || '';
+            useEmulator.value = !!emulatorId.value;
         } else {
             name.value = 'SUB_MOD';
             defaultScaleShift.value = 0;
             emulatorId.value = '';
+            useEmulator.value = false;
             autoPorts.value = true;
         }
     },
@@ -65,7 +69,7 @@ function submit() {
         id: props.moduleData?.id,
         name: name.value,
         defaultScaleShift: clampModuleScaleShift(defaultScaleShift.value),
-        emulatorId: emulatorId.value,
+        emulatorId: effectiveEmulatorId.value,
         autoPorts: autoPorts.value,
     });
 }
@@ -128,34 +132,46 @@ function requestDelete() {
                 </div>
             </div>
 
-            <div class="field">
-                <label>Optional Fast Behavioral Emulator (src/ics/*/*.js)</label>
-                <select v-model="emulatorId" class="select">
-                    <option value="">None (Gate-level flattening only)</option>
-                    <option v-for="e in emulators" :key="e.id" :value="e.id">
-                        {{ e.name }} ({{ e.id }})
-                    </option>
-                </select>
-            </div>
-
-            <div v-if="selectedEmulator" class="emu-info">
-                <div><strong>Port mapping (by exact PORT label):</strong></div>
-                <div><code>IN:</code> {{ selectedEmulator.inPorts.join(', ') }}</div>
-                <div><code>OUT:</code> {{ selectedEmulator.outPorts.join(', ') }}</div>
-
-                <label v-if="mode === 'create'" class="checkbox-row">
-                    <input v-model="autoPorts" type="checkbox" />
-                    <span>Auto-generate these PORT components on creation</span>
+            <div class="emu-card" :class="{ active: useEmulator }">
+                <label class="emu-toggle-row">
+                    <input v-model="useEmulator" type="checkbox" class="emu-checkbox" />
+                    <span>Attach Fast Behavioral Emulator</span>
+                    <span class="emu-opt-tag">Optional</span>
                 </label>
 
-                <button
-                    v-else
-                    type="button"
-                    class="btn"
-                    @click="emit('generatePorts', { id: moduleData.id, emulatorId })"
-                >
-                    Generate Missing Emulator Ports
-                </button>
+                <template v-if="useEmulator">
+                    <select v-model="emulatorId" class="select emu-select" aria-label="Fast behavioral emulator">
+                        <option value="">Select an emulator...</option>
+                        <optgroup v-for="g in emulatorGroups" :key="g.label" :label="g.label">
+                            <option v-for="e in g.items" :key="e.id" :value="e.id">
+                                {{ e.name }} ({{ e.id }})
+                            </option>
+                        </optgroup>
+                    </select>
+
+                    <div v-if="selectedEmulator" class="emu-info">
+                        <div><strong>Port mapping (by exact PORT label):</strong></div>
+                        <div><code>IN:</code> {{ selectedEmulator.inPorts.join(', ') }}</div>
+                        <div><code>OUT:</code> {{ selectedEmulator.outPorts.join(', ') }}</div>
+
+                        <label v-if="mode === 'create'" class="checkbox-row">
+                            <input v-model="autoPorts" type="checkbox" class="emu-checkbox" />
+                            <span>Auto-generate these PORT components on creation</span>
+                        </label>
+
+                        <button
+                            v-else
+                            type="button"
+                            class="btn"
+                            @click="emit('generatePorts', { id: moduleData.id, emulatorId: effectiveEmulatorId })"
+                        >
+                            Generate Missing Emulator Ports
+                        </button>
+                    </div>
+                </template>
+                <div v-else class="emu-off-hint">
+                    Uses pure discrete DTL gate flattening only.
+                </div>
             </div>
 
             <!-- Usage summary in Edit mode -->
@@ -304,9 +320,57 @@ function requestDelete() {
     font-size: 11px;
     color: var(--muted);
 }
+.emu-card {
+    background: rgba(167, 139, 250, 0.06);
+    border: 1px solid rgba(167, 139, 250, 0.28);
+    border-radius: 7px;
+    padding: 9px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    transition: background 0.14s, border-color 0.14s;
+}
+.emu-card.active {
+    background: rgba(167, 139, 250, 0.12);
+    border-color: rgba(196, 181, 253, 0.55);
+}
+.emu-toggle-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #c4b5fd;
+    cursor: pointer;
+}
+.emu-opt-tag {
+    margin-left: auto;
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: #a78bfa;
+    opacity: 0.85;
+}
+.emu-checkbox {
+    accent-color: #a78bfa;
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    flex-shrink: 0;
+    cursor: pointer;
+}
+.emu-off-hint {
+    font-size: 11px;
+    color: var(--muted);
+    padding-left: 21px;
+}
+.emu-select {
+    width: 100%;
+}
 .emu-info {
-    background: #0f172a;
-    border: 1px solid var(--border);
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(167, 139, 250, 0.28);
     border-radius: 6px;
     padding: 8px 10px;
     font-size: 11px;

@@ -2,6 +2,28 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.45] - 2027-01-01
+
+### Changed
+- **Fast Emulator Purple Callout (`src/ui/InspectorModulePanel.vue`, `src/ui/InspectorPrimitivePanel.vue`):**
+  - Restored the lavender `#c4b5fd` label lost in the Pass 5 split, styled the native checkbox with `accent-color: #a78bfa` so mobile browsers match the theme instead of falling back to system colors, and wrapped the toggle in a distinct violet-tinted callout card.
+- **Dedicated `Simulation` & `Circuit` Accordions (`src/ui/EngineStatsDock.vue`):**
+  - Split `Engine Stats` into two independently collapsible accordions persisted in `localStorage` with **Simulation** on top and **Circuit** below.
+  - Kept the `Sim Time` row permanently rendered (showing `-` in Fast mode) so switching `Fast <-> Timed` never shifts the docked panel vertically, and added a compact `W · D · Q` summary when `Circuit` is collapsed.
+- **Right-Aligned Inheritance Chain & Inspector Group Dividers (`src/ui/InheritField.vue`, `src/ui/Inspector.vue`, `src/ui/InspectorModulePanel.vue`, `src/ui/InspectorPrimitivePanel.vue`):**
+  - Moved the chain-link icon to the right side of `InheritField` (`label` left, chain button right) so every field label aligns flush-left cleanly with non-inheritable fields and existing `Reset` links.
+  - Added subtle horizontal separators between logical Inspector sections (`Label`, component parameters, `Display / X-Ray`, `Timing / Activity`, `Fast Emulator`, and `Actions`).
+- **Status Bar Cleanup & `Engine` Mode Icons (`src/ui/Toolbar.vue`):**
+  - Removed the obsolete `WAVE` status pill from the top bar (keeping `PROPAGATING` in the `Simulation` stats accordion), connected `TIMED` + `Playback Speed` into a tight paired pill, and added vertical separators between clickable Sim status pills, warning pills (`OSCILLATING`, `ERC`), and the collapse toggle.
+  - Renamed the Sim tab `Mode` group to `Engine`, adding a lightning bolt icon (cyan active) to **`Fast`** and a stopwatch icon (purple active) to **`Timed`** so the engine switch stands out clearly.
+- **Grouped Optional Fast Emulator Picker (`src/ui/ModuleModal.vue`, `src/ics/index.js`):**
+  - Replaced the flat 25-item emulator dropdown with an optional purple-tinted toggle card (`Attach Fast Behavioral Emulator`) that reveals a categorized `<optgroup>` selector ordered by utility and mirroring the Sidebar (`Storage`, `Arithmetic`, `Mux`, `Logic Gates (1-in)`, `Logic Gates (2-in)`, `Logic Gates (3-in)`).
+
+### Fixed
+- **Missing `isBoxResizablePrim` Computed in `Inspector.vue`:** Restored `isBoxResizablePrim` in `Inspector.vue` so the `meta-grid` `Size` readout works for resizable primitives after the Pass 5 split.
+
+---
+
 ## [0.10.44] - 2027-01-01
 
 ### Added

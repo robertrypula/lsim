@@ -11,6 +11,7 @@ const emit = defineEmits(['toggle']);
 <template>
     <div class="field" :class="{ 'is-disabled': disabled }">
         <div class="inherit-head">
+            <label class="inherit-label" :class="{ overridden: !inherited }">{{ label }}</label>
             <button
                 type="button"
                 class="chain-btn"
@@ -60,7 +61,6 @@ const emit = defineEmits(['toggle']);
                     <line x1="12.6" y1="10.5" x2="10.9" y2="9.7" />
                 </svg>
             </button>
-            <label class="inherit-label" :class="{ overridden: !inherited }">{{ label }}</label>
         </div>
 
         <div class="inherit-body" :class="{ 'is-inherited': inherited && !disabled }">
@@ -78,7 +78,8 @@ const emit = defineEmits(['toggle']);
 .inherit-head {
     display: flex;
     align-items: center;
-    gap: 5px;
+    justify-content: space-between;
+    gap: 6px;
 }
 .chain-btn {
     width: 20px;

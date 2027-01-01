@@ -153,6 +153,8 @@ function stepModuleScale(dir) {
         </div>
     </div>
 
+    <div class="panel-group-sep"></div>
+
     <InheritField
         label="X-Ray"
         :inherited="!isXRayOverridden"
@@ -233,17 +235,22 @@ function stepModuleScale(dir) {
         </div>
     </InheritField>
 
-    <div v-if="ui.selectedModuleDef?.emulatorId" class="field">
+    <div
+        v-if="ui.selectedModuleDef?.emulatorId"
+        class="emu-callout"
+        :class="{ active: !!ui.selectedComponent.useEmulation }"
+    >
         <label class="checkbox-row">
             <input
                 type="checkbox"
+                class="emu-checkbox"
                 :checked="!!ui.selectedComponent.useEmulation"
                 @change="controller.updateSelectedComponent({ useEmulation: $event.target.checked })"
             />
             <span>Use Fast Emulator ({{ ui.selectedModuleDef.emulatorId }})</span>
         </label>
-        <span v-if="ui.selectedComponent.useEmulation" class="tiny-hint">
-            Uncheck to simulate discrete DTL gates &amp; enable live X-Ray.
+        <span v-if="ui.selectedComponent.useEmulation" class="emu-hint">
+            Behavioral shortcut active - uncheck to simulate discrete DTL gates &amp; live X-Ray.
         </span>
     </div>
 </template>
@@ -318,12 +325,47 @@ function stepModuleScale(dir) {
     padding: 4px 2px;
     font-size: 11px;
 }
+.panel-group-sep {
+    height: 1px;
+    background: rgba(51, 65, 85, 0.55);
+    margin: 1px 0;
+}
+.emu-callout {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 2px;
+    padding: 7px 8px;
+    border-radius: 6px;
+    background: rgba(167, 139, 250, 0.08);
+    border: 1px solid rgba(167, 139, 250, 0.34);
+    transition: background 0.14s, border-color 0.14s;
+}
+.emu-callout.active {
+    background: rgba(167, 139, 250, 0.15);
+    border-color: rgba(196, 181, 253, 0.62);
+}
 .checkbox-row {
     display: flex;
     align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    color: var(--text) !important;
+    gap: 7px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #c4b5fd !important;
     cursor: pointer;
+}
+.emu-checkbox {
+    accent-color: #a78bfa;
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    flex-shrink: 0;
+    cursor: pointer;
+}
+.emu-hint {
+    font-size: 10.5px;
+    line-height: 1.35;
+    color: #ddd6fe;
+    opacity: 0.82;
 }
 </style>

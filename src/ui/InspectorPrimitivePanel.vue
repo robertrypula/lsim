@@ -522,6 +522,7 @@ function resetDims() {
 
     <!-- Input X-Ray & BG (INPUT_SWITCH, BUTTON, CLOCK) -->
     <template v-if="isXRayInputPrim">
+        <div class="panel-group-sep"></div>
         <InheritField
             label="X-Ray"
             :inherited="!isXRayOverridden"
@@ -563,6 +564,7 @@ function resetDims() {
 
     <!-- Propagation Delays & Activity (DIODE, INVERTER) -->
     <template v-if="isCenteredSymPrim">
+        <div class="panel-group-sep"></div>
         <InheritField
             label="Delay HIGH -> LOW (ns)"
             :inherited="!isDelayHLOverridden"
@@ -825,11 +827,9 @@ function resetDims() {
     width: 100%;
     justify-content: center;
 }
-.checkbox-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    color: #c4b5fd !important;
-    cursor: pointer;
+.panel-group-sep {
+    height: 1px;
+    background: rgba(51, 65, 85, 0.55);
+    margin: 1px 0;
 }
 </style>
