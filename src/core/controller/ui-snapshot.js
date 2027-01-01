@@ -303,6 +303,8 @@ export const uiSnapshotMethods = {
             standardModules,
             activeStandardModule,
             isReadOnlyView: this.isReadOnlyView(),
+            projectLocked: !!this.projectLocked,
+            embedMode: !!this.embedMode,
             activeModuleId: this.activeModuleId,
             isSubmoduleView: this.activeModuleId !== this.project.rootModuleId,
             tool: this.tool,

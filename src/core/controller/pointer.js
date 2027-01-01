@@ -156,7 +156,7 @@ export const pointerMethods = {
             return;
         }
 
-        if (this.tool === 'wire') {
+        if (this.tool === 'wire' && !this.isReadOnlyView()) {
             const pt = this._resolvePointerGrid(gfx, gfy, { allowMagnetic: true, altFine: e.altKey });
             this._pointer.mode = 'wire';
             this.wireDraft = {
@@ -365,7 +365,7 @@ export const pointerMethods = {
         let nextSnapPreview = null;
 
         if (!mode && insideCanvas) {
-            if (this.tool === 'wire') {
+            if (this.tool === 'wire' && !this.isReadOnlyView()) {
                 const pt = this._resolvePointerGrid(gfx, gfy, { allowMagnetic: true, altFine: e.altKey });
                 displayX = pt.x;
                 displayY = pt.y;

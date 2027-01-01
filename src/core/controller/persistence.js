@@ -125,6 +125,7 @@ export const persistenceMethods = {
             compLabelSize: this.compLabelSize,
             showScaleTags: !!this.showScaleTags,
             transistorFx: this.transistorFx,
+            projectLocked: !!this.projectLocked,
             activeModuleId: this.activeModuleId,
             camera: {
                 zoom: Number(this.camera.zoom.toFixed(4)),
@@ -204,6 +205,13 @@ export const persistenceMethods = {
         }
         if (typeof s.showScaleTags === 'boolean') this.showScaleTags = s.showScaleTags;
         if (['off', 'conduction', 'pulse'].includes(s.transistorFx)) this.transistorFx = s.transistorFx;
+        if (typeof s.projectLocked === 'boolean' && !this.embedMode) {
+            this.projectLocked = s.projectLocked;
+            if (this.projectLocked) {
+                this.tool = 'hand';
+                this.placeModuleId = null;
+            }
+        }
         if (s.activeModuleId && resolveModuleDef(this.project, s.activeModuleId, STANDARD_MODULES)) {
             this.activeModuleId = s.activeModuleId;
         } else {

@@ -46,6 +46,7 @@ export const keyboardMethods = {
         const k = e.key.toLowerCase();
 
         if (e.ctrlKey || e.metaKey) {
+            if (this.projectLocked) return;
             if (k === 'z') {
                 e.preventDefault();
                 if (e.shiftKey) this.redo();
@@ -81,7 +82,7 @@ export const keyboardMethods = {
         }
 
         if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-            if (this._selectionCount() > 0) {
+            if (!this.isReadOnlyView() && this._selectionCount() > 0) {
                 e.preventDefault();
                 const step = e.altKey ? 1 : this.gridSnap;
                 if (e.key === 'ArrowUp') this.nudgeSelection(0, -step);
@@ -110,6 +111,13 @@ export const keyboardMethods = {
                 }
                 return;
             }
+        }
+
+        if (this.projectLocked) {
+            if (k === 'escape' && this.openMemoryCompId) {
+                this.closeMemoryDrawer();
+            }
+            return;
         }
 
         if (k === 'v') this.setTool('select');

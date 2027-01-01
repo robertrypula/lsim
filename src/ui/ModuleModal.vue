@@ -83,6 +83,19 @@ function requestDelete() {
     emit('delete', { id: props.moduleData.id, force: true });
 }
 
+let backdropDownOnSelf = false;
+
+function onBackdropPointerDown(e) {
+    backdropDownOnSelf = e.target === e.currentTarget;
+}
+
+function onBackdropClick(e) {
+    if (backdropDownOnSelf && e.target === e.currentTarget) {
+        emit('close');
+    }
+    backdropDownOnSelf = false;
+}
+
 function handleKeyDown(e) {
     if (props.open && e.key === 'Escape') {
         e.preventDefault();
@@ -101,7 +114,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div v-if="open" class="backdrop" @click.self="emit('close')">
+    <div v-if="open" class="backdrop" @pointerdown="onBackdropPointerDown" @click="onBackdropClick">
         <div class="modal">
             <h3>{{ mode === 'edit' ? 'Module Settings' : 'Create New Module' }}</h3>
 

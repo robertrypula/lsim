@@ -28,6 +28,7 @@ export const moduleMethods = {
     },
 
     forkStandardModule(stdModuleId) {
+        if (this.projectLocked) return null;
         const src = STANDARD_MODULES[stdModuleId];
         if (!src) return null;
         this._pushUndo(this._snapshot());
@@ -46,6 +47,7 @@ export const moduleMethods = {
     },
 
     createModule(name, defaultScaleShift = 0, emulatorId = '', autoPorts = true) {
+        if (this.projectLocked) return null;
         this._pushUndo(this._snapshot());
         const mod = createEmptyModule(name.trim() || 'MODULE', { defaultScaleShift: clampModuleScaleShift(defaultScaleShift), emulatorId });
         if (autoPorts && emulatorId && EMULATORS[emulatorId]) {
@@ -60,6 +62,7 @@ export const moduleMethods = {
     },
 
     generateEmulatorPorts(moduleId) {
+        if (this.projectLocked) return;
         const mod = this.project.modules[moduleId];
         if (!mod || !mod.emulatorId || !EMULATORS[mod.emulatorId]) return;
         this._pushUndo(this._snapshot());
@@ -106,6 +109,7 @@ export const moduleMethods = {
     },
 
     updateModuleMeta(moduleId, { name, defaultScaleShift, emulatorId }) {
+        if (this.projectLocked) return;
         const mod = this.project.modules[moduleId];
         if (!mod) return;
         this._pushUndo(this._snapshot());
@@ -132,6 +136,7 @@ export const moduleMethods = {
     },
 
     deleteModule(moduleId, { force = false } = {}) {
+        if (this.projectLocked) return false;
         if (moduleId === this.project.rootModuleId) return false;
         const target = this.project.modules[moduleId];
         if (!target) return false;

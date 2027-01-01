@@ -5,6 +5,7 @@ import { useScrollFade } from './use-scroll-fade.js';
 
 const props = defineProps({
     memory: { type: Object, default: null },
+    readOnly: { type: Boolean, default: false },
 });
 
 const controller = inject('controller');
@@ -69,6 +70,7 @@ function cellStyle(cell) {
 }
 
 async function startEdit(addr, val) {
+    if (props.readOnly) return;
     editingAddr.value = addr;
     editDraft.value = formatWord(val, props.memory.dataBits, dataRadix.value);
     await nextTick();
@@ -89,7 +91,7 @@ function commitEdit(addr) {
 }
 
 function openPastePanel() {
-    if (!props.memory) return;
+    if (!props.memory || props.readOnly) return;
     pasteText.value = exportHexDump(props.memory.words, props.memory.dataBits, cols.value === 1 ? 1 : 8);
     showPaste.value = !showPaste.value;
 }
@@ -210,10 +212,13 @@ onBeforeUnmount(onResizeEnd);
                     >
                         Clear Trail
                     </button>
-                    <button class="btn tiny" :class="{ active: showPaste }" @click="openPastePanel">
-                        Paste Hex
-                    </button>
-                    <button class="btn tiny danger" @click="controller.clearMemory(memory.compId)">Clear</button>
+                    <span v-if="readOnly" class="ro-mem-badge" title="Project is locked - live read-only inspection">Read-only</span>
+                    <template v-else>
+                        <button class="btn tiny" :class="{ active: showPaste }" @click="openPastePanel">
+                            Paste Hex
+                        </button>
+                        <button class="btn tiny danger" @click="controller.clearMemory(memory.compId)">Clear</button>
+                    </template>
                     <button class="btn tiny" title="Close Memory View" @click="controller.closeMemoryDrawer()">✕</button>
                 </div>
             </div>
@@ -259,9 +264,12 @@ onBeforeUnmount(onResizeEnd);
                         :class="{
                             active: cell.addr === memory.activeAddr,
                             nonzero: cell.val !== 0n && cell.val !== 0,
+                            readonly: readOnly,
                         }"
                         :style="cellStyle(cell)"
-                        :title="`Addr ${formatWord(cell.addr, memory.addrBits, addrRadix)} (${cell.addr}) - click to edit`"
+                        :title="readOnly
+                            ? `Addr ${formatWord(cell.addr, memory.addrBits, addrRadix)} (${cell.addr}) - read-only`
+                            : `Addr ${formatWord(cell.addr, memory.addrBits, addrRadix)} (${cell.addr}) - click to edit`"
                         @click="startEdit(cell.addr, cell.val)"
                     >
                         <span class="cell-val" :class="{ hidden: editingAddr === cell.addr }">
@@ -520,5 +528,18 @@ onBeforeUnmount(onResizeEnd);
     display: flex;
     justify-content: flex-end;
     gap: 6px;
+}
+.ro-mem-badge {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    font-weight: 700;
+    color: #fde68a;
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    border-radius: 4px;
+    padding: 2px 6px;
+}
+.mem-cell.readonly {
+    cursor: default;
 }
 </style>

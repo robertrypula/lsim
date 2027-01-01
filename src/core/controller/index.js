@@ -71,6 +71,9 @@ export class SimulatorController {
         this.showInputBg = true;
         this.showScaleTags = true;
         this.transistorFx = 'pulse'; // 'off' | 'conduction' | 'pulse'
+        this.projectLocked = false;
+        this.embedMode = false;
+        this._autoFitOnMount = false;
         this.transistorTracker = new Map();
         this.statusMessage = '';
 
@@ -112,6 +115,11 @@ export class SimulatorController {
 
         if (loaded.settings) {
             this._applyProjectSettings(loaded.settings);
+        }
+        this._applyUrlModeParams();
+        if (this.projectLocked) {
+            this.tool = 'hand';
+            this.placeModuleId = null;
         }
         const restoredWireStates = loaded.simState
             ? this._restoreSimState(loaded.simState)
@@ -163,6 +171,10 @@ export class SimulatorController {
         this._resizeObserver = new ResizeObserver(() => this._resizeCanvas());
         this._resizeObserver.observe(canvas.parentElement);
         this._resizeCanvas();
+        if (this._autoFitOnMount) {
+            this._autoFitOnMount = false;
+            this.fitView();
+        }
 
         this._bindEvents();
         this._onLifecycleFlush = () => {
@@ -221,7 +233,53 @@ export class SimulatorController {
     }
 
     isReadOnlyView() {
-        return isStandardModule(this.activeModuleId);
+        return this.projectLocked || isStandardModule(this.activeModuleId);
+    }
+
+    _applyUrlModeParams() {
+        if (typeof window === 'undefined' || !window.location?.search) return;
+        try {
+            const params = new URLSearchParams(window.location.search);
+            const isTruthy = (val) => val === '' || val === '1' || val === 'true';
+            if (params.has('embed') && isTruthy(params.get('embed'))) {
+                this.embedMode = true;
+                this.projectLocked = true;
+                this._autoFitOnMount = true;
+            } else if (
+                (params.has('lock') && isTruthy(params.get('lock'))) ||
+                (params.has('locked') && isTruthy(params.get('locked')))
+            ) {
+                this.projectLocked = true;
+            }
+            if (params.has('fit') && isTruthy(params.get('fit'))) {
+                this._autoFitOnMount = true;
+            }
+        } catch {
+            // Ignore malformed query string
+        }
+    }
+
+    setProjectLocked(locked) {
+        const next = !!locked;
+        if (!next && this.embedMode) return;
+        if (this.projectLocked === next) return;
+        this.projectLocked = next;
+        this.cancelPointerInteraction();
+        this.clearSelection();
+        this.statusMessage = '';
+        if (next) {
+            this.tool = 'hand';
+            this.placeModuleId = null;
+            this.ghost = null;
+        } else if (this.tool === 'hand') {
+            this.tool = 'select';
+        }
+        this._saveProject();
+        this._emitUi();
+    }
+
+    toggleProjectLocked() {
+        this.setProjectLocked(!this.projectLocked);
     }
 
     _gridTol(pxRadius) {
@@ -334,7 +392,7 @@ export class SimulatorController {
     }
 
     undo() {
-        if (this.undoStack.length === 0) return;
+        if (this.projectLocked || this.undoStack.length === 0) return;
         this.redoStack.push(this._snapshot());
         this._restoreSnapshot(this.undoStack.pop());
         if (!this.project.modules[this.activeModuleId]) {
@@ -345,7 +403,7 @@ export class SimulatorController {
     }
 
     redo() {
-        if (this.redoStack.length === 0) return;
+        if (this.projectLocked || this.redoStack.length === 0) return;
         this.undoStack.push(this._snapshot());
         this._restoreSnapshot(this.redoStack.pop());
         if (!this.project.modules[this.activeModuleId]) {
@@ -356,6 +414,7 @@ export class SimulatorController {
     }
 
     setTool(tool, moduleId = null) {
+        if (this.projectLocked && tool !== 'hand') return;
         this.statusMessage = '';
         if (tool === 'place' && moduleId && !isPrimitive(moduleId)) {
             if (wouldCreateCycle(this.project, this.activeModuleId, moduleId, STANDARD_MODULES)) {

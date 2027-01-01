@@ -2,6 +2,28 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.47] - 2027-01-01
+
+### Added
+- **One-Click Project Lock / Interactive Play Mode & Embed Support (`src/core/controller/*`, `src/ui/Toolbar.vue`, `src/ui/App.vue`, `src/ui/MemoryDrawer.vue`):**
+  - Added a one-click **Lock** button in the top bar that locks the circuit against accidental edits, collapses the Sidebar and Inspector (restoring your exact pre-lock layout on **Unlock**), and switches the ribbon into a minimal single-row interactive bar (`Run/Pause`, `Step`, `Reset`, `X-Ray`, live status pills, and `Unlock`).
+  - While locked, users can pan/zoom, toggle switches and push buttons (by click/tap or keyboard hotkeys), toggle X-Ray, double-click submodules or Standard ICs to inspect internals, and inspect live ROM/RAM contents in read-only mode without modifying wiring, memory, or modules.
+  - Added URL query parameter support for iframe embedding: `?lock=1` starts locked with Unlock available, `?embed=1` starts locked in embed mode (hiding Unlock and auto-fitting the circuit), and `?fit=1` auto-fits on mount.
+
+### Changed
+- **Adaptive Multi-Octave Infinite Grid (`src/core/renderer/grid.js`):**
+  - Replaced the hard zoom-out cutoff (`step < 2`) with a continuous power-of-2 octave grid whose line opacity smoothly interpolates by screen spacing across all zoom levels (5% to 6400%) using batched strokes, keeping the background grounded and readable at every zoom level.
+- **Removed Redundant Panel Toggles (`src/ui/Toolbar.vue`, `src/ui/App.vue`):**
+  - Removed the duplicate `Panels` (`Sidebar`, `Inspector`) group from the View tab since dedicated left/right panel toggles already sit beside the module tabs bar.
+
+### Fixed
+- **Modal & Drawer Drag-Out Close Bug (`src/ui/ModuleModal.vue`, `src/ui/App.vue`):**
+  - Tracked `pointerdown` origin on modal and mobile-drawer backdrops so dragging text selection out of an input and releasing mouseup outside the modal no longer closes it.
+- **Read-Only Wire Tool Guard (`src/core/controller/pointer.js`):**
+  - Guarded wire drawing behind `!this.isReadOnlyView()` so wires cannot be drafted while inspecting read-only Standard ICs or locked projects.
+
+---
+
 ## [0.10.46] - 2027-01-01
 
 ### Fixed

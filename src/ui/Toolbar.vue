@@ -14,15 +14,11 @@ const props = defineProps({
     activeTab: { type: String, default: 'build' },
     stepMode: { type: String, default: 'delta' },
     ribbonCollapsed: { type: Boolean, default: false },
-    showSidebar: { type: Boolean, default: true },
-    showInspector: { type: Boolean, default: true },
 });
 
 const emit = defineEmits([
     'update:activeTab',
     'toggleRibbon',
-    'toggleSidebar',
-    'toggleInspector',
     'exportJson',
     'importJson',
 ]);
@@ -110,6 +106,16 @@ const timedSpeedPillLabel = computed(() => {
     const ts = props.ui.timedSpeed;
     return ts <= 0 ? 'MAX' : formatTimedSpeed(ts);
 });
+
+watch(
+    () => props.ui.projectLocked,
+    (locked) => {
+        if (locked) {
+            openPopover.value = null;
+            stepSplitRef.value?.close();
+        }
+    }
+);
 
 watch(
     () => props.ui.simTimingMode,
@@ -272,7 +278,131 @@ function handleFile(e) {
 </script>
 
 <template>
-    <header class="ribbon-shell" :class="{ collapsed: ribbonCollapsed }">
+    <!-- Minimal Interactive Play / Locked Bar -->
+    <header v-if="ui.projectLocked" class="locked-bar">
+        <div class="group locked-brand-group">
+            <a
+                class="brand"
+                href="https://lsim.pl"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Visit lsim.pl"
+            >
+                lsim<span class="brand-tld">.pl</span>
+            </a>
+            <span class="version-pill" :title="`lsim v${APP_VERSION}`">v{{ APP_VERSION }}</span>
+            <a
+                class="github-link"
+                href="https://github.com/robertrypula/lsim"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="GitHub Repository (robertrypula/lsim)"
+                aria-label="GitHub Repository"
+            >
+                <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true">
+                    <path
+                        d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"
+                    />
+                </svg>
+            </a>
+        </div>
+
+        <div class="sep"></div>
+
+        <div class="group locked-sim-group">
+            <button
+                class="btn rbtn run-btn"
+                :class="ui.running ? 'is-running' : 'primary'"
+                :title="ui.running ? 'Pause simulation' : 'Run simulation'"
+                :aria-label="ui.running ? 'Pause simulation' : 'Run simulation'"
+                @click="controller.toggleRun()"
+            >
+                <span class="play-glyph">{{ ui.running ? '❚❚' : '▶' }}</span>
+                <span class="run-label">{{ ui.running ? 'Pause' : 'Run' }}</span>
+            </button>
+
+            <StepSplitButton
+                ref="stepSplitRef"
+                :step-mode="stepMode"
+                :has-clock="hasClock"
+                @update:step-mode="(m) => controller.setStepMode(m)"
+                @step-delta="controller.stepDelta()"
+                @step-half-clock="controller.stepHalfClock()"
+                @step-full-clock="controller.stepFullClock()"
+            />
+
+            <button
+                class="btn rbtn"
+                title="Reset latches, flip-flops, and RAM/emulated runtime states"
+                @click="controller.resetSimulationStates()"
+            >
+                Reset
+            </button>
+
+            <button
+                class="btn rbtn"
+                :class="{ active: ui.showInternals }"
+                title="Toggle X-Ray view to inspect submodule internals live"
+                @click="controller.toggleShowInternals()"
+            >
+                X-Ray
+            </button>
+        </div>
+
+        <div class="spacer"></div>
+
+        <div class="group status-bar locked-status">
+            <div v-if="ui.simTimingMode === 'timed'" class="timed-pill-pair">
+                <span class="pill sim-pill sim-timed pair-pill-left static-pill" title="Timed propagation active">
+                    <svg class="pill-icon" viewBox="0 0 16 16" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="8" cy="9" r="5" />
+                        <path d="M8 6.5V9l1.8 1.2" />
+                        <path d="M6.2 2h3.6" />
+                    </svg>
+                    <span>TIMED</span>
+                </span>
+                <span class="pill sim-pill pair-pill-right static-pill" :class="ui.timedSpeed > 0 ? 'sim-slow' : 'sim-idle'">
+                    <span>{{ timedSpeedPillLabel }}</span>
+                </span>
+            </div>
+
+            <span
+                v-if="hasClock"
+                class="pill sim-pill static-pill"
+                :class="clockPillLive ? 'sim-live' : 'sim-idle'"
+                title="Clock frequency"
+            >
+                <svg class="clk-wave-icon" viewBox="0 0 16 12" width="13" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="1,9 4,9 4,3 8.5,3 8.5,9 12.5,9 12.5,3 15,3" />
+                </svg>
+                <span>{{ clockPillLabel }}</span>
+            </span>
+
+            <span v-if="stats?.isOscillating" class="pill warn" title="Circuit has not stabilized">
+                OSCILLATING
+            </span>
+            <span v-if="ui.ercErrors.length > 0" class="pill err" title="Illegal DTL wiring clamped to LOW">
+                ERC: {{ ui.ercErrors.length }}
+            </span>
+
+            <template v-if="!ui.embedMode">
+                <div class="status-sep" aria-hidden="true"></div>
+                <button
+                    class="btn rbtn lock-toggle-btn is-locked"
+                    title="Unlock project to return to full schematic editor"
+                    @click="controller.setProjectLocked(false)"
+                >
+                    <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3" y="7" width="10" height="7" rx="1.5" />
+                        <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
+                    </svg>
+                    <span>Unlock</span>
+                </button>
+            </template>
+        </div>
+    </header>
+
+    <header v-else class="ribbon-shell" :class="{ collapsed: ribbonCollapsed }">
         <!-- Left Column: Always-Pinned Control Deck -->
         <div class="pinned-deck">
             <div class="deck-top">
@@ -562,6 +692,19 @@ function handleFile(e) {
                             class="status-sep"
                             aria-hidden="true"
                         ></div>
+
+                        <button
+                            class="btn lock-toggle-btn"
+                            title="Lock project in minimal interactive mode (pan, click inputs, inspect internals without accidental edits)"
+                            aria-label="Lock project"
+                            @click="controller.setProjectLocked(true)"
+                        >
+                            <svg viewBox="0 0 16 16" width="11.5" height="11.5" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="3" y="7" width="10" height="7" rx="1.5" />
+                                <path d="M5.5 7V5a2.5 2.5 0 0 1 4.8-1" />
+                            </svg>
+                            <span class="lock-label">Lock</span>
+                        </button>
 
                         <button
                             class="btn collapse-btn"
@@ -1013,27 +1156,7 @@ function handleFile(e) {
                             </select>
                         </div>
 
-                        <div class="sep"></div>
 
-                        <div class="rgroup">
-                            <span class="rgroup-lbl">Panels</span>
-                            <button
-                                class="btn rbtn"
-                                :class="{ active: showSidebar }"
-                                title="Show or hide left Components Sidebar"
-                                @click="emit('toggleSidebar')"
-                            >
-                                Sidebar
-                            </button>
-                            <button
-                                class="btn rbtn"
-                                :class="{ active: showInspector }"
-                                title="Show or hide right Inspector panel"
-                                @click="emit('toggleInspector')"
-                            >
-                                Inspector
-                            </button>
-                        </div>
                     </template>
                 </div>
                 <button
@@ -1678,6 +1801,66 @@ function handleFile(e) {
     }
     .rtab {
         padding: 0 9px;
+    }
+}
+/* Minimal Interactive Locked Header Bar */
+.locked-bar {
+    height: 38px;
+    padding: 0 10px;
+    background: #10192b;
+    border-bottom: 1px solid rgba(56, 189, 248, 0.25);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    position: relative;
+    z-index: 30;
+    overflow-x: auto;
+    overflow-y: visible;
+}
+.locked-sim-group {
+    gap: 5px;
+}
+.static-pill {
+    cursor: default;
+}
+.lock-toggle-btn {
+    height: 22px;
+    padding: 0 7px;
+    gap: 4px;
+    font-size: 11px;
+    color: var(--muted);
+}
+.lock-toggle-btn:hover {
+    color: var(--text);
+}
+.lock-toggle-btn.is-locked {
+    height: 26px;
+    padding: 0 9px;
+    background: rgba(245, 158, 11, 0.16);
+    border-color: rgba(245, 158, 11, 0.55);
+    color: #fde68a;
+    font-weight: 600;
+}
+.lock-toggle-btn.is-locked:hover {
+    background: rgba(245, 158, 11, 0.26);
+    border-color: #fbbf24;
+    color: #fef3c7;
+}
+
+@media (max-width: 768px) {
+    .lock-label {
+        display: none;
+    }
+    .locked-bar {
+        padding: 0 8px;
+        gap: 6px;
+    }
+}
+@media (max-width: 640px) {
+    .locked-status .timed-pill-pair,
+    .locked-status .static-pill {
+        display: none;
     }
 }
 </style>

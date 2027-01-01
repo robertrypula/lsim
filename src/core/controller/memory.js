@@ -96,6 +96,7 @@ export const memoryMethods = {
     },
 
     editMemoryWord(compId, addr, value) {
+        if (this.projectLocked) return;
         const mod = this.getActiveModule();
         const comp = mod?.components.find((c) => c.id === compId);
         if (!comp || (comp.moduleId !== 'ROM' && comp.moduleId !== 'RAM')) return;
@@ -137,6 +138,7 @@ export const memoryMethods = {
     },
 
     importMemoryHex(compId, hexText) {
+        if (this.projectLocked) return 0;
         const mod = this.getActiveModule();
         const comp = mod?.components.find((c) => c.id === compId);
         if (!comp || (comp.moduleId !== 'ROM' && comp.moduleId !== 'RAM')) return 0;
@@ -173,6 +175,7 @@ export const memoryMethods = {
     },
 
     clearMemory(compId) {
+        if (this.projectLocked) return;
         const mod = this.getActiveModule();
         const comp = mod?.components.find((c) => c.id === compId);
         if (!comp || (comp.moduleId !== 'ROM' && comp.moduleId !== 'RAM')) return;

@@ -85,10 +85,24 @@ function handleViewportResize() {
     }
 }
 
+let preLockPanels = null;
+let drawerBackdropDown = false;
+
+function onDrawerBackdropDown() {
+    drawerBackdropDown = true;
+}
+
+function onDrawerBackdropUp() {
+    if (drawerBackdropDown) {
+        closeMobileDrawers();
+    }
+    drawerBackdropDown = false;
+}
+
 watch(
     [activeRibbonTab, ribbonCollapsed, showSidebar, showInspector, showHints, sidebarWidth, inspectorWidth],
     () => {
-        if (isMobile.value) return;
+        if (isMobile.value || ui.value?.projectLocked) return;
         try {
             localStorage.setItem(
                 LAYOUT_STORAGE_KEY,
@@ -144,9 +158,55 @@ provide('controller', controller);
 ui.value = controller.getUiSnapshot();
 stats.value = controller.getStatsSnapshot();
 
+if (ui.value?.projectLocked) {
+    preLockPanels = { sidebar: showSidebar.value, inspector: showInspector.value };
+    showSidebar.value = false;
+    showInspector.value = false;
+}
+
+watch(
+    () => ui.value?.projectLocked,
+    (locked, prev) => {
+        if (locked === prev) return;
+        if (locked) {
+            preLockPanels = { sidebar: showSidebar.value, inspector: showInspector.value };
+            showSidebar.value = false;
+            showInspector.value = false;
+            modalOpen.value = false;
+        } else if (preLockPanels) {
+            if (!isMobile.value) {
+                showSidebar.value = preLockPanels.sidebar;
+                showInspector.value = preLockPanels.inspector;
+            }
+            preLockPanels = null;
+        }
+    }
+);
+
 const activeHint = computed(() => {
     const u = ui.value;
     if (!u) return { badge: 'Select', items: [] };
+
+    if (u.projectLocked) {
+        if (u.isSubmoduleView) {
+            return {
+                badge: 'Locked · Inspect',
+                items: [
+                    { text: 'Drag to pan' },
+                    { text: 'Click PORT diamonds to test' },
+                    { text: 'Double-click IC or ROM/RAM' },
+                ],
+            };
+        }
+        return {
+            badge: 'Play Mode',
+            items: [
+                { text: 'Click switches / buttons or press hotkeys' },
+                { text: 'Drag to pan' },
+                { text: 'Double-click module or ROM/RAM to inspect' },
+            ],
+        };
+    }
 
     if (u.isReadOnlyView && u.activeStandardModule) {
         return {
@@ -273,6 +333,7 @@ function handleGlobalShortcut(e) {
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (ui.value?.projectLocked) return;
         if (getHotkeyOverride(ui.value, '/')) return;
         e.preventDefault();
         if (!showSidebar.value) showSidebar.value = true;
@@ -414,27 +475,23 @@ function handleImport(text) {
             :active-tab="activeRibbonTab"
             :step-mode="ui.stepMode"
             :ribbon-collapsed="ribbonCollapsed"
-            :show-sidebar="showSidebar"
-            :show-inspector="showInspector"
             @update:active-tab="(t) => (activeRibbonTab = t)"
             @toggle-ribbon="ribbonCollapsed = !ribbonCollapsed"
-            @toggle-sidebar="toggleSidebarPanel"
-            @toggle-inspector="toggleInspectorPanel"
             @export-json="handleExport"
             @import-json="handleImport"
         />
 
         <div class="workspace">
             <div
-                v-if="isMobile && (showSidebar || showInspector)"
+                v-if="isMobile && !ui.projectLocked && (showSidebar || showInspector)"
                 class="drawer-backdrop"
-                @pointerdown.stop.prevent
+                @pointerdown.stop.prevent="onDrawerBackdropDown"
                 @pointermove.stop.prevent
-                @pointerup.stop.prevent="closeMobileDrawers"
+                @pointerup.stop.prevent="onDrawerBackdropUp"
                 @click.stop.prevent
             ></div>
 
-            <template v-if="showSidebar">
+            <template v-if="showSidebar && !ui.projectLocked">
                 <div class="side-drawer left" :class="{ overlay: isMobile }">
                     <Sidebar
                         ref="sidebarRef"
@@ -457,8 +514,9 @@ function handleImport(text) {
             </template>
 
             <main class="center-pane">
-                <div class="tabs-shell">
+                <div v-if="!ui.projectLocked || ui.modules.length > 1 || ui.isSubmoduleView || ui.activeStandardModule" class="tabs-shell">
                     <button
+                        v-if="!ui.projectLocked"
                         class="panel-toggle-btn left"
                         :class="{ active: showSidebar }"
                         :title="showSidebar ? 'Collapse left Sidebar' : 'Show left Sidebar'"
@@ -503,7 +561,14 @@ function handleImport(text) {
                                 {{ ui.activeStandardModule.name }}
                                 <span class="std-pill">STD</span>
                             </button>
-                            <button class="tab add-tab" title="Create new submodule" @click="openCreateModal">+</button>
+                            <button
+                                v-if="!ui.projectLocked"
+                                class="tab add-tab"
+                                title="Create new submodule"
+                                @click="openCreateModal"
+                            >
+                                +
+                            </button>
                         </div>
                         <button
                             v-if="tabsFade.fadeEnd.value"
@@ -517,6 +582,7 @@ function handleImport(text) {
                     </div>
 
                     <button
+                        v-if="!ui.projectLocked"
                         class="panel-toggle-btn right"
                         :class="{ active: showInspector }"
                         :title="showInspector ? 'Collapse right Inspector' : 'Show right Inspector'"
@@ -536,6 +602,7 @@ function handleImport(text) {
                     </span>
                     <div class="banner-actions">
                         <button
+                            v-if="!ui.projectLocked"
                             class="btn tiny primary"
                             @click="controller.forkStandardModule(ui.activeStandardModule.id)"
                         >
@@ -692,10 +759,10 @@ function handleImport(text) {
                     </div>
                 </div>
 
-                <MemoryDrawer :memory="memorySnapshot" />
+                <MemoryDrawer :memory="memorySnapshot" :read-only="ui.projectLocked" />
             </main>
 
-            <template v-if="showInspector">
+            <template v-if="showInspector && !ui.projectLocked">
                 <div
                     v-if="!isMobile"
                     class="v-resizer"
