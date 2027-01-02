@@ -2,6 +2,16 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.62] - 2027-01-02
+
+### Fixed & Changed
+- **Step Split Button Visual Grouping (`src/ui/StepSplitButton.vue`):**
+  - Moved the active step mode glyph (`Δ`, half-clock rising edge, or full-clock square pulse) to the right half of the split button alongside the dropdown caret (`[|>] | [mode ▾]`), so the vertical divider cleanly separates the Step execution action from the Mode picker control that changes it (in both full and compact header layouts).
+- **Exact Integer Icon Centering on Panel Toggles (`src/ui/Toolbar.vue`, `src/ui/App.vue`):**
+  - Adjusted `.top-panel-toggle` width to `35px` (`33px` on compact mobile) and `.panel-toggle-btn` width to `31px` so subtracting the `1px` edge divider leaves an even inner box (`34px` / `32px` / `30px`) around the `14×14px` SVG, eliminating 1px half-pixel rounding shifts at 100% browser zoom.
+
+---
+
 ## [0.10.61] - 2027-01-02
 
 ### Fixed & Changed

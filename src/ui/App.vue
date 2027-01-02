@@ -727,7 +727,7 @@ function handleImport(text) {
     z-index: 28;
 }
 .panel-toggle-btn {
-    width: 30px;
+    width: 31px;
     background: rgba(2, 6, 23, 0.22);
     border: none;
     color: #64748b;

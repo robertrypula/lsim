@@ -127,21 +127,29 @@ defineExpose({ close });
     <div ref="rootRef" class="step-split" :class="{ compact }">
         <button
             class="btn rbtn step-main"
-            :title="`${effectiveStepMode.label} - ${effectiveStepMode.desc}`"
-            :aria-label="effectiveStepMode.label"
+            :title="`Step (${effectiveStepMode.label}) - ${effectiveStepMode.desc}`"
+            :aria-label="`Step (${effectiveStepMode.label})`"
             @click="executeStep"
         >
             <svg class="step-icon" viewBox="0 0 14 14" :width="compact ? 11 : 12" :height="compact ? 11 : 12" fill="currentColor" aria-hidden="true">
                 <rect x="1.5" y="2.5" width="2" height="9" rx="0.6" />
                 <polygon points="5.2,2.5 12.5,7 5.2,11.5" />
             </svg>
-            <span v-if="!compact" class="step-val">
+        </button>
+        <button
+            class="btn rbtn step-caret"
+            :class="{ active: menuOpen }"
+            :title="`Step mode: ${effectiveStepMode.label} (click to change)`"
+            aria-label="Choose step granularity"
+            @click.stop="toggleMenu"
+        >
+            <span class="step-val">
                 <svg
                     v-if="effectiveStepMode.id === 'delta'"
                     class="step-mode-icon"
                     viewBox="0 0 12 12"
-                    width="11"
-                    height="11"
+                    :width="compact ? 9 : 11"
+                    :height="compact ? 9 : 11"
                     fill="none"
                     stroke="currentColor"
                     stroke-width="1.6"
@@ -154,8 +162,8 @@ defineExpose({ close });
                     v-else-if="effectiveStepMode.id === 'half-clock'"
                     class="step-mode-icon"
                     viewBox="0 0 16 12"
-                    width="15"
-                    height="11"
+                    :width="compact ? 12 : 14"
+                    :height="compact ? 9 : 10"
                     fill="none"
                     stroke="currentColor"
                     stroke-width="1.6"
@@ -169,8 +177,8 @@ defineExpose({ close });
                     v-else
                     class="step-mode-icon"
                     viewBox="0 0 16 12"
-                    width="15"
-                    height="11"
+                    :width="compact ? 12 : 14"
+                    :height="compact ? 9 : 10"
                     fill="none"
                     stroke="currentColor"
                     stroke-width="1.6"
@@ -181,15 +189,7 @@ defineExpose({ close });
                     <polyline points="1.5,9.5 4.5,9.5 4.5,2.5 11.5,2.5 11.5,9.5 14.5,9.5" />
                 </svg>
             </span>
-        </button>
-        <button
-            class="btn rbtn step-caret"
-            :class="{ active: menuOpen }"
-            title="Choose step granularity (Delta, Half Clock, Full Clock)"
-            aria-label="Choose step granularity"
-            @click.stop="toggleMenu"
-        >
-            ▾
+            <span class="step-caret-arrow" aria-hidden="true">▾</span>
         </button>
 
         <Teleport to="body">
@@ -285,10 +285,32 @@ defineExpose({ close });
 .step-main {
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
-    width: 48px;
-    padding: 0 6px;
-    gap: 5px;
-    font-weight: 500;
+    width: 28px;
+    padding: 0;
+}
+.step-main:hover {
+    position: relative;
+    z-index: 1;
+}
+.step-icon {
+    color: #22c55e;
+    flex-shrink: 0;
+    display: block;
+}
+.step-caret {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+    margin-left: -1px;
+    width: 38px;
+    padding: 0 5px;
+    gap: 4px;
+    color: #cbd5e1;
+}
+.step-caret:hover,
+.step-caret.active {
+    position: relative;
+    z-index: 2;
+    color: #f8fafc;
 }
 .step-val {
     display: inline-flex;
@@ -300,27 +322,14 @@ defineExpose({ close });
     flex-shrink: 0;
     display: block;
 }
-.step-main:hover {
-    position: relative;
-    z-index: 1;
-}
-.step-icon {
-    color: #22c55e;
-    flex-shrink: 0;
-}
-.step-caret {
-    border-top-left-radius: 0;
-    border-bottom-left-radius: 0;
-    margin-left: -1px;
-    width: 20px;
-    padding: 0;
-    font-size: 11px;
+.step-caret-arrow {
+    font-size: 10.5px;
+    line-height: 1;
     color: var(--muted);
 }
-.step-caret:hover,
-.step-caret.active {
-    position: relative;
-    z-index: 2;
+.step-caret:hover .step-caret-arrow,
+.step-caret.active .step-caret-arrow {
+    color: var(--text);
 }
 
 .step-split.compact .rbtn {
@@ -332,15 +341,22 @@ defineExpose({ close });
     padding: 0;
 }
 .step-split.compact .step-caret {
-    width: 15px;
+    width: 32px;
+    padding: 0 4px;
+    gap: 3px;
+}
+.step-split.compact .step-caret-arrow {
     font-size: 9.5px;
 }
 
 @media (max-width: 768px) {
     .step-split:not(.compact) .step-main {
-        width: 44px;
-        padding: 0 5px;
-        gap: 4px;
+        width: 26px;
+    }
+    .step-split:not(.compact) .step-caret {
+        width: 36px;
+        padding: 0 4px;
+        gap: 3px;
     }
 }
 </style>

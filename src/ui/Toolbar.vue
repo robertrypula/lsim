@@ -731,7 +731,7 @@ function handleFile(e) {
     flex-shrink: 0;
 }
 .top-panel-toggle {
-    width: 34px;
+    width: 35px;
     padding: 0;
     background: rgba(2, 6, 23, 0.24);
     border: none;
@@ -744,6 +744,9 @@ function handleFile(e) {
     justify-content: center;
     flex-shrink: 0;
     transition: color 0.12s, background 0.12s;
+}
+.top-panel-toggle svg {
+    display: block;
 }
 .top-panel-toggle:hover {
     color: var(--text);
@@ -938,7 +941,7 @@ function handleFile(e) {
         height: 32px;
     }
     .top-panel-toggle {
-        width: 32px;
+        width: 33px;
     }
     .rtab {
         padding: 0 9px;
