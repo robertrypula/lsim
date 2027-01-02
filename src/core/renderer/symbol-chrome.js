@@ -1,6 +1,6 @@
 import { formatScaleMultiplier } from '../geometry.js';
 import { COLOR_WARN } from './shared.js';
-import { drawUprightText, drawVisualText, resolveLabelSizeUnits, drawModuleLabel } from './labels.js';
+import { drawUprightText, drawVisualText, resolveLabelSizeUnits, resolveModuleLabelConfig, drawModuleLabel } from './labels.js';
 
 /**
  * Draws shared schematic-symbol overlays: module label (auto-placed cleanly outside top),
@@ -13,8 +13,10 @@ export function drawSymbolChrome(ctx, comp, mod, metrics, opts, layout = {}) {
         isEmulated,
         effectiveShowLabel,
         effectiveShowScaleTag,
-        moduleLabelPos,
-        moduleLabelPlacement,
+        moduleLabelPosBox,
+        moduleLabelPlacementBox,
+        moduleLabelPosXray,
+        moduleLabelPlacementXray,
         moduleLabelSize,
         sx,
         sy,
@@ -42,10 +44,13 @@ export function drawSymbolChrome(ctx, comp, mod, metrics, opts, layout = {}) {
     if (effectiveShowLabel) {
         const customLabel = (comp.props?.label || '').trim();
         const title = customLabel || mod.name;
-        const effPos = (comp.labelPos && comp.labelPos !== 'inherit') ? comp.labelPos : moduleLabelPos;
-        const effPlace = (comp.labelPlacement && comp.labelPlacement !== 'inherit') ? comp.labelPlacement : moduleLabelPlacement;
+        const { pos: effPos, placement: effPlace } = resolveModuleLabelConfig(comp, true, {
+            moduleLabelPosBox,
+            moduleLabelPlacementBox,
+            moduleLabelPosXray,
+            moduleLabelPlacementXray,
+        });
         const fontPx = Math.max(7, Math.round(resolveLabelSizeUnits(comp, moduleLabelSize) * gs));
-        // Auto mode places label cleanly outside top so it never clutters the symbol body
         labelDrawnInfo = drawModuleLabel(ctx, title, bw, bh, effPos, effPlace, fontPx, gs, sx, sy, true, isEmulated);
     }
 

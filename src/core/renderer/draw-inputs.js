@@ -8,6 +8,8 @@ import {
 import {
     drawUprightText,
     resolveCompLabelSide,
+    resolveHotkeyPlacement,
+    resolveHotkeyPosition,
     resolveLabelSizeUnits,
     drawExternalLabel,
 } from './labels.js';
@@ -245,6 +247,143 @@ function drawClockMotorXRay(ctx, opts) {
     }
 }
 
+function drawInputLabelAndHotkey(ctx, comp, opts) {
+    const {
+        boxX,
+        boxW,
+        boxH,
+        gs,
+        sx,
+        sy,
+        isClock,
+        showCompLabels,
+        compLabelSide,
+        compLabelSize,
+        showHotkeys,
+        hotkeyPlacement,
+        hotkeySide,
+    } = opts;
+
+    const rawHotkey = !isClock ? comp.props?.hotkey : '';
+    const effShowHotkey = !!rawHotkey && resolveTriMode(comp.hotkeyMode, showHotkeys);
+    const effPlacement = effShowHotkey ? resolveHotkeyPlacement(comp, hotkeyPlacement) : 'outside';
+    const effHotkeyPos = effShowHotkey ? resolveHotkeyPosition(comp, effPlacement, hotkeySide, sx) : null;
+
+    const extKw = Math.min(boxH, gs * 2.2);
+    const extGap = gs * 0.45;
+    const pinRight = Math.max(boxX + boxW, 0);
+
+    const effShowLabel = resolveTriMode(comp.labelMode, showCompLabels);
+    if (effShowLabel && comp.props?.label) {
+        const side = resolveCompLabelSide(comp, compLabelSide);
+        const fontPx = Math.max(7, Math.round(resolveLabelSizeUnits(comp, compLabelSize) * gs));
+
+        // Center top/bottom labels strictly over the component body (excluding pin lead).
+        // Only clear the pin tip when the label is explicitly placed on the pin-lead side.
+        let leftBound = boxX;
+        let rightBound = boxX + boxW;
+        let topBound = -boxH / 2;
+        let bottomBound = boxH / 2;
+
+        const labelOnPinSide = (sx === 1 && side === 'right') || (sx === -1 && side === 'left');
+        if (labelOnPinSide) {
+            rightBound = pinRight;
+        }
+
+        if (effShowHotkey && effPlacement === 'outside' && effHotkeyPos === side) {
+            const shift = extKw + extGap;
+            if (side === 'left') {
+                if (sx === 1) leftBound -= shift;
+                else rightBound += shift;
+            } else if (side === 'right') {
+                if (sx === 1) rightBound += shift;
+                else leftBound -= shift;
+            } else if (side === 'top') {
+                if (sy === 1) topBound -= shift;
+                else bottomBound += shift;
+            } else if (side === 'bottom') {
+                if (sy === 1) bottomBound += shift;
+                else topBound -= shift;
+            }
+        }
+
+        drawExternalLabel(
+            ctx,
+            comp.props.label,
+            { left: leftBound, right: rightBound, top: topBound, bottom: bottomBound },
+            side,
+            gs,
+            sx,
+            sy,
+            { fontPx, color: '#cbd5e1', pad: gs * 0.55 }
+        );
+    }
+
+    if (effShowHotkey) {
+        const keyTxt = rawHotkey.toUpperCase();
+        const bodyCx = boxX + boxW / 2;
+        const vLeft = sx === -1 ? boxX + boxW : boxX;
+        const vRight = sx === -1 ? boxX : boxX + boxW;
+        const vTop = sy === -1 ? boxH / 2 : -boxH / 2;
+        const vBottom = sy === -1 ? -boxH / 2 : boxH / 2;
+
+        if (effPlacement === 'inside') {
+            const kw = Math.max(7, Math.min(boxH * 0.54, boxW * 0.34, gs * 1.45));
+            const kh = kw;
+            const inset = Math.max(1.5, Math.min(3, gs * 0.25));
+            const isRight = effHotkeyPos.endsWith('right');
+            const isBottom = effHotkeyPos.startsWith('bottom');
+            const hkCx = isRight ? vRight - (inset + kw / 2) * sx : vLeft + (inset + kw / 2) * sx;
+            const hkCy = isBottom ? vBottom - (inset + kh / 2) * sy : vTop + (inset + kh / 2) * sy;
+
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.90)';
+            ctx.strokeStyle = COLOR_ACCENT;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.roundRect(hkCx - kw / 2, hkCy - kh / 2, kw, kh, 2.5);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#bae6fd';
+            ctx.font = `bold ${Math.max(6.5, Math.round(kh * 0.7))}px monospace`;
+            drawUprightText(ctx, keyTxt, hkCx, hkCy + 0.4 * sy, sx, sy, 'center', 'middle');
+        } else {
+            const kw = extKw;
+            const kh = extKw;
+            const outerLeft = sx === -1 ? pinRight : boxX;
+            const outerRight = sx === -1 ? boxX : pinRight;
+            let hkCx = bodyCx;
+            let hkCy = 0;
+
+            if (effHotkeyPos === 'left') {
+                hkCx = outerLeft - (extGap + kw / 2) * sx;
+                hkCy = 0;
+            } else if (effHotkeyPos === 'right') {
+                hkCx = outerRight + (extGap + kw / 2) * sx;
+                hkCy = 0;
+            } else if (effHotkeyPos === 'top') {
+                hkCx = bodyCx;
+                hkCy = vTop - (extGap + kh / 2) * sy;
+            } else {
+                hkCx = bodyCx;
+                hkCy = vBottom + (extGap + kh / 2) * sy;
+            }
+
+            ctx.fillStyle = '#0f172a';
+            ctx.strokeStyle = COLOR_ACCENT;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.roundRect(hkCx - kw / 2, hkCy - kh / 2, kw, kh, 3);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#bae6fd';
+            ctx.font = `bold ${Math.max(8, Math.round(kh * 0.64))}px monospace`;
+            drawUprightText(ctx, keyTxt, hkCx, hkCy + 0.5 * sy, sx, sy, 'center', 'middle');
+        }
+    }
+}
+
 export function drawSwitchOrClock(ctx, comp, env) {
     const {
         compilation,
@@ -259,6 +398,9 @@ export function drawSwitchOrClock(ctx, comp, env) {
         showCompLabels,
         compLabelSide,
         compLabelSize,
+        showHotkeys,
+        hotkeyPlacement,
+        hotkeySide,
         showSwitchInternals,
         showInputBg,
         clockAnim,
@@ -437,44 +579,21 @@ export function drawSwitchOrClock(ctx, comp, env) {
     }
 
     if (effectiveGridPx >= 2) {
-        const hasHotkey = !isClock && !!comp.props?.hotkey;
-        const kw = Math.min(boxH, gs * 2.2);
-        const effShowLabel = resolveTriMode(comp.labelMode, showCompLabels);
-        if (effShowLabel && comp.props?.label) {
-            const side = resolveCompLabelSide(comp, compLabelSide);
-            const fontPx = Math.max(7, Math.round(resolveLabelSizeUnits(comp, compLabelSize) * gs));
-            const labelOnHotkeySide = hasHotkey && ((sx === 1 && side === 'left') || (sx === -1 && side === 'right'));
-            const leftBound = labelOnHotkeySide ? boxX - kw - gs * 0.45 : boxX;
-            const rightBound = Math.max(boxX + boxW, 0);
-            drawExternalLabel(
-                ctx,
-                comp.props.label,
-                { left: leftBound, right: rightBound, top: -boxH / 2, bottom: boxH / 2 },
-                side,
-                gs,
-                sx,
-                sy,
-                { fontPx, color: '#cbd5e1', pad: gs * 0.55 }
-            );
-        }
-
-        if (!isClock && comp.props?.hotkey) {
-            const keyTxt = comp.props.hotkey.toUpperCase();
-            const kw = Math.min(boxH, gs * 2.2);
-            const kh = kw;
-            const kx = boxX - kw - gs * 0.45;
-            const ky = -kh / 2;
-            ctx.fillStyle = '#0f172a';
-            ctx.strokeStyle = COLOR_ACCENT;
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.roundRect(kx, ky, kw, kh, 3);
-            ctx.fill();
-            ctx.stroke();
-            ctx.fillStyle = '#bae6fd';
-            ctx.font = `bold ${Math.max(8, Math.round(kh * 0.64))}px monospace`;
-            drawUprightText(ctx, keyTxt, kx + kw / 2, 0.5, sx, sy, 'center', 'middle');
-        }
+        drawInputLabelAndHotkey(ctx, comp, {
+            boxX,
+            boxW,
+            boxH,
+            gs,
+            sx,
+            sy,
+            isClock,
+            showCompLabels,
+            compLabelSide,
+            compLabelSize,
+            showHotkeys,
+            hotkeyPlacement,
+            hotkeySide,
+        });
     }
 }
 
@@ -489,6 +608,9 @@ export function drawButton(ctx, comp, env) {
         showCompLabels,
         compLabelSide,
         compLabelSize,
+        showHotkeys,
+        hotkeyPlacement,
+        hotkeySide,
         showSwitchInternals,
         showInputBg,
         pressedButtons,
@@ -648,42 +770,20 @@ export function drawButton(ctx, comp, env) {
     }
 
     if (effectiveGridPx >= 2) {
-        const hasHotkey = !!comp.props?.hotkey;
-        const kw = Math.min(boxH, gs * 2.2);
-        const effShowLabel = resolveTriMode(comp.labelMode, showCompLabels);
-        if (effShowLabel && comp.props?.label) {
-            const side = resolveCompLabelSide(comp, compLabelSide);
-            const fontPx = Math.max(7, Math.round(resolveLabelSizeUnits(comp, compLabelSize) * gs));
-            const labelOnHotkeySide = hasHotkey && ((sx === 1 && side === 'left') || (sx === -1 && side === 'right'));
-            const leftBound = labelOnHotkeySide ? boxX - kw - gs * 0.45 : boxX;
-            const rightBound = Math.max(boxX + boxW, 0);
-            drawExternalLabel(
-                ctx,
-                comp.props.label,
-                { left: leftBound, right: rightBound, top: -boxH / 2, bottom: boxH / 2 },
-                side,
-                gs,
-                sx,
-                sy,
-                { fontPx, color: '#cbd5e1', pad: gs * 0.55 }
-            );
-        }
-        if (comp.props?.hotkey) {
-            const keyTxt = comp.props.hotkey.toUpperCase();
-            const kw = Math.min(boxH, gs * 2.2);
-            const kh = kw;
-            const kx = boxX - kw - gs * 0.45;
-            const ky = -kh / 2;
-            ctx.fillStyle = '#0f172a';
-            ctx.strokeStyle = COLOR_ACCENT;
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.roundRect(kx, ky, kw, kh, 3);
-            ctx.fill();
-            ctx.stroke();
-            ctx.fillStyle = '#bae6fd';
-            ctx.font = `bold ${Math.max(8, Math.round(kh * 0.64))}px monospace`;
-            drawUprightText(ctx, keyTxt, kx + kw / 2, 0.5, sx, sy, 'center', 'middle');
-        }
+        drawInputLabelAndHotkey(ctx, comp, {
+            boxX,
+            boxW,
+            boxH,
+            gs,
+            sx,
+            sy,
+            isClock: false,
+            showCompLabels,
+            compLabelSide,
+            compLabelSize,
+            showHotkeys,
+            hotkeyPlacement,
+            hotkeySide,
+        });
     }
 }

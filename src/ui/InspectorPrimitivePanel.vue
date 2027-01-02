@@ -29,6 +29,25 @@ const FX_MODES = [
     { value: 'pulse', label: 'Pulse' },
 ];
 
+const HOTKEY_PLACEMENTS = [
+    { value: 'outside', label: 'Outside' },
+    { value: 'inside', label: 'Inside' },
+];
+
+const HOTKEY_SIDES = [
+    { value: 'top', label: 'Top' },
+    { value: 'bottom', label: 'Bottom' },
+    { value: 'left', label: 'Left' },
+    { value: 'right', label: 'Right' },
+];
+
+const HOTKEY_CORNERS = [
+    { value: 'top-left', label: '↖ TL' },
+    { value: 'top-right', label: '↗ TR' },
+    { value: 'bottom-left', label: '↙ BL' },
+    { value: 'bottom-right', label: '↘ BR' },
+];
+
 const ADDR_BITS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const DATA_BITS = [1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 40, 48, 64];
 const RESERVED_KEYS = new Set(['v', 'h', 'w', 'r', 'x', 'y', 'p', 't', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0']);
@@ -37,6 +56,62 @@ const hotkeyOverridesTool = computed(() => {
     const k = props.ui.selectedComponent?.props?.hotkey?.toLowerCase();
     return !!k && RESERVED_KEYS.has(k);
 });
+
+const isHotkeyModeOverridden = computed(() => {
+    const m = props.ui.selectedComponent?.hotkeyMode;
+    return m === 'show' || m === 'hide';
+});
+
+const effectiveHotkeyMode = computed(() => {
+    const m = props.ui.selectedComponent?.hotkeyMode;
+    if (m === 'show' || m === 'hide') return m;
+    return props.ui.showHotkeys ? 'show' : 'hide';
+});
+
+const isHotkeyPlacementOverridden = computed(() => {
+    const p = props.ui.selectedComponent?.hotkeyPlacement;
+    return p === 'outside' || p === 'inside';
+});
+
+const effectiveHotkeyPlacement = computed(() => {
+    const p = props.ui.selectedComponent?.hotkeyPlacement;
+    if (p === 'outside' || p === 'inside') return p;
+    return props.ui.hotkeyPlacement === 'inside' ? 'inside' : 'outside';
+});
+
+const isHotkeySideOverridden = computed(() => {
+    const s = props.ui.selectedComponent?.hotkeySide;
+    return !!s && s !== 'inherit';
+});
+
+const effectiveHotkeySide = computed(() => {
+    const c = props.ui.selectedComponent;
+    const raw = (c?.hotkeySide && c.hotkeySide !== 'inherit')
+        ? c.hotkeySide
+        : (props.ui.hotkeySide || 'auto');
+    if (raw === 'auto') return 'auto';
+    if (effectiveHotkeyPlacement.value === 'inside') {
+        if (['top-left', 'top-right', 'bottom-left', 'bottom-right'].includes(raw)) return raw;
+        if (raw === 'right') return 'top-right';
+        if (raw === 'bottom') return 'bottom-left';
+        return 'top-left';
+    }
+    if (['top', 'bottom', 'left', 'right'].includes(raw)) return raw;
+    if (raw === 'top-right' || raw === 'bottom-right') return 'right';
+    return 'left';
+});
+
+function toggleHotkeyModeInherit() {
+    controller.updateSelectedComponent({ hotkeyMode: isHotkeyModeOverridden.value ? 'inherit' : effectiveHotkeyMode.value });
+}
+
+function toggleHotkeyPlacementInherit() {
+    controller.updateSelectedComponent({ hotkeyPlacement: isHotkeyPlacementOverridden.value ? 'inherit' : effectiveHotkeyPlacement.value });
+}
+
+function toggleHotkeySideInherit() {
+    controller.updateSelectedComponent({ hotkeySide: isHotkeySideOverridden.value ? 'inherit' : effectiveHotkeySide.value });
+}
 
 const isPinSpacedPrim = computed(() => {
     const id = props.ui.selectedComponent?.moduleId;
@@ -330,6 +405,82 @@ function resetDims() {
             Overrides built-in shortcut.
         </span>
     </div>
+
+    <template v-if="['INPUT_SWITCH', 'BUTTON'].includes(ui.selectedComponent.moduleId) && ui.selectedComponent.props?.hotkey">
+        <InheritField
+            label="Hotkey Badge"
+            :inherited="!isHotkeyModeOverridden"
+            @toggle="toggleHotkeyModeInherit"
+        >
+            <div class="duo-grid">
+                <button
+                    v-for="opt in SHOW_HIDE_OPTIONS"
+                    :key="opt.value"
+                    class="btn"
+                    :class="{ active: effectiveHotkeyMode === opt.value }"
+                    @click="controller.updateSelectedComponent({ hotkeyMode: opt.value })"
+                >
+                    {{ opt.label }}
+                </button>
+            </div>
+        </InheritField>
+
+        <InheritField
+            v-if="effectiveHotkeyMode === 'show'"
+            label="Hotkey Placement"
+            :inherited="!isHotkeyPlacementOverridden"
+            @toggle="toggleHotkeyPlacementInherit"
+        >
+            <div class="duo-grid">
+                <button
+                    v-for="opt in HOTKEY_PLACEMENTS"
+                    :key="opt.value"
+                    class="btn"
+                    :class="{ active: effectiveHotkeyPlacement === opt.value }"
+                    @click="controller.updateSelectedComponent({ hotkeyPlacement: opt.value })"
+                >
+                    {{ opt.label }}
+                </button>
+            </div>
+        </InheritField>
+
+        <InheritField
+            v-if="effectiveHotkeyMode === 'show'"
+            :label="effectiveHotkeyPlacement === 'inside' ? 'Hotkey Corner' : 'Hotkey Side'"
+            :inherited="!isHotkeySideOverridden"
+            @toggle="toggleHotkeySideInherit"
+        >
+            <button
+                class="btn full hotkey-auto-btn"
+                :class="{ active: effectiveHotkeySide === 'auto' }"
+                @click="controller.updateSelectedComponent({ hotkeySide: 'auto' })"
+            >
+                Auto
+            </button>
+            <div v-if="effectiveHotkeyPlacement === 'inside'" class="duo-grid">
+                <button
+                    v-for="c in HOTKEY_CORNERS"
+                    :key="c.value"
+                    class="btn"
+                    :class="{ active: effectiveHotkeySide === c.value }"
+                    @click="controller.updateSelectedComponent({ hotkeySide: c.value })"
+                >
+                    {{ c.label }}
+                </button>
+            </div>
+            <div v-else class="scale-grid-4">
+                <button
+                    v-for="s in HOTKEY_SIDES"
+                    :key="s.value"
+                    class="btn"
+                    :class="{ active: effectiveHotkeySide === s.value }"
+                    @click="controller.updateSelectedComponent({ hotkeySide: s.value })"
+                >
+                    {{ s.label }}
+                </button>
+            </div>
+        </InheritField>
+    </template>
 
     <!-- Push Button polarity -->
     <div v-if="ui.selectedComponent.moduleId === 'BUTTON'" class="field">
@@ -794,6 +945,11 @@ function resetDims() {
     font-weight: 700;
     text-align: center;
     width: 64px;
+}
+.hotkey-auto-btn {
+    height: 24px;
+    font-size: 11px;
+    padding: 0 6px;
 }
 .tiny-warn {
     font-size: 10px;

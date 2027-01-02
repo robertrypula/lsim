@@ -120,12 +120,17 @@ export const persistenceMethods = {
             showSwitchInternals: !!this.showSwitchInternals,
             showInputBg: !!this.showInputBg,
             showModuleLabels: !!this.showModuleLabels,
-            moduleLabelPos: this.moduleLabelPos,
-            moduleLabelPlacement: this.moduleLabelPlacement,
+            moduleLabelPosBox: this.moduleLabelPosBox,
+            moduleLabelPlacementBox: this.moduleLabelPlacementBox,
+            moduleLabelPosXray: this.moduleLabelPosXray,
+            moduleLabelPlacementXray: this.moduleLabelPlacementXray,
             moduleLabelSize: this.moduleLabelSize,
             showCompLabels: !!this.showCompLabels,
             compLabelSide: this.compLabelSide,
             compLabelSize: this.compLabelSize,
+            showHotkeys: !!this.showHotkeys,
+            hotkeyPlacement: this.hotkeyPlacement,
+            hotkeySide: this.hotkeySide,
             showScaleTags: !!this.showScaleTags,
             transistorFx: this.transistorFx,
             projectLocked: !!this.projectLocked,
@@ -198,17 +203,42 @@ export const persistenceMethods = {
         if (typeof s.showSwitchInternals === 'boolean') this.showSwitchInternals = s.showSwitchInternals;
         if (typeof s.showInputBg === 'boolean') this.showInputBg = s.showInputBg;
         if (typeof s.showModuleLabels === 'boolean') this.showModuleLabels = s.showModuleLabels;
-        const validModPos = ['auto', 'center', 'top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'];
-        if (validModPos.includes(s.moduleLabelPos)) this.moduleLabelPos = s.moduleLabelPos;
-        if (['inside', 'outside'].includes(s.moduleLabelPlacement)) this.moduleLabelPlacement = s.moduleLabelPlacement;
+        const validAnchors = ['center', 'top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'];
+        const hasSplitModLabels =
+            s.moduleLabelPosBox !== undefined ||
+            s.moduleLabelPosXray !== undefined ||
+            s.moduleLabelPlacementBox !== undefined ||
+            s.moduleLabelPlacementXray !== undefined;
+        if (hasSplitModLabels) {
+            if (validAnchors.includes(s.moduleLabelPosBox)) this.moduleLabelPosBox = s.moduleLabelPosBox;
+            if (['inside', 'outside'].includes(s.moduleLabelPlacementBox)) this.moduleLabelPlacementBox = s.moduleLabelPlacementBox;
+            if (validAnchors.includes(s.moduleLabelPosXray)) this.moduleLabelPosXray = s.moduleLabelPosXray;
+            if (['inside', 'outside'].includes(s.moduleLabelPlacementXray)) this.moduleLabelPlacementXray = s.moduleLabelPlacementXray;
+        } else {
+            if (s.moduleLabelPos === 'auto') {
+                this.moduleLabelPosBox = 'center';
+                this.moduleLabelPosXray = 'top';
+            } else if (validAnchors.includes(s.moduleLabelPos)) {
+                this.moduleLabelPosBox = s.moduleLabelPos;
+                this.moduleLabelPosXray = s.moduleLabelPos;
+            }
+            if (['inside', 'outside'].includes(s.moduleLabelPlacement)) {
+                this.moduleLabelPlacementBox = s.moduleLabelPlacement;
+                this.moduleLabelPlacementXray = s.moduleLabelPlacement;
+            }
+        }
         if (Number.isFinite(Number(s.moduleLabelSize)) && Number(s.moduleLabelSize) > 0) {
             this.moduleLabelSize = Math.max(0.5, Math.min(16, Number(s.moduleLabelSize)));
         }
         if (typeof s.showCompLabels === 'boolean') this.showCompLabels = s.showCompLabels;
-        if (['top', 'bottom', 'left', 'right'].includes(s.compLabelSide)) this.compLabelSide = s.compLabelSide;
+        if (['auto', 'top', 'bottom', 'left', 'right'].includes(s.compLabelSide)) this.compLabelSide = s.compLabelSide;
         if (Number.isFinite(Number(s.compLabelSize)) && Number(s.compLabelSize) > 0) {
             this.compLabelSize = Math.max(0.5, Math.min(16, Number(s.compLabelSize)));
         }
+        if (typeof s.showHotkeys === 'boolean') this.showHotkeys = s.showHotkeys;
+        if (['outside', 'inside'].includes(s.hotkeyPlacement)) this.hotkeyPlacement = s.hotkeyPlacement;
+        const validHotkeySides = ['auto', 'top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'];
+        if (validHotkeySides.includes(s.hotkeySide)) this.hotkeySide = s.hotkeySide;
         if (typeof s.showScaleTags === 'boolean') this.showScaleTags = s.showScaleTags;
         if (['off', 'conduction', 'pulse'].includes(s.transistorFx)) this.transistorFx = s.transistorFx;
         if (!this.embedMode) {

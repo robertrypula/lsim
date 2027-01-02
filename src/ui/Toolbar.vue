@@ -39,8 +39,9 @@ const POPOVER_WIDTHS = {
     speed: 274,
     timing: 264,
     xrayModules: 238,
-    modLabels: 234,
-    compLabels: 226,
+    modLabels: 244,
+    compLabels: 236,
+    hotkeyBadges: 236,
 };
 
 const tabRowRef = ref(null);

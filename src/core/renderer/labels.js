@@ -45,8 +45,92 @@ export function drawVisualText(ctx, text, x, y, sx = 1, sy = 1, visAlign = 'cent
 }
 
 export function resolveCompLabelSide(comp, globalSide) {
-    if (comp.labelSide && comp.labelSide !== 'inherit') return comp.labelSide;
-    return globalSide || 'top';
+    const raw = (comp.labelSide && comp.labelSide !== 'inherit')
+        ? comp.labelSide
+        : (globalSide || 'auto');
+    if (raw === 'auto') {
+        const id = comp.moduleId;
+        if (id === 'INPUT_SWITCH' || id === 'BUTTON' || id === 'CLOCK') {
+            return comp.flipX ? 'right' : 'left';
+        }
+        if (id === 'LED_PROBE') {
+            return comp.flipX ? 'left' : 'right';
+        }
+        return 'top';
+    }
+    return ['top', 'bottom', 'left', 'right'].includes(raw) ? raw : 'top';
+}
+
+export function resolveHotkeyPlacement(comp, globalPlacement) {
+    if (comp.hotkeyPlacement === 'outside' || comp.hotkeyPlacement === 'inside') {
+        return comp.hotkeyPlacement;
+    }
+    return globalPlacement === 'inside' ? 'inside' : 'outside';
+}
+
+export function resolveHotkeyPosition(comp, placement, globalSide, sx = 1) {
+    const raw = (comp.hotkeySide && comp.hotkeySide !== 'inherit')
+        ? comp.hotkeySide
+        : (globalSide || 'auto');
+
+    if (placement === 'inside') {
+        if (['top-left', 'top-right', 'bottom-left', 'bottom-right'].includes(raw)) {
+            return raw;
+        }
+        if (raw === 'right') return 'top-right';
+        if (raw === 'bottom') return 'bottom-left';
+        if (raw === 'left' || raw === 'top') return 'top-left';
+        return sx === -1 ? 'top-right' : 'top-left';
+    }
+
+    if (['top', 'bottom', 'left', 'right'].includes(raw)) {
+        return raw;
+    }
+    if (raw === 'top-right' || raw === 'bottom-right') return 'right';
+    if (raw === 'top-left' || raw === 'bottom-left') return 'left';
+    return sx === -1 ? 'right' : 'left';
+}
+
+export function resolveModuleLabelConfig(comp, isXRayOrSymbol, globals = {}) {
+    if (isXRayOrSymbol) {
+        let pos;
+        if (comp.labelPosXray && comp.labelPosXray !== 'inherit') {
+            pos = comp.labelPosXray;
+        } else if (comp.labelPos && comp.labelPos !== 'inherit') {
+            pos = comp.labelPos === 'auto' ? 'top' : comp.labelPos;
+        } else {
+            pos = globals.moduleLabelPosXray || 'top';
+        }
+
+        let placement;
+        if (comp.labelPlacementXray === 'inside' || comp.labelPlacementXray === 'outside') {
+            placement = comp.labelPlacementXray;
+        } else if (comp.labelPlacement === 'inside' || comp.labelPlacement === 'outside') {
+            placement = comp.labelPlacement;
+        } else {
+            placement = globals.moduleLabelPlacementXray || 'outside';
+        }
+        return { pos, placement };
+    }
+
+    let pos;
+    if (comp.labelPosBox && comp.labelPosBox !== 'inherit') {
+        pos = comp.labelPosBox;
+    } else if (comp.labelPos && comp.labelPos !== 'inherit') {
+        pos = comp.labelPos === 'auto' ? 'center' : comp.labelPos;
+    } else {
+        pos = globals.moduleLabelPosBox || 'center';
+    }
+
+    let placement;
+    if (comp.labelPlacementBox === 'inside' || comp.labelPlacementBox === 'outside') {
+        placement = comp.labelPlacementBox;
+    } else if (comp.labelPlacement === 'inside' || comp.labelPlacement === 'outside') {
+        placement = comp.labelPlacement;
+    } else {
+        placement = globals.moduleLabelPlacementBox || 'inside';
+    }
+    return { pos, placement };
 }
 
 export function resolveLabelSizeUnits(comp, globalUnits) {

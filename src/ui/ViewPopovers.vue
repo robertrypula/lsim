@@ -1,5 +1,5 @@
 <script setup>
-import { ref, inject } from 'vue';
+import { ref, computed, inject } from 'vue';
 
 const props = defineProps({
     openPopover: { type: String, default: null },
@@ -28,6 +28,13 @@ const COMP_LABEL_SIDES = [
     { id: 'right', label: 'Right' },
 ];
 
+const HOTKEY_CORNERS = [
+    { id: 'top-left', label: '↖ Top-Left' },
+    { id: 'top-right', label: '↗ Top-Right' },
+    { id: 'bottom-left', label: '↙ Bot-Left' },
+    { id: 'bottom-right', label: '↘ Bot-Right' },
+];
+
 const XRAY_DEPTH_PRESETS = [
     { value: 1, label: '1' },
     { value: 2, label: '2' },
@@ -40,6 +47,55 @@ const XRAY_DEPTH_PRESETS = [
 ];
 
 const popoverElRef = ref(null);
+const modLabelTab = ref('box'); // 'box' | 'xray'
+
+const activeModLabelPos = computed(() =>
+    modLabelTab.value === 'xray' ? props.ui.moduleLabelPosXray : props.ui.moduleLabelPosBox
+);
+
+const activeModLabelPlacement = computed(() =>
+    modLabelTab.value === 'xray' ? props.ui.moduleLabelPlacementXray : props.ui.moduleLabelPlacementBox
+);
+
+const isModLabelsModified = computed(() =>
+    props.ui.moduleLabelPosBox !== 'center' ||
+    props.ui.moduleLabelPlacementBox !== 'inside' ||
+    props.ui.moduleLabelPosXray !== 'top' ||
+    props.ui.moduleLabelPlacementXray !== 'outside' ||
+    props.ui.moduleLabelSize !== 1.5
+);
+
+const effectiveGlobalHotkeySide = computed(() => {
+    const raw = props.ui.hotkeySide || 'auto';
+    if (raw === 'auto') return 'auto';
+    if (props.ui.hotkeyPlacement === 'inside') {
+        if (['top-left', 'top-right', 'bottom-left', 'bottom-right'].includes(raw)) return raw;
+        if (raw === 'right') return 'top-right';
+        if (raw === 'bottom') return 'bottom-left';
+        return 'top-left';
+    }
+    if (['top', 'bottom', 'left', 'right'].includes(raw)) return raw;
+    if (raw === 'top-right' || raw === 'bottom-right') return 'right';
+    return 'left';
+});
+
+function setActiveModLabelPos(pos) {
+    if (modLabelTab.value === 'xray') controller.setModuleLabelPosXray(pos);
+    else controller.setModuleLabelPosBox(pos);
+}
+
+function setActiveModLabelPlacement(placement) {
+    if (modLabelTab.value === 'xray') controller.setModuleLabelPlacementXray(placement);
+    else controller.setModuleLabelPlacementBox(placement);
+}
+
+function resetModuleLabels() {
+    controller.setModuleLabelPosBox('center');
+    controller.setModuleLabelPlacementBox('inside');
+    controller.setModuleLabelPosXray('top');
+    controller.setModuleLabelPlacementXray('outside');
+    controller.setModuleLabelSize(1.5);
+}
 
 function stepXrayDepth(delta) {
     const cur = props.ui.xrayMaxDepth || 0;
@@ -160,41 +216,51 @@ defineExpose({ containsTarget });
             v-else-if="openPopover === 'modLabels'"
             ref="popoverElRef"
             class="label-popover"
-            :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '234px' }"
+            :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '244px' }"
         >
             <div class="pop-head">
                 <span class="pop-title">Module Labels</span>
                 <button
-                    v-if="ui.moduleLabelPos !== 'auto' || ui.moduleLabelPlacement !== 'inside' || ui.moduleLabelSize !== 1.5"
+                    v-if="isModLabelsModified"
                     class="pop-reset"
-                    @click="
-                        controller.setModuleLabelPos('auto');
-                        controller.setModuleLabelPlacement('inside');
-                        controller.setModuleLabelSize(1.5);
-                    "
+                    @click="resetModuleLabels"
                 >
                     Reset
                 </button>
             </div>
 
             <div class="pop-section">
-                <span class="pop-lbl">Position</span>
-                <button
-                    class="btn pop-auto-btn"
-                    :class="{ active: ui.moduleLabelPos === 'auto' }"
-                    title="Center when closed, Top when X-Rayed"
-                    @click="controller.setModuleLabelPos('auto')"
-                >
-                    Auto (Center / Top in X-Ray)
-                </button>
+                <span class="pop-lbl">Display Mode Profile</span>
+                <div class="pop-duo">
+                    <button
+                        class="btn"
+                        :class="{ active: modLabelTab === 'box' }"
+                        title="Configure label layout when modules are drawn as solid boxes"
+                        @click="modLabelTab = 'box'"
+                    >
+                        Box
+                    </button>
+                    <button
+                        class="btn"
+                        :class="{ active: modLabelTab === 'xray' }"
+                        title="Configure label layout when modules are X-Rayed or shown as symbols"
+                        @click="modLabelTab = 'xray'"
+                    >
+                        X-Ray / Symbol
+                    </button>
+                </div>
+            </div>
+
+            <div class="pop-section">
+                <span class="pop-lbl">{{ modLabelTab === 'xray' ? 'X-Ray / Symbol Position' : 'Box Position' }}</span>
                 <div class="anchor-grid">
                     <button
                         v-for="a in MODULE_LABEL_ANCHORS"
                         :key="a.id"
                         class="btn anchor-cell"
-                        :class="{ active: ui.moduleLabelPos === a.id }"
+                        :class="{ active: activeModLabelPos === a.id }"
                         :title="a.title"
-                        @click="controller.setModuleLabelPos(a.id)"
+                        @click="setActiveModLabelPos(a.id)"
                     >
                         {{ a.glyph }}
                     </button>
@@ -202,21 +268,21 @@ defineExpose({ containsTarget });
             </div>
 
             <div class="pop-section">
-                <span class="pop-lbl">Edge / Corner Placement</span>
+                <span class="pop-lbl">{{ modLabelTab === 'xray' ? 'X-Ray / Symbol Placement' : 'Box Placement' }}</span>
                 <div class="pop-duo">
                     <button
                         class="btn"
-                        :disabled="ui.moduleLabelPos === 'center'"
-                        :class="{ active: ui.moduleLabelPlacement === 'inside' }"
-                        @click="controller.setModuleLabelPlacement('inside')"
+                        :disabled="activeModLabelPos === 'center'"
+                        :class="{ active: activeModLabelPlacement === 'inside' }"
+                        @click="setActiveModLabelPlacement('inside')"
                     >
                         Inside
                     </button>
                     <button
                         class="btn"
-                        :disabled="ui.moduleLabelPos === 'center'"
-                        :class="{ active: ui.moduleLabelPlacement === 'outside' }"
-                        @click="controller.setModuleLabelPlacement('outside')"
+                        :disabled="activeModLabelPos === 'center'"
+                        :class="{ active: activeModLabelPlacement === 'outside' }"
+                        @click="setActiveModLabelPlacement('outside')"
                     >
                         Outside
                     </button>
@@ -237,15 +303,15 @@ defineExpose({ containsTarget });
             v-else-if="openPopover === 'compLabels'"
             ref="popoverElRef"
             class="label-popover"
-            :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '226px' }"
+            :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '236px' }"
         >
             <div class="pop-head">
                 <span class="pop-title">Component Labels</span>
                 <button
-                    v-if="ui.compLabelSide !== 'top' || ui.compLabelSize !== 1.5"
+                    v-if="ui.compLabelSide !== 'auto' || ui.compLabelSize !== 1.5"
                     class="pop-reset"
                     @click="
-                        controller.setCompLabelSide('top');
+                        controller.setCompLabelSide('auto');
                         controller.setCompLabelSize(1.5);
                     "
                 >
@@ -255,6 +321,14 @@ defineExpose({ containsTarget });
 
             <div class="pop-section">
                 <span class="pop-lbl">Default Side</span>
+                <button
+                    class="btn pop-auto-btn"
+                    :class="{ active: ui.compLabelSide === 'auto' }"
+                    title="Inputs on Left, LEDs on Right (away from pin lead), Displays & Ports on Top"
+                    @click="controller.setCompLabelSide('auto')"
+                >
+                    Auto (Left Inputs / Right LEDs)
+                </button>
                 <div class="pop-quad">
                     <button
                         v-for="s in COMP_LABEL_SIDES"
@@ -275,6 +349,86 @@ defineExpose({ containsTarget });
                     <span class="pop-step-val">{{ ui.compLabelSize }}</span>
                     <button class="pop-step-btn" :disabled="ui.compLabelSize >= 16" @click="stepGlobalCompLabelSize(0.25)">+</button>
                 </div>
+            </div>
+        </div>
+
+        <div
+            v-else-if="openPopover === 'hotkeyBadges'"
+            ref="popoverElRef"
+            class="label-popover"
+            :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '236px' }"
+        >
+            <div class="pop-head">
+                <span class="pop-title">Hotkey Badges</span>
+                <button
+                    v-if="ui.hotkeyPlacement !== 'outside' || ui.hotkeySide !== 'auto'"
+                    class="pop-reset"
+                    @click="
+                        controller.setHotkeyPlacement('outside');
+                        controller.setHotkeySide('auto');
+                    "
+                >
+                    Reset
+                </button>
+            </div>
+
+            <div class="pop-section">
+                <span class="pop-lbl">Badge Placement</span>
+                <div class="pop-duo">
+                    <button
+                        class="btn"
+                        :class="{ active: ui.hotkeyPlacement === 'outside' }"
+                        title="Prominent keycap next to the switch/button body"
+                        @click="controller.setHotkeyPlacement('outside')"
+                    >
+                        Outside
+                    </button>
+                    <button
+                        class="btn"
+                        :class="{ active: ui.hotkeyPlacement === 'inside' }"
+                        title="Compact corner keycap tucked inside the body (zero neighbor overlap)"
+                        @click="controller.setHotkeyPlacement('inside')"
+                    >
+                        Inside
+                    </button>
+                </div>
+            </div>
+
+            <div class="pop-section">
+                <span class="pop-lbl">{{ ui.hotkeyPlacement === 'inside' ? 'Corner Position' : 'Side Position' }}</span>
+                <button
+                    class="btn pop-auto-btn"
+                    :class="{ active: effectiveGlobalHotkeySide === 'auto' }"
+                    title="Automatically place away from the pin lead"
+                    @click="controller.setHotkeySide('auto')"
+                >
+                    Auto (Away from pin)
+                </button>
+                <div v-if="ui.hotkeyPlacement === 'inside'" class="pop-duo">
+                    <button
+                        v-for="c in HOTKEY_CORNERS"
+                        :key="c.id"
+                        class="btn"
+                        :class="{ active: effectiveGlobalHotkeySide === c.id }"
+                        @click="controller.setHotkeySide(c.id)"
+                    >
+                        {{ c.label }}
+                    </button>
+                </div>
+                <div v-else class="pop-quad">
+                    <button
+                        v-for="s in COMP_LABEL_SIDES"
+                        :key="s.id"
+                        class="btn"
+                        :class="{ active: effectiveGlobalHotkeySide === s.id }"
+                        @click="controller.setHotkeySide(s.id)"
+                    >
+                        {{ s.label }}
+                    </button>
+                </div>
+                <span class="pop-note">
+                    Toggle Hotkeys off in the ribbon once bindings are memorized, or override per switch in the Inspector.
+                </span>
             </div>
         </div>
     </Teleport>

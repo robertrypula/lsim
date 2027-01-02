@@ -216,7 +216,26 @@ export const selectionMethods = {
         if (patch.labelMode !== undefined) comp.labelMode = patch.labelMode;
         if (patch.labelPos !== undefined) comp.labelPos = patch.labelPos;
         if (patch.labelPlacement !== undefined) comp.labelPlacement = patch.labelPlacement;
+        if (patch.labelPosBox !== undefined) {
+            comp.labelPosBox = patch.labelPosBox;
+            if (comp.labelPos !== undefined) delete comp.labelPos;
+        }
+        if (patch.labelPlacementBox !== undefined) {
+            comp.labelPlacementBox = patch.labelPlacementBox;
+            if (comp.labelPlacement !== undefined) delete comp.labelPlacement;
+        }
+        if (patch.labelPosXray !== undefined) {
+            comp.labelPosXray = patch.labelPosXray;
+            if (comp.labelPos !== undefined) delete comp.labelPos;
+        }
+        if (patch.labelPlacementXray !== undefined) {
+            comp.labelPlacementXray = patch.labelPlacementXray;
+            if (comp.labelPlacement !== undefined) delete comp.labelPlacement;
+        }
         if (patch.labelSide !== undefined) comp.labelSide = patch.labelSide;
+        if (patch.hotkeyMode !== undefined) comp.hotkeyMode = patch.hotkeyMode;
+        if (patch.hotkeyPlacement !== undefined) comp.hotkeyPlacement = patch.hotkeyPlacement;
+        if (patch.hotkeySide !== undefined) comp.hotkeySide = patch.hotkeySide;
         if (patch.labelSize !== undefined) {
             if (patch.labelSize === null || patch.labelSize === 'inherit') {
                 comp.labelSize = null;

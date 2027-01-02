@@ -19,6 +19,7 @@ import {
     drawUprightText,
     drawVisualText,
     resolveLabelSizeUnits,
+    resolveModuleLabelConfig,
     drawModuleLabel,
 } from './labels.js';
 
@@ -58,8 +59,10 @@ export function drawModuleInstance(ctx, comp, frameCtx, scope, isSelected, drawS
         xrayMaxDepth,
         xrayAutoLod,
         showModuleLabels,
-        moduleLabelPos,
-        moduleLabelPlacement,
+        moduleLabelPosBox,
+        moduleLabelPlacementBox,
+        moduleLabelPosXray,
+        moduleLabelPlacementXray,
         moduleLabelSize,
         showModuleBg,
         showFlipFlopBg,
@@ -166,8 +169,10 @@ export function drawModuleInstance(ctx, comp, frameCtx, scope, isSelected, drawS
             isEmulated,
             effectiveShowLabel,
             effectiveShowScaleTag,
-            moduleLabelPos,
-            moduleLabelPlacement,
+            moduleLabelPosBox,
+            moduleLabelPlacementBox,
+            moduleLabelPosXray,
+            moduleLabelPlacementXray,
             moduleLabelSize,
             sx,
             sy,
@@ -238,8 +243,12 @@ export function drawModuleInstance(ctx, comp, frameCtx, scope, isSelected, drawS
         if (effectiveShowLabel) {
             const customLabel = (comp.props?.label || '').trim();
             const title = customLabel || mod.name;
-            const effPos = (comp.labelPos && comp.labelPos !== 'inherit') ? comp.labelPos : moduleLabelPos;
-            const effPlace = (comp.labelPlacement && comp.labelPlacement !== 'inherit') ? comp.labelPlacement : moduleLabelPlacement;
+            const { pos: effPos, placement: effPlace } = resolveModuleLabelConfig(comp, canXRay, {
+                moduleLabelPosBox,
+                moduleLabelPlacementBox,
+                moduleLabelPosXray,
+                moduleLabelPlacementXray,
+            });
             const fontPx = Math.max(7, Math.round(resolveLabelSizeUnits(comp, moduleLabelSize) * gs));
             labelDrawnInfo = drawModuleLabel(ctx, title, bw, bh, effPos, effPlace, fontPx, gs, sx, sy, canXRay, isEmulated);
         }

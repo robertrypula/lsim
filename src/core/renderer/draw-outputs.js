@@ -114,10 +114,12 @@ export function drawLedProbe(ctx, comp, env) {
     if (effectiveGridPx >= 3 && effLedLabel && comp.props?.label) {
         const side = resolveCompLabelSide(comp, compLabelSide);
         const fontPx = Math.max(7, Math.round(resolveLabelSizeUnits(comp, compLabelSize) * gs));
+        const labelOnPinSide = (sx === 1 && side === 'left') || (sx === -1 && side === 'right');
+        const leftBound = labelOnPinSide ? Math.min(cx - r, 0) : cx - r;
         drawExternalLabel(
             ctx,
             comp.props.label,
-            { left: Math.min(cx - r, 0), right: cx + r, top: -r, bottom: r },
+            { left: leftBound, right: cx + r, top: -r, bottom: r },
             side,
             gs,
             sx,

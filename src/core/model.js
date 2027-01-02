@@ -68,7 +68,7 @@ export const PRIMITIVES = {
         shortcut: '3',
         isExternalDriver: true,
         dynamicLayout: true,
-        defaultProps: () => ({ label: 'IN', closed: false, hotkey: '', lead: 1, customWidth: 0, customHeight: 0 }),
+        defaultProps: () => ({ label: '', closed: false, hotkey: '', lead: 1, customWidth: 0, customHeight: 0 }),
     },
 
     BUTTON: {
@@ -80,7 +80,7 @@ export const PRIMITIVES = {
         isExternalDriver: true,
         isMomentary: true,
         dynamicLayout: true,
-        defaultProps: () => ({ label: 'RST', activeHigh: true, hotkey: '', lead: 1, customWidth: 0, customHeight: 0 }),
+        defaultProps: () => ({ label: '', activeHigh: true, hotkey: '', lead: 1, customWidth: 0, customHeight: 0 }),
     },
 
     CLOCK: {
@@ -102,7 +102,7 @@ export const PRIMITIVES = {
         short: 'LED',
         shortcut: '6',
         dynamicLayout: true,
-        defaultProps: () => ({ label: 'OUT', lead: 1, radius: 1.5, color: 'green' }),
+        defaultProps: () => ({ label: '', lead: 1, radius: 1.5, color: 'green' }),
     },
 
     SEVEN_SEG: {

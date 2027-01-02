@@ -57,12 +57,17 @@ export class SimulatorController {
         this.xrayMaxDepth = 0; // 0 = All (unlimited, guarded safely at 64)
         this.xrayAutoLod = true;
         this.showModuleLabels = true;
-        this.moduleLabelPos = 'auto';
-        this.moduleLabelPlacement = 'inside';
+        this.moduleLabelPosBox = 'center';
+        this.moduleLabelPlacementBox = 'inside';
+        this.moduleLabelPosXray = 'top';
+        this.moduleLabelPlacementXray = 'outside';
         this.moduleLabelSize = 1.5;
         this.showCompLabels = true;
-        this.compLabelSide = 'top';
+        this.compLabelSide = 'auto';
         this.compLabelSize = 1.5;
+        this.showHotkeys = true;
+        this.hotkeyPlacement = 'outside';
+        this.hotkeySide = 'auto';
         this.showModuleBg = true;
         this.showFlipFlopInternals = false;
         this.showFlipFlopBg = true;
@@ -521,17 +526,32 @@ export class SimulatorController {
         this._emitUi();
     }
 
-    setModuleLabelPos(pos) {
-        const valid = ['auto', 'center', 'top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'];
+    setModuleLabelPosBox(pos) {
+        const valid = ['center', 'top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'];
         if (!valid.includes(pos)) return;
-        this.moduleLabelPos = pos;
+        this.moduleLabelPosBox = pos;
         this._saveProject();
         this._emitUi();
     }
 
-    setModuleLabelPlacement(placement) {
+    setModuleLabelPlacementBox(placement) {
         if (!['inside', 'outside'].includes(placement)) return;
-        this.moduleLabelPlacement = placement;
+        this.moduleLabelPlacementBox = placement;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    setModuleLabelPosXray(pos) {
+        const valid = ['center', 'top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'];
+        if (!valid.includes(pos)) return;
+        this.moduleLabelPosXray = pos;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    setModuleLabelPlacementXray(placement) {
+        if (!['inside', 'outside'].includes(placement)) return;
+        this.moduleLabelPlacementXray = placement;
         this._saveProject();
         this._emitUi();
     }
@@ -551,8 +571,29 @@ export class SimulatorController {
     }
 
     setCompLabelSide(side) {
-        if (!['top', 'bottom', 'left', 'right'].includes(side)) return;
+        if (!['auto', 'top', 'bottom', 'left', 'right'].includes(side)) return;
         this.compLabelSide = side;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    toggleShowHotkeys() {
+        this.showHotkeys = !this.showHotkeys;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    setHotkeyPlacement(placement) {
+        if (!['outside', 'inside'].includes(placement)) return;
+        this.hotkeyPlacement = placement;
+        this._saveProject();
+        this._emitUi();
+    }
+
+    setHotkeySide(side) {
+        const valid = ['auto', 'top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'];
+        if (!valid.includes(side)) return;
+        this.hotkeySide = side;
         this._saveProject();
         this._emitUi();
     }

@@ -2,6 +2,22 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.63] - 2027-01-02
+
+### Added & Changed
+- **Clean Input/LED Default Labels, Smart Auto Sides & Body-Only Centering (`src/core/model.js`, `src/core/renderer/labels.js`, `src/core/renderer/draw-inputs.js`, `src/core/renderer/draw-outputs.js`, `src/ui/ViewPopovers.vue`, `src/ui/LabelSettingsFields.vue`):**
+  - Newly placed `INPUT_SWITCH`, `BUTTON`, and `LED_PROBE` components now default to an empty label (`''`), matching `CLOCK` and eliminating instant label collisions when stacked next to logic gates.
+  - Default global component label side is now `Auto`: inputs (`INPUT_SWITCH`, `BUTTON`, `CLOCK`) place labels on the outer side away from the pin (`Left`, auto-mirroring to `Right` on `Flip X`), `LED_PROBE` places labels on `Right` (auto-mirroring to `Left` on `Flip X`), and displays/ports default to `Top`.
+  - Fixed top/bottom label centering on switches, buttons, clocks, and LEDs to center strictly over the component body box, excluding the pin lead.
+- **Independent Box vs. X-Ray/Symbol Module Labels (`src/core/renderer/labels.js`, `src/core/renderer/draw-module.js`, `src/core/renderer/symbol-chrome.js`, `src/core/controller/*`, `src/ui/ViewPopovers.vue`, `src/ui/LabelSettingsFields.vue`):**
+  - Split global and per-instance module label position and placement into separate **Box** (default: `Center / Inside`) and **X-Ray / Symbol** (default: `Top / Outside`) profiles so X-Rayed modules no longer cover internal circuitry and manual overrides in Box mode never force X-Ray labels inside.
+  - Added a `[ Box | X-Ray / Symbol ]` switcher in both `View -> Labels -> Modules ▾` and the Inspector, with full backward-compatible migration for existing projects.
+- **Configurable Hotkey Badges - Outside & Inside Modes + Global/Per-Component Visibility (`src/core/renderer/draw-inputs.js`, `src/core/controller/*`, `src/ui/RibbonTabsStrip.vue`, `src/ui/Toolbar.vue`, `src/ui/ViewPopovers.vue`, `src/ui/InspectorPrimitivePanel.vue`):**
+  - Added a **`Hotkeys`** split toggle (`showHotkeys` + `▾` settings popover) in `View -> Labels` plus per-component `InheritField` overrides in the Inspector (shown whenever a hotkey is assigned).
+  - Supports both **Outside** placement (default prominent keycap badge with `Auto / Top / Bottom / Left / Right` positioning and automatic label offset avoidance) and **Inside** placement (compact corner keycap tucked inside `Auto / Top-Left / Top-Right / Bottom-Left / Bottom-Right` of the switch/button body for zero neighbor collisions).
+
+---
+
 ## [0.10.62] - 2027-01-02
 
 ### Fixed & Changed

@@ -65,6 +65,7 @@ const timingSplitRef = ref(null);
 const xrayModSplitRef = ref(null);
 const modLabelSplitRef = ref(null);
 const compLabelSplitRef = ref(null);
+const hotkeySplitRef = ref(null);
 
 watch(
     () => props.activeTab,
@@ -84,6 +85,7 @@ function getAnchorEl(kind) {
         xrayModules: xrayModSplitRef.value,
         modLabels: modLabelSplitRef.value,
         compLabels: compLabelSplitRef.value,
+        hotkeyBadges: hotkeySplitRef.value,
     };
     return map[kind] || null;
 }
@@ -96,7 +98,8 @@ function containsAnchorTarget(target) {
         timingSplitRef.value?.contains(target) ||
         xrayModSplitRef.value?.contains(target) ||
         modLabelSplitRef.value?.contains(target) ||
-        compLabelSplitRef.value?.contains(target)
+        compLabelSplitRef.value?.contains(target) ||
+        hotkeySplitRef.value?.contains(target)
     );
 }
 
@@ -566,6 +569,26 @@ defineExpose({ getAnchorEl, containsAnchorTarget });
                             title="Component label side and font size"
                             aria-label="Component label settings"
                             @click.stop="emit('togglePopover', 'compLabels')"
+                        >
+                            ▾
+                        </button>
+                    </div>
+
+                    <div ref="hotkeySplitRef" class="split-pair">
+                        <button
+                            class="btn rbtn pair-left"
+                            :class="{ active: ui.showHotkeys }"
+                            title="Toggle switch and button hotkey badges globally (overridable per component)"
+                            @click="controller.toggleShowHotkeys()"
+                        >
+                            Hotkeys
+                        </button>
+                        <button
+                            class="btn rbtn pair-caret"
+                            :class="{ active: openPopover === 'hotkeyBadges' }"
+                            title="Hotkey badge placement (Outside / Inside) and position"
+                            aria-label="Hotkey badge settings"
+                            @click.stop="emit('togglePopover', 'hotkeyBadges')"
                         >
                             ▾
                         </button>
