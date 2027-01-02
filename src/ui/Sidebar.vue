@@ -642,25 +642,26 @@ defineExpose({ focusSearch });
 .sub-sections {
     display: flex;
     flex-direction: column;
-    padding: 2px 0 4px 10px;
+    gap: 5px;
+    padding: 6px 0 8px 10px;
     background: #0d1526;
 }
 .sub-section {
     display: flex;
     flex-direction: column;
     border-left: 2px solid var(--sub-accent-muted, rgba(148, 163, 184, 0.25));
-    border-top: 1px solid rgba(30, 41, 59, 0.55);
     transition: border-left-color 0.14s, background 0.14s;
-}
-.sub-section:first-child {
-    border-top: none;
 }
 .sub-section.is-open,
 .sub-section:hover {
     border-left-color: var(--sub-accent, rgba(148, 163, 184, 0.65));
 }
 .sub-section.is-open {
+    margin-bottom: 5px;
     background: rgba(30, 41, 59, 0.16);
+}
+.sub-section.is-open:last-child {
+    margin-bottom: 0;
 }
 .accent-logic {
     --sub-accent-muted: rgba(74, 222, 128, 0.30);
@@ -687,8 +688,8 @@ defineExpose({ focusSearch });
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    min-height: 27px;
-    padding: 2px 8px 2px 6px;
+    min-height: 24px;
+    padding: 1px 8px 1px 6px;
     background: transparent;
     transition: background 0.12s, color 0.12s;
 }
@@ -699,7 +700,7 @@ defineExpose({ focusSearch });
     display: flex;
     flex-direction: column;
     gap: 4px;
-    padding: 3px 8px 8px 6px;
+    padding: 3px 8px 0 6px;
 }
 .section-body.mod-body {
     padding: 6px 8px 9px 10px;

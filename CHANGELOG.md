@@ -2,6 +2,15 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.60] - 2027-01-02
+
+### Changed
+- **Sidebar Sub-Level Rail Separation (`src/ui/Sidebar.vue`, `src/ui/BuiltInPaletteSection.vue`):**
+  - Removed bottom padding inside `.section-body` so each sub-section's left-edge accent rail terminates cleanly at the exact bottom edge of its last component item.
+  - Added breathing gaps between consecutive sub-sections (`5px` flex gap between collapsed groups, `10px` total gap after expanded groups via `margin-bottom: 5px`, plus `6px`/`8px` top/bottom tray padding) and removed redundant `border-top` hairlines so adjacent rails never fuse into a continuous vertical color strip.
+
+---
+
 ## [0.10.59] - 2027-01-02
 
 ### Changed
