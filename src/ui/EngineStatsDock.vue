@@ -189,7 +189,7 @@ function formatNs(ns) {
     flex-direction: column;
 }
 .stats-dock.netlify-pad {
-    padding-bottom: 54px;
+    padding-bottom: 80px;
 }
 .stats-accordion {
     display: flex;

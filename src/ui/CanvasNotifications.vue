@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch, onBeforeUnmount } from 'vue';
+import { ref, computed, watch, onBeforeUnmount } from 'vue';
 
 const props = defineProps({
     statusMessage: { type: String, default: '' },
@@ -12,9 +12,14 @@ const AUTO_DISMISS_MS = 4000;
 const ercCollapsed = ref(false);
 let dismissTimer = null;
 
-function isStickyStatus(msg) {
-    return /^(Import failed|Blocked:|Cannot delete|Error)/i.test(String(msg || '').trim());
+function classifyStatusTone(msg) {
+    const text = String(msg || '').trim();
+    if (/^(Import failed|Error)/i.test(text)) return 'error';
+    if (/^(Blocked:|Cannot delete|Warning)/i.test(text)) return 'warn';
+    return 'info';
 }
+
+const statusTone = computed(() => classifyStatusTone(props.statusMessage));
 
 function clearDismissTimer() {
     if (dismissTimer !== null) {
@@ -25,7 +30,7 @@ function clearDismissTimer() {
 
 function scheduleDismiss(msg) {
     clearDismissTimer();
-    if (!msg || isStickyStatus(msg)) return;
+    if (!msg || classifyStatusTone(msg) !== 'info') return;
     dismissTimer = setTimeout(() => {
         dismissTimer = null;
         emit('dismissStatus');
@@ -84,17 +89,64 @@ onBeforeUnmount(() => {
             </div>
         </div>
 
-        <!-- Yellow Status Notification Toast -->
+        <!-- Status Notification Toast (info = sky blue, warn = amber, error = red) -->
         <div
             v-if="statusMessage"
             class="notif-card status-card"
+            :class="`tone-${statusTone}`"
             @pointerenter="clearDismissTimer"
             @pointerleave="scheduleDismiss(statusMessage)"
         >
-            <svg class="notif-icon status-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg
+                v-if="statusTone === 'error'"
+                class="notif-icon status-icon"
+                viewBox="0 0 16 16"
+                width="13"
+                height="13"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+            >
+                <path d="M8 2L14.5 13.5H1.5L8 2z" />
+                <line x1="8" y1="6.2" x2="8" y2="9.4" />
+                <circle cx="8" cy="11.5" r="0.6" fill="currentColor" stroke="none" />
+            </svg>
+            <svg
+                v-else-if="statusTone === 'warn'"
+                class="notif-icon status-icon"
+                viewBox="0 0 16 16"
+                width="13"
+                height="13"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+            >
                 <circle cx="8" cy="8" r="6" />
                 <line x1="8" y1="5.2" x2="8" y2="8.4" />
                 <circle cx="8" cy="10.9" r="0.65" fill="currentColor" stroke="none" />
+            </svg>
+            <svg
+                v-else
+                class="notif-icon status-icon"
+                viewBox="0 0 16 16"
+                width="13"
+                height="13"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+            >
+                <circle cx="8" cy="8" r="6" />
+                <circle cx="8" cy="5.2" r="0.65" fill="currentColor" stroke="none" />
+                <line x1="8" y1="7.5" x2="8" y2="11.1" />
             </svg>
             <span class="status-text">{{ statusMessage }}</span>
             <button
@@ -205,9 +257,6 @@ onBeforeUnmount(() => {
     font-weight: 700;
 }
 .status-card {
-    background: rgba(34, 24, 11, 0.92);
-    border: 1px solid rgba(245, 158, 11, 0.58);
-    color: #fde68a;
     padding: 7px 8px 7px 10px;
     display: flex;
     align-items: flex-start;
@@ -216,7 +265,6 @@ onBeforeUnmount(() => {
     line-height: 1.38;
 }
 .status-icon {
-    color: #fbbf24;
     margin-top: 1px;
 }
 .status-text {
@@ -226,7 +274,6 @@ onBeforeUnmount(() => {
 .dismiss-btn {
     background: transparent;
     border: none;
-    color: #fcd34d;
     font-size: 15px;
     line-height: 1;
     padding: 0 3px;
@@ -237,8 +284,57 @@ onBeforeUnmount(() => {
 }
 .dismiss-btn:hover {
     opacity: 1;
+}
+
+/* Info tone (cool sky / slate blue) */
+.status-card.tone-info {
+    background: rgba(15, 28, 46, 0.94);
+    border: 1px solid rgba(56, 189, 248, 0.52);
+    color: #e0f2fe;
+}
+.status-card.tone-info .status-icon {
+    color: #38bdf8;
+}
+.status-card.tone-info .dismiss-btn {
+    color: #7dd3fc;
+}
+.status-card.tone-info .dismiss-btn:hover {
+    background: rgba(56, 189, 248, 0.2);
+    color: #f0f9ff;
+}
+
+/* Warning tone (amber) */
+.status-card.tone-warn {
+    background: rgba(34, 24, 11, 0.92);
+    border: 1px solid rgba(245, 158, 11, 0.58);
+    color: #fde68a;
+}
+.status-card.tone-warn .status-icon {
+    color: #fbbf24;
+}
+.status-card.tone-warn .dismiss-btn {
+    color: #fcd34d;
+}
+.status-card.tone-warn .dismiss-btn:hover {
     background: rgba(245, 158, 11, 0.22);
     color: #fef3c7;
+}
+
+/* Error tone (red) */
+.status-card.tone-error {
+    background: rgba(35, 13, 20, 0.92);
+    border: 1px solid rgba(239, 68, 68, 0.58);
+    color: #fecaca;
+}
+.status-card.tone-error .status-icon {
+    color: #f87171;
+}
+.status-card.tone-error .dismiss-btn {
+    color: #fca5a5;
+}
+.status-card.tone-error .dismiss-btn:hover {
+    background: rgba(239, 68, 68, 0.22);
+    color: #fee2e2;
 }
 
 @media (max-width: 640px) {

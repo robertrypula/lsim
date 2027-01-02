@@ -495,11 +495,16 @@ function handleFile(e) {
                         </button>
 
                         <button
-                            class="btn collapse-btn"
-                            :title="ribbonCollapsed ? 'Expand Ribbon strip' : 'Collapse Ribbon strip'"
+                            class="collapse-btn"
+                            :class="{ active: !ribbonCollapsed }"
+                            :title="ribbonCollapsed ? 'Expand top Ribbon strip' : 'Collapse top Ribbon strip'"
+                            aria-label="Toggle top Ribbon strip"
                             @click="emit('toggleRibbon')"
                         >
-                            {{ ribbonCollapsed ? '▾' : '▴' }}
+                            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                                <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
+                                <line x1="1.5" y1="6" x2="14.5" y2="6" />
+                            </svg>
                         </button>
                     </div>
                 </div>
@@ -717,10 +722,30 @@ function handleFile(e) {
     flex-shrink: 0;
 }
 .collapse-btn {
-    height: 22px;
-    padding: 0 7px;
-    font-size: 11px;
-    color: var(--muted);
+    width: 26px;
+    height: 24px;
+    padding: 0;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    color: #64748b;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: color 0.12s, background 0.12s;
+}
+.collapse-btn:hover {
+    color: var(--text);
+    background: rgba(148, 163, 184, 0.08);
+}
+.collapse-btn.active {
+    color: var(--accent);
+}
+.collapse-btn.active:hover {
+    color: #7dd3fc;
+    background: rgba(56, 189, 248, 0.12);
 }
 .rbtn {
     height: 26px;

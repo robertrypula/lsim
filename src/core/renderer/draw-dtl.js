@@ -250,25 +250,13 @@ function drawDiodeBodyAndFx(ctx, b, halfLen, leadW, bodyLw, inInfo, outInfo, has
     ctx.closePath();
     ctx.stroke();
 
-    // Cathode bar + symmetric junction charge glow while transitioning
+    // Cathode bar
     ctx.strokeStyle = strokeColor;
     ctx.lineWidth = leadW;
     ctx.beginPath();
     ctx.moveTo(-b, -b * 1.06);
     ctx.lineTo(-b, b * 1.06);
     ctx.stroke();
-
-    if (transitioning && !hasErr) {
-        const lvl = Math.max(0.05, condLevel);
-        const barHalf = b * 1.06 * lvl;
-        ctx.strokeStyle = `rgba(56, 189, 248, ${(0.45 + lvl * 0.5).toFixed(3)})`;
-        ctx.lineWidth = Math.max(2.0, Math.min(4.0, b * (0.2 + lvl * 0.2)));
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(-b, -barHalf);
-        ctx.lineTo(-b, barHalf);
-        ctx.stroke();
-    }
 
     if (pulse.alpha > 0 && !hasErr) {
         ctx.strokeStyle = pulse.toActive

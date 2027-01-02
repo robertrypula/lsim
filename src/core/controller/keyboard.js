@@ -75,7 +75,7 @@ export const keyboardMethods = {
             }
             if (k === 'd') {
                 e.preventDefault();
-                this.duplicateSelection();
+                this.duplicateSelection({ atCursor: true, fineSnap: e.altKey });
                 return;
             }
             return;

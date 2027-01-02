@@ -79,6 +79,8 @@ export const clipboardMethods = {
             originY: Math.round(minY),
             centerX: Math.round((minX + maxX) / 2),
             centerY: Math.round((minY + maxY) / 2),
+            exactCenterX: (minX + maxX) / 2,
+            exactCenterY: (minY + maxY) / 2,
             components: deepClone(comps),
             wires: deepClone(wires),
             moduleDefs: this._collectReferencedCustomModules(comps),
@@ -188,7 +190,7 @@ export const clipboardMethods = {
         return true;
     },
 
-    duplicateSelection() {
+    duplicateSelection({ atCursor = true, fineSnap = false } = {}) {
         if (this.isReadOnlyView()) return false;
         const mod = this.getActiveModule();
         if (!mod) return false;
@@ -198,9 +200,26 @@ export const clipboardMethods = {
 
         const prevClipboard = this.clipboard;
         this.copySelection({ persistShared: false });
+        const clip = this.clipboard;
+        const step = fineSnap ? 1 : this.gridSnap;
         const verticalOnly = comps.length === 0 && wires.length > 0 && wires.every((w) => w.x1 === w.x2);
-        const dx = verticalOnly ? this.gridSnap : 0;
-        const dy = verticalOnly ? 0 : this.gridSnap;
+
+        // Place duplicated selection centered directly under the mouse cursor when triggered
+        // over the canvas (factory-line equal-step stamping), keeping visual-bounds center
+        // consistent with unified component placement origin.
+        let dx = verticalOnly ? step : 0;
+        let dy = verticalOnly ? 0 : step;
+        if (atCursor && this.cursorGrid.inside && clip) {
+            const anchorX = clip.exactCenterX ?? clip.centerX ?? clip.originX;
+            const anchorY = clip.exactCenterY ?? clip.centerY ?? clip.originY;
+            const candDx = this._snapVal(this.cursorGrid.x - anchorX, step);
+            const candDy = this._snapVal(this.cursorGrid.y - anchorY, step);
+            if (candDx !== 0 || candDy !== 0) {
+                dx = candDx;
+                dy = candDy;
+            }
+        }
+
         const ok = this.pasteClipboard({ dxOverride: dx, dyOverride: dy, useInternalClipboard: true });
         this.clipboard = prevClipboard;
         return ok;

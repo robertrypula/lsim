@@ -531,7 +531,7 @@ function handleImport(text) {
                             v-if="ui.selectionSummary.components > 0 || ui.selectionSummary.wires > 0"
                             class="btn float-btn"
                             title="Duplicate (Ctrl+D)"
-                            @click="controller.duplicateSelection()"
+                            @click="controller.duplicateSelection({ atCursor: false })"
                         >
                             Duplicate
                         </button>
@@ -877,7 +877,7 @@ function handleImport(text) {
     transition: bottom 0.15s ease;
 }
 .zoom-float.netlify-lift {
-    bottom: 58px;
+    bottom: 74px;
 }
 .hints-float {
     left: 12px;
@@ -981,7 +981,7 @@ function handleImport(text) {
         bottom: 8px;
     }
     .zoom-float.netlify-lift {
-        bottom: 54px;
+        bottom: 70px;
     }
     .selection-float {
         top: auto;
@@ -991,7 +991,7 @@ function handleImport(text) {
         justify-content: center;
     }
     .selection-float.netlify-lift {
-        bottom: 96px;
+        bottom: 112px;
     }
     .float-btn {
         height: 28px;

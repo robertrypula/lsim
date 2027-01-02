@@ -149,19 +149,15 @@ export const PRIMITIVES = {
         shortcut: '9',
         isMemory: true,
         dynamicLayout: true,
-        defaultProps: () => {
-            const data = new Array(256).fill('00');
-            for (let i = 0; i < 16; i++) data[i] = i.toString(16).toUpperCase().padStart(2, '0');
-            return {
-                label: 'ROM',
-                addrBits: 8,
-                dataBits: 5,
-                pinPitch: 2,
-                customWidth: 0,
-                customHeight: 0,
-                data,
-            };
-        },
+        defaultProps: () => ({
+            label: 'ROM',
+            addrBits: 8,
+            dataBits: 5,
+            pinPitch: 2,
+            customWidth: 0,
+            customHeight: 0,
+            data: new Array(256).fill('00'),
+        }),
     },
 
     RAM: {

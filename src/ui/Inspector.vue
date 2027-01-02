@@ -160,7 +160,7 @@ const isBoxResizablePrim = computed(() => {
                     >
                         Swap Polarity
                     </button>
-                    <button class="btn" title="Duplicate (Ctrl+D)" @click="controller.duplicateSelection()">Duplicate</button>
+                    <button class="btn" title="Duplicate (Ctrl+D)" @click="controller.duplicateSelection({ atCursor: false })">Duplicate</button>
                     <button
                         v-if="!ui.selectedComponent.isPrimitive"
                         class="btn"
@@ -193,7 +193,7 @@ const isBoxResizablePrim = computed(() => {
                     Drag blue endpoints or nudge with <strong>Arrows</strong> (snap {{ ui.gridSnap }}, hold <strong>Alt</strong> for 1).
                 </div>
                 <div class="actions">
-                    <button class="btn" title="Duplicate (Ctrl+D)" @click="controller.duplicateSelection()">Duplicate</button>
+                    <button class="btn" title="Duplicate (Ctrl+D)" @click="controller.duplicateSelection({ atCursor: false })">Duplicate</button>
                     <button class="btn danger" @click="controller.deleteSelection()">Delete</button>
                 </div>
             </div>
@@ -246,7 +246,7 @@ const isBoxResizablePrim = computed(() => {
                         v-if="ui.selectionSummary.components > 0 || ui.selectionSummary.wires > 0"
                         class="btn"
                         title="Duplicate (Ctrl+D)"
-                        @click="controller.duplicateSelection()"
+                        @click="controller.duplicateSelection({ atCursor: false })"
                     >
                         Duplicate
                     </button>

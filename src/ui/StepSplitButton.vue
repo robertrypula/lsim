@@ -12,24 +12,18 @@ const emit = defineEmits(['update:stepMode', 'stepDelta', 'stepHalfClock', 'step
 const STEP_MODES = [
     {
         id: 'delta',
-        short: '1 Δ',
-        isClock: false,
         label: 'Delta Cycle',
         desc: 'Advance 1 gate / diode delta',
         needsClock: false,
     },
     {
         id: 'half-clock',
-        short: '0.5',
-        isClock: true,
         label: 'Half Clock',
         desc: 'Toggle clock once (1 edge)',
         needsClock: true,
     },
     {
         id: 'full-clock',
-        short: '1',
-        isClock: true,
         label: 'Full Clock',
         desc: 'Toggle clock twice (full cycle)',
         needsClock: true,
@@ -142,21 +136,49 @@ defineExpose({ close });
                 <polygon points="5.2,2.5 12.5,7 5.2,11.5" />
             </svg>
             <span v-if="!compact" class="step-val">
-                <span>{{ effectiveStepMode.short }}</span>
                 <svg
-                    v-if="effectiveStepMode.isClock"
-                    class="clk-wave-icon"
-                    viewBox="0 0 16 12"
-                    width="14"
-                    height="10"
+                    v-if="effectiveStepMode.id === 'delta'"
+                    class="step-mode-icon"
+                    viewBox="0 0 12 12"
+                    width="11"
+                    height="11"
                     fill="none"
                     stroke="currentColor"
-                    stroke-width="1.55"
+                    stroke-width="1.6"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                >
+                    <polygon points="6,1.6 10.6,10.4 1.4,10.4" />
+                </svg>
+                <svg
+                    v-else-if="effectiveStepMode.id === 'half-clock'"
+                    class="step-mode-icon"
+                    viewBox="0 0 16 12"
+                    width="15"
+                    height="11"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.6"
                     stroke-linecap="round"
                     stroke-linejoin="round"
                     aria-hidden="true"
                 >
-                    <polyline points="1,9 4,9 4,3 8.5,3 8.5,9 12.5,9 12.5,3 15,3" />
+                    <polyline points="1.5,9.5 8,9.5 8,2.5 14.5,2.5" />
+                </svg>
+                <svg
+                    v-else
+                    class="step-mode-icon"
+                    viewBox="0 0 16 12"
+                    width="15"
+                    height="11"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                >
+                    <polyline points="1.5,9.5 4.5,9.5 4.5,2.5 11.5,2.5 11.5,9.5 14.5,9.5" />
                 </svg>
             </span>
         </button>
@@ -193,21 +215,49 @@ defineExpose({ close });
                         <span class="step-item-title">
                             <span>{{ m.label }}</span>
                             <span class="step-item-code">
-                                <span>{{ m.short }}</span>
                                 <svg
-                                    v-if="m.isClock"
-                                    class="clk-wave-icon"
-                                    viewBox="0 0 16 12"
-                                    width="12"
-                                    height="9"
+                                    v-if="m.id === 'delta'"
+                                    class="step-mode-icon"
+                                    viewBox="0 0 12 12"
+                                    width="10"
+                                    height="10"
                                     fill="none"
                                     stroke="currentColor"
-                                    stroke-width="1.55"
+                                    stroke-width="1.6"
+                                    stroke-linejoin="round"
+                                    aria-hidden="true"
+                                >
+                                    <polygon points="6,1.6 10.6,10.4 1.4,10.4" />
+                                </svg>
+                                <svg
+                                    v-else-if="m.id === 'half-clock'"
+                                    class="step-mode-icon"
+                                    viewBox="0 0 16 12"
+                                    width="14"
+                                    height="10"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="1.6"
                                     stroke-linecap="round"
                                     stroke-linejoin="round"
                                     aria-hidden="true"
                                 >
-                                    <polyline points="1,9 4,9 4,3 8.5,3 8.5,9 12.5,9 12.5,3 15,3" />
+                                    <polyline points="1.5,9.5 8,9.5 8,2.5 14.5,2.5" />
+                                </svg>
+                                <svg
+                                    v-else
+                                    class="step-mode-icon"
+                                    viewBox="0 0 16 12"
+                                    width="14"
+                                    height="10"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="1.6"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    aria-hidden="true"
+                                >
+                                    <polyline points="1.5,9.5 4.5,9.5 4.5,2.5 11.5,2.5 11.5,9.5 14.5,9.5" />
                                 </svg>
                             </span>
                         </span>
@@ -235,19 +285,18 @@ defineExpose({ close });
 .step-main {
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
-    width: 72px;
+    width: 48px;
     padding: 0 6px;
     gap: 5px;
     font-weight: 500;
-    font-variant-numeric: tabular-nums;
 }
 .step-val {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    justify-content: center;
     line-height: 1;
 }
-.clk-wave-icon {
+.step-mode-icon {
     flex-shrink: 0;
     display: block;
 }
@@ -289,7 +338,7 @@ defineExpose({ close });
 
 @media (max-width: 768px) {
     .step-split:not(.compact) .step-main {
-        width: 58px;
+        width: 44px;
         padding: 0 5px;
         gap: 4px;
     }
@@ -365,14 +414,14 @@ defineExpose({ close });
 .step-item-code {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 10px;
-    color: #94a3b8;
+    justify-content: center;
+    min-width: 24px;
+    height: 18px;
+    color: #cbd5e1;
     background: rgba(30, 41, 59, 0.9);
     border: 1px solid var(--border);
     border-radius: 3px;
-    padding: 2px 5px;
+    padding: 0 5px;
     line-height: 1;
 }
 .step-item-desc {

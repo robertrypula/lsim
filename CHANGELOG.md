@@ -2,6 +2,28 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.58] - 2027-01-02
+
+### Changed
+- **Icon-Only Step Mode Glyphs (`src/ui/StepSplitButton.vue`):**
+  - Replaced numeric step labels (`1 Δ`, `0.5`, `1`) with unambiguous icon-only glyphs across the Step split button and dropdown menu: stroked `Δ` (Delta Cycle), single rising step edge (Half Clock), and full square pulse (Full Clock).
+- **Semantic Toast Notification Tones (`src/ui/CanvasNotifications.vue`):**
+  - Distinguished informational status messages (cool sky/slate blue with info icon, auto-dismiss) from warnings (amber, sticky) and errors (red, sticky) so routine confirmations like starting a new project no longer appear as yellow warnings.
+- **Unified Top Ribbon Panel Toggle Icon (`src/ui/Toolbar.vue`):**
+  - Replaced the `▴`/`▾` text arrow button with a framed top-bar panel SVG matching the Left Sidebar and Right Inspector panel toggle icons and active accent styling.
+- **Cleaner Diode Transition Effect (`src/core/renderer/draw-dtl.js`):**
+  - Removed the cyan transition glow stroke over the diode cathode bar, keeping switching/conduction animations strictly on the diode triangle and anode-to-cathode channel.
+- **Increased "Powered by Netlify" Clearance (`src/ui/EngineStatsDock.vue`, `src/ui/App.vue`):**
+  - Increased `.stats-dock.netlify-pad` bottom padding from `54px` to `80px` and lifted `.zoom-float.netlify-lift` / `.selection-float.netlify-lift` to give balanced breathing room above the `197 × 64 px` Netlify badge.
+- **Default `After Place` to `Select` on Desktop (`src/core/controller/index.js`):**
+  - Set default `afterPlaceTool` to `'select'` across both desktop and mobile (explicit `Keep | Select | Hand` choice remains available in `Build -> After Place`).
+- **All-Zeros Initial ROM Content (`src/core/model.js`):**
+  - Removed the `00..0F` demo pre-fill loop from `PRIMITIVES.ROM.defaultProps()` so newly placed ROMs initialize to all zeros, matching RAM.
+- **Duplicate Under Mouse (`src/core/controller/clipboard.js`, `src/core/controller/keyboard.js`, `src/ui/App.vue`, `src/ui/Inspector.vue`):**
+  - Pressing `Ctrl+D` while the pointer is on the canvas now places duplicated component(s)/wires centered directly under the mouse cursor (snapped to `gridSnap`, or `1` with `Alt`), falling back to the adjacent step offset when the cursor hasn't moved off the original or when triggered from Inspector / floating-bar Duplicate buttons.
+
+---
+
 ## [0.10.57] - 2027-01-01
 
 ### Changed

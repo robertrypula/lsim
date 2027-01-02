@@ -42,7 +42,7 @@ export class SimulatorController {
             window.innerWidth <= 768 &&
             (window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window);
         this.tool = isMobileTouch ? 'hand' : 'select';
-        this.afterPlaceTool = isMobileTouch ? 'select' : 'keep'; // 'keep' | 'select' | 'hand'
+        this.afterPlaceTool = 'select'; // 'keep' | 'select' | 'hand'
         this.placeModuleId = null;
         this.placeRotation = 0;
         this.placeFlipX = false;
