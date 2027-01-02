@@ -362,160 +362,162 @@ function handleFile(e) {
 
         <!-- Right Column: Tab Bar Directly Flush Above Its Own Tab Content -->
         <div class="ribbon-area">
-            <div
-                class="tab-row-wrap scroll-wrap-x"
-                :class="{ 'fade-x-left': tabFade.fadeStart.value, 'fade-x-right': tabFade.fadeEnd.value }"
-            >
-                <button
-                    v-if="tabFade.fadeStart.value"
-                    class="scroll-arrow left"
-                    title="Scroll left"
-                    aria-label="Scroll left"
-                    @click="tabFade.scrollBy(-160)"
+            <div class="tab-bar-shell">
+                <div
+                    class="tab-row-wrap scroll-wrap-x"
+                    :class="{ 'fade-x-left': tabFade.fadeStart.value, 'fade-x-right': tabFade.fadeEnd.value }"
                 >
-                    ‹
-                </button>
-                <div ref="tabRowRef" class="tab-row no-scrollbar">
-                    <nav class="ribbon-tabs" aria-label="Ribbon Tabs">
-                        <button
-                            v-for="tab in RIBBON_TABS"
-                            :key="tab.id"
-                            class="rtab"
-                            :class="{ active: !ribbonCollapsed && activeTab === tab.id }"
-                            @click="selectTab(tab.id)"
-                        >
-                            <span>{{ tab.label }}</span>
-                            <span
-                                v-if="tab.id === 'build' && ui.wireIssuesCount > 0"
-                                class="tab-badge"
-                                :title="`${ui.wireIssuesCount} wire hygiene issue(s)`"
-                            >
-                                {{ ui.wireIssuesCount }}
-                            </span>
-                        </button>
-                    </nav>
-
-                    <div class="spacer"></div>
-
-                    <div class="group status-bar">
-                        <span v-if="ui.ercErrors.length > 0" class="pill err" title="Illegal DTL wiring clamped to LOW">
-                            ERC: {{ ui.ercErrors.length }}
-                        </span>
-                        <span v-if="stats?.isOscillating" class="pill warn" title="Circuit has not stabilized">
-                            OSCILLATING
-                        </span>
-
-                        <div
-                            v-if="(stats?.isOscillating || ui.ercErrors.length > 0) && (ui.simTimingMode === 'timed' || hasClock)"
-                            class="status-sep"
-                            aria-hidden="true"
-                        ></div>
-
-                        <div v-if="ui.simTimingMode === 'timed'" class="timed-pill-pair">
+                    <button
+                        v-if="tabFade.fadeStart.value"
+                        class="scroll-arrow left"
+                        title="Scroll left"
+                        aria-label="Scroll left"
+                        @click="tabFade.scrollBy(-160)"
+                    >
+                        ‹
+                    </button>
+                    <div ref="tabRowRef" class="tab-row no-scrollbar">
+                        <nav class="ribbon-tabs" aria-label="Ribbon Tabs">
                             <button
-                                class="pill sim-pill sim-timed pair-pill-left"
-                                :title="`Timed propagation active (NPN ${ui.npnDelayHL}/${ui.npnDelayLH} ns, Diode ${ui.diodeDelayHL}/${ui.diodeDelayLH} ns) - click to adjust`"
-                                @click="jumpToSimControl('timing')"
+                                v-for="tab in RIBBON_TABS"
+                                :key="tab.id"
+                                class="rtab"
+                                :class="{ active: !ribbonCollapsed && activeTab === tab.id }"
+                                @click="selectTab(tab.id)"
+                            >
+                                <span>{{ tab.label }}</span>
+                                <span
+                                    v-if="tab.id === 'build' && ui.wireIssuesCount > 0"
+                                    class="tab-badge"
+                                    :title="`${ui.wireIssuesCount} wire hygiene issue(s)`"
+                                >
+                                    {{ ui.wireIssuesCount }}
+                                </span>
+                            </button>
+                        </nav>
+
+                        <div class="spacer"></div>
+
+                        <div class="group status-bar">
+                            <span v-if="ui.ercErrors.length > 0" class="pill err" title="Illegal DTL wiring clamped to LOW">
+                                ERC: {{ ui.ercErrors.length }}
+                            </span>
+                            <span v-if="stats?.isOscillating" class="pill warn" title="Circuit has not stabilized">
+                                OSCILLATING
+                            </span>
+
+                            <div
+                                v-if="(stats?.isOscillating || ui.ercErrors.length > 0) && (ui.simTimingMode === 'timed' || hasClock)"
+                                class="status-sep"
+                                aria-hidden="true"
+                            ></div>
+
+                            <div v-if="ui.simTimingMode === 'timed'" class="timed-pill-pair">
+                                <button
+                                    class="pill sim-pill sim-timed pair-pill-left"
+                                    :title="`Timed propagation active (NPN ${ui.npnDelayHL}/${ui.npnDelayLH} ns, Diode ${ui.diodeDelayHL}/${ui.diodeDelayLH} ns) - click to adjust`"
+                                    @click="jumpToSimControl('timing')"
+                                >
+                                    <svg
+                                        class="pill-icon"
+                                        viewBox="0 0 16 16"
+                                        width="10"
+                                        height="10"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        stroke-width="1.8"
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                        aria-hidden="true"
+                                    >
+                                        <circle cx="8" cy="9" r="5" />
+                                        <path d="M8 6.5V9l1.8 1.2" />
+                                        <path d="M6.2 2h3.6" />
+                                    </svg>
+                                    <span>TIMED</span>
+                                </button>
+                                <button
+                                    class="pill sim-pill pair-pill-right"
+                                    :class="ui.timedSpeed > 0 ? 'sim-slow' : 'sim-idle'"
+                                    title="Timed playback speed - click to adjust in Sim tab"
+                                    @click="jumpToSimControl('speed')"
+                                >
+                                    <span>{{ timedSpeedPillLabel }}</span>
+                                </button>
+                            </div>
+
+                            <div
+                                v-if="ui.simTimingMode === 'timed' && hasClock"
+                                class="status-sep"
+                                aria-hidden="true"
+                            ></div>
+
+                            <button
+                                v-if="hasClock"
+                                class="pill sim-pill"
+                                :class="clockPillLive ? 'sim-live' : 'sim-idle'"
+                                title="Clock frequency - click to adjust in Sim tab"
+                                @click="jumpToSimControl('freq')"
                             >
                                 <svg
-                                    class="pill-icon"
-                                    viewBox="0 0 16 16"
-                                    width="10"
+                                    class="clk-wave-icon"
+                                    viewBox="0 0 16 12"
+                                    width="13"
                                     height="10"
                                     fill="none"
                                     stroke="currentColor"
-                                    stroke-width="1.8"
+                                    stroke-width="1.6"
                                     stroke-linecap="round"
                                     stroke-linejoin="round"
                                     aria-hidden="true"
                                 >
-                                    <circle cx="8" cy="9" r="5" />
-                                    <path d="M8 6.5V9l1.8 1.2" />
-                                    <path d="M6.2 2h3.6" />
+                                    <polyline points="1,9 4,9 4,3 8.5,3 8.5,9 12.5,9 12.5,3 15,3" />
                                 </svg>
-                                <span>TIMED</span>
+                                <span>{{ clockPillLabel }}</span>
                             </button>
+
+                            <div
+                                v-if="ui.simTimingMode === 'timed' || hasClock || stats?.isOscillating || ui.ercErrors.length > 0"
+                                class="status-sep"
+                                aria-hidden="true"
+                            ></div>
+
                             <button
-                                class="pill sim-pill pair-pill-right"
-                                :class="ui.timedSpeed > 0 ? 'sim-slow' : 'sim-idle'"
-                                title="Timed playback speed - click to adjust in Sim tab"
-                                @click="jumpToSimControl('speed')"
+                                class="btn lock-toggle-btn"
+                                title="Lock project in minimal interactive mode (pan, click inputs, inspect internals without accidental edits)"
+                                aria-label="Lock project"
+                                @click="controller.setProjectLocked(true)"
                             >
-                                <span>{{ timedSpeedPillLabel }}</span>
+                                <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <rect x="3" y="7" width="10" height="7" rx="1.5" />
+                                    <path d="M5.5 7V5a2.5 2.5 0 0 1 4.8-1" />
+                                </svg>
+                                <span class="lock-label">Lock</span>
                             </button>
                         </div>
-
-                        <div
-                            v-if="ui.simTimingMode === 'timed' && hasClock"
-                            class="status-sep"
-                            aria-hidden="true"
-                        ></div>
-
-                        <button
-                            v-if="hasClock"
-                            class="pill sim-pill"
-                            :class="clockPillLive ? 'sim-live' : 'sim-idle'"
-                            title="Clock frequency - click to adjust in Sim tab"
-                            @click="jumpToSimControl('freq')"
-                        >
-                            <svg
-                                class="clk-wave-icon"
-                                viewBox="0 0 16 12"
-                                width="13"
-                                height="10"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="1.6"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                                aria-hidden="true"
-                            >
-                                <polyline points="1,9 4,9 4,3 8.5,3 8.5,9 12.5,9 12.5,3 15,3" />
-                            </svg>
-                            <span>{{ clockPillLabel }}</span>
-                        </button>
-
-                        <div
-                            v-if="ui.simTimingMode === 'timed' || hasClock || stats?.isOscillating || ui.ercErrors.length > 0"
-                            class="status-sep"
-                            aria-hidden="true"
-                        ></div>
-
-                        <button
-                            class="btn lock-toggle-btn"
-                            title="Lock project in minimal interactive mode (pan, click inputs, inspect internals without accidental edits)"
-                            aria-label="Lock project"
-                            @click="controller.setProjectLocked(true)"
-                        >
-                            <svg viewBox="0 0 16 16" width="11.5" height="11.5" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <rect x="3" y="7" width="10" height="7" rx="1.5" />
-                                <path d="M5.5 7V5a2.5 2.5 0 0 1 4.8-1" />
-                            </svg>
-                            <span class="lock-label">Lock</span>
-                        </button>
-
-                        <button
-                            class="collapse-btn"
-                            :class="{ active: !ribbonCollapsed }"
-                            :title="ribbonCollapsed ? 'Expand top Ribbon strip' : 'Collapse top Ribbon strip'"
-                            aria-label="Toggle top Ribbon strip"
-                            @click="emit('toggleRibbon')"
-                        >
-                            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
-                                <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
-                                <line x1="1.5" y1="6" x2="14.5" y2="6" />
-                            </svg>
-                        </button>
                     </div>
+                    <button
+                        v-if="tabFade.fadeEnd.value"
+                        class="scroll-arrow right"
+                        title="Scroll right"
+                        aria-label="Scroll right"
+                        @click="tabFade.scrollBy(160)"
+                    >
+                        ›
+                    </button>
                 </div>
+
                 <button
-                    v-if="tabFade.fadeEnd.value"
-                    class="scroll-arrow right"
-                    title="Scroll right"
-                    aria-label="Scroll right"
-                    @click="tabFade.scrollBy(160)"
+                    class="top-panel-toggle"
+                    :class="{ active: !ribbonCollapsed }"
+                    :title="ribbonCollapsed ? 'Expand top Ribbon strip' : 'Collapse top Ribbon strip'"
+                    aria-label="Toggle top Ribbon strip"
+                    @click="emit('toggleRibbon')"
                 >
-                    ›
+                    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                        <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
+                        <line x1="1.5" y1="6" x2="14.5" y2="6" />
+                    </svg>
                 </button>
             </div>
 
@@ -575,10 +577,10 @@ function handleFile(e) {
     justify-content: space-between;
     gap: 10px;
     background: #10192b;
-    border-bottom: 1px solid rgba(51, 65, 85, 0.6);
+    box-shadow: inset 0 -1px 0 rgba(51, 65, 85, 0.6);
 }
 .ribbon-shell.collapsed .deck-top {
-    border-bottom: none;
+    box-shadow: none;
 }
 .deck-bottom {
     height: 40px;
@@ -641,14 +643,22 @@ function handleFile(e) {
     display: flex;
     flex-direction: column;
 }
-.tab-row-wrap {
+.tab-bar-shell {
     height: 34px;
     background: #111a2e;
-    border-bottom: 1px solid var(--border);
+    box-shadow: inset 0 -1px 0 var(--border);
+    display: flex;
+    align-items: stretch;
     overflow: hidden;
 }
-.ribbon-shell.collapsed .tab-row-wrap {
-    border-bottom: none;
+.ribbon-shell.collapsed .tab-bar-shell {
+    box-shadow: none;
+}
+.tab-row-wrap {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    overflow: hidden;
 }
 .tab-row {
     height: 100%;
@@ -692,7 +702,6 @@ function handleFile(e) {
     color: #f8fafc;
     border-color: var(--border);
     box-shadow: inset 0 2px 0 var(--accent);
-    margin-bottom: -1px;
     height: 29px;
     z-index: 2;
 }
@@ -721,13 +730,13 @@ function handleFile(e) {
     gap: 5px;
     flex-shrink: 0;
 }
-.collapse-btn {
-    width: 26px;
-    height: 24px;
+.top-panel-toggle {
+    width: 34px;
     padding: 0;
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: 5px;
+    background: rgba(2, 6, 23, 0.24);
+    border: none;
+    border-left: 1px solid rgba(51, 65, 85, 0.72);
+    border-radius: 0;
     color: #64748b;
     cursor: pointer;
     display: inline-flex;
@@ -736,16 +745,16 @@ function handleFile(e) {
     flex-shrink: 0;
     transition: color 0.12s, background 0.12s;
 }
-.collapse-btn:hover {
+.top-panel-toggle:hover {
     color: var(--text);
-    background: rgba(148, 163, 184, 0.08);
+    background: rgba(148, 163, 184, 0.1);
 }
-.collapse-btn.active {
+.top-panel-toggle.active {
     color: var(--accent);
 }
-.collapse-btn.active:hover {
+.top-panel-toggle.active:hover {
     color: #7dd3fc;
-    background: rgba(56, 189, 248, 0.12);
+    background: rgba(56, 189, 248, 0.14);
 }
 .rbtn {
     height: 26px;
@@ -925,8 +934,11 @@ function handleFile(e) {
     .deck-bottom .mini-sep {
         display: none;
     }
-    .tab-row-wrap {
+    .tab-bar-shell {
         height: 32px;
+    }
+    .top-panel-toggle {
+        width: 32px;
     }
     .rtab {
         padding: 0 9px;

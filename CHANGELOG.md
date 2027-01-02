@@ -2,6 +2,18 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.61] - 2027-01-02
+
+### Fixed & Changed
+- **Eliminated `Lock` Button & Header Jump on Top Ribbon Toggle (`src/ui/Toolbar.vue`):**
+  - Replaced toggling `border-bottom: 1px` / `none` on `.deck-top` and `.tab-bar-shell` (which shifted inner flex height between `33px` and `34px`) with layout-neutral `box-shadow: inset 0 -1px 0 ...`, keeping inner header height a constant even `34px` (`32px` on compact mobile) with zero vertical shift.
+  - Changed the `Lock` padlock SVG from fractional `11.5px` to crisp integer `12×12px`.
+- **Pinned Full-Height Top Panel Toggle Rectangle (`src/ui/Toolbar.vue`, `src/ui/App.vue`):**
+  - Moved the top ribbon toggle button outside `.tab-row-wrap` into a dedicated `.tab-bar-shell` flex layout so it remains permanently pinned and visible at the top-right corner even when tabs and status pills scroll horizontally.
+  - Separated the top toggle with a full top-to-bottom vertical divider line (`border-left: 1px solid rgba(51, 65, 85, 0.72)`), flush `34×34px` rectangular geometry (`32×32px` on compact mobile), and a subtle recessed cell background (`rgba(2, 6, 23, 0.24)`), harmonized with the Left Sidebar and Right Inspector `.panel-toggle-btn` cells in `App.vue`.
+
+---
+
 ## [0.10.60] - 2027-01-02
 
 ### Changed

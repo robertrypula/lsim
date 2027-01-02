@@ -728,7 +728,7 @@ function handleImport(text) {
 }
 .panel-toggle-btn {
     width: 30px;
-    background: transparent;
+    background: rgba(2, 6, 23, 0.22);
     border: none;
     color: #64748b;
     cursor: pointer;
@@ -739,21 +739,21 @@ function handleImport(text) {
     transition: color 0.12s, background 0.12s;
 }
 .panel-toggle-btn.left {
-    border-right: 1px solid rgba(51, 65, 85, 0.6);
+    border-right: 1px solid rgba(51, 65, 85, 0.72);
 }
 .panel-toggle-btn.right {
-    border-left: 1px solid rgba(51, 65, 85, 0.6);
+    border-left: 1px solid rgba(51, 65, 85, 0.72);
 }
 .panel-toggle-btn:hover {
     color: var(--text);
-    background: rgba(148, 163, 184, 0.08);
+    background: rgba(148, 163, 184, 0.1);
 }
 .panel-toggle-btn.active {
     color: var(--accent);
 }
 .panel-toggle-btn.active:hover {
     color: #7dd3fc;
-    background: rgba(56, 189, 248, 0.12);
+    background: rgba(56, 189, 248, 0.14);
 }
 .tabs-scroll-wrap {
     flex: 1;
