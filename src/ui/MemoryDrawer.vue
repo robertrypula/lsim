@@ -2,6 +2,7 @@
 import { ref, computed, watch, nextTick, onBeforeUnmount, inject } from 'vue';
 import { formatWord, parseWord, exportHexDump } from '../core/memory-format.js';
 import { useScrollFade } from './use-scroll-fade.js';
+import { getRootUiScale } from './ui-scale.js';
 
 const props = defineProps({
     memory: { type: Object, default: null },
@@ -118,9 +119,10 @@ function onResizeStart(e) {
 
 function onResizeMove(e) {
     if (!resizing) return;
-    const maxH = Math.max(220, Math.floor(window.innerHeight * 0.72));
-    const nextH = startH + (startY - e.clientY);
-    drawerHeight.value = Math.max(120, Math.min(maxH, nextH));
+    const scale = getRootUiScale();
+    const maxH = Math.max(220, Math.floor((window.innerHeight * 0.72) / scale));
+    const nextH = startH + (startY - e.clientY) / scale;
+    drawerHeight.value = Math.round(Math.max(120, Math.min(maxH, nextH)));
 }
 
 function onResizeEnd() {
@@ -134,7 +136,7 @@ onBeforeUnmount(onResizeEnd);
 </script>
 
 <template>
-    <section v-if="memory" class="mem-drawer" :style="{ height: `${drawerHeight}px` }">
+    <section v-if="memory" class="mem-drawer" :style="{ height: `${(drawerHeight / 16).toFixed(4)}rem` }">
         <div class="resize-handle" title="Drag to resize Memory View" @pointerdown.prevent="onResizeStart">
             <span class="grip"></span>
         </div>
@@ -299,10 +301,10 @@ onBeforeUnmount(onResizeEnd);
     display: flex;
     flex-direction: column;
     flex-shrink: 0;
-    min-height: 120px;
+    min-height: 7.5rem;
 }
 .resize-handle {
-    height: 7px;
+    height: 0.4375rem;
     background: var(--panel);
     border-top: 1px solid var(--border);
     cursor: ns-resize;
@@ -315,13 +317,13 @@ onBeforeUnmount(onResizeEnd);
     background: #273449;
 }
 .grip {
-    width: 36px;
-    height: 3px;
+    width: 2.25rem;
+    height: 0.1875rem;
     border-radius: 999px;
     background: #475569;
 }
 .drawer-bar-shell {
-    height: 34px;
+    height: 2.125rem;
     background: var(--panel);
     border-bottom: 1px solid var(--border);
     flex-shrink: 0;
@@ -332,23 +334,23 @@ onBeforeUnmount(onResizeEnd);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 10px;
-    gap: 10px;
+    padding: 0 0.625rem;
+    gap: 0.625rem;
     overflow-x: auto;
     overflow-y: hidden;
 }
 .left, .right {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 0.4375rem;
     flex-shrink: 0;
 }
 .kind-badge {
     font-family: monospace;
-    font-size: 10px;
+    font-size: 0.625rem;
     font-weight: 800;
-    padding: 2px 5px;
-    border-radius: 3px;
+    padding: 0.125rem 0.3125rem;
+    border-radius: 0.1875rem;
 }
 .kind-badge.rom {
     background: rgba(167, 139, 250, 0.2);
@@ -361,44 +363,44 @@ onBeforeUnmount(onResizeEnd);
     border: 1px solid rgba(56, 189, 248, 0.5);
 }
 .meta {
-    font-size: 11px;
+    font-size: 0.6875rem;
     color: var(--muted);
     white-space: nowrap;
 }
 .active-pill {
     font-family: monospace;
-    font-size: 11px;
+    font-size: 0.6875rem;
     color: #4ade80;
     background: rgba(34, 197, 94, 0.14);
     border: 1px solid rgba(34, 197, 94, 0.45);
-    padding: 1px 6px;
-    border-radius: 4px;
+    padding: 1px 0.375rem;
+    border-radius: 0.25rem;
     white-space: nowrap;
 }
 .ctrl-field {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
-    font-size: 11px;
+    gap: 0.1875rem;
+    font-size: 0.6875rem;
     color: var(--muted);
 }
 .mini-select {
     background: #0f172a;
     border: 1px solid var(--border);
-    border-radius: 4px;
-    padding: 2px 4px;
-    font-size: 11px;
+    border-radius: 0.25rem;
+    padding: 0.125rem 0.25rem;
+    font-size: 0.6875rem;
     cursor: pointer;
 }
 .btn.tiny {
-    padding: 2px 7px;
-    font-size: 11px;
+    padding: 0.125rem 0.4375rem;
+    font-size: 0.6875rem;
 }
 .check-toggle {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
-    font-size: 11px;
+    gap: 0.1875rem;
+    font-size: 0.6875rem;
     color: var(--muted);
     cursor: pointer;
     white-space: nowrap;
@@ -414,46 +416,46 @@ onBeforeUnmount(onResizeEnd);
     flex: 1;
     min-height: 0;
     overflow: auto;
-    padding: 6px 10px;
+    padding: 0.375rem 0.625rem;
     font-family: monospace;
-    font-size: 12px;
+    font-size: 0.75rem;
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 0.1875rem;
 }
 .mem-row {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 0.5rem;
 }
 .addr-col {
     color: var(--muted);
-    min-width: 38px;
+    min-width: 2.375rem;
     text-align: right;
-    font-size: 11px;
+    font-size: 0.6875rem;
     white-space: nowrap;
 }
 .cells-row {
     display: flex;
     flex-wrap: nowrap;
-    gap: 4px;
+    gap: 0.25rem;
 }
 .cells-row.single {
     flex: 1;
 }
 .cells-row.single .mem-cell {
     text-align: left;
-    padding: 2px 8px;
+    padding: 0.125rem 0.5rem;
 }
 .cells-row.single .cell-input {
     text-align: left;
-    padding: 0 8px;
+    padding: 0 0.5rem;
 }
 .mem-cell {
     position: relative;
-    min-width: 36px;
-    padding: 2px 6px;
-    border-radius: 3px;
+    min-width: 2.25rem;
+    padding: 0.125rem 0.375rem;
+    border-radius: 0.1875rem;
     background: #0f172a;
     border: 1px solid #1e293b;
     color: #64748b;
@@ -483,27 +485,27 @@ onBeforeUnmount(onResizeEnd);
     width: 100%;
     height: 100%;
     min-width: 0;
-    padding: 0 6px;
+    padding: 0 0.375rem;
     margin: 0;
     background: #020617;
     border: none;
-    border-radius: 2px;
+    border-radius: 0.125rem;
     outline: 1px solid var(--accent);
     color: #fff;
     font-family: monospace;
-    font-size: 12px;
+    font-size: 0.75rem;
     text-align: center;
 }
 .paste-pane {
     flex: 1;
     min-height: 0;
-    padding: 8px 10px;
+    padding: 0.5rem 0.625rem;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 0.375rem;
 }
 .paste-hint {
-    font-size: 11px;
+    font-size: 0.6875rem;
     color: var(--muted);
 }
 .paste-hint code {
@@ -513,11 +515,11 @@ onBeforeUnmount(onResizeEnd);
     flex: 1;
     background: #0b1120;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0.25rem;
     color: #e2e8f0;
     font-family: monospace;
-    font-size: 12px;
-    padding: 6px 8px;
+    font-size: 0.75rem;
+    padding: 0.375rem 0.5rem;
     resize: none;
     outline: none;
 }
@@ -527,19 +529,18 @@ onBeforeUnmount(onResizeEnd);
 .paste-actions {
     display: flex;
     justify-content: flex-end;
-    gap: 6px;
+    gap: 0.375rem;
 }
 .ro-mem-badge {
     font-family: 'JetBrains Mono', monospace;
-    font-size: 10px;
+    font-size: 0.625rem;
     font-weight: 700;
     color: #fde68a;
     background: rgba(245, 158, 11, 0.14);
     border: 1px solid rgba(245, 158, 11, 0.45);
-    border-radius: 4px;
-    padding: 2px 6px;
+    border-radius: 0.25rem;
+    padding: 0.125rem 0.375rem;
 }
 .mem-cell.readonly {
     cursor: default;
-}
-</style>
+}</style>

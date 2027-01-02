@@ -52,6 +52,7 @@ export class SimulatorController {
         this.busLanes = 1;
         this.busPitch = 1;
         this.snapPreview = null;
+        this._ghostTarget = null;
         this.wireFlipCorner = false;
         this.showInternals = false;
         this.xrayMaxDepth = 0; // 0 = All (unlimited, guarded safely at 64)
@@ -456,6 +457,7 @@ export class SimulatorController {
         this.diodeDraft = null;
         this.marquee = null;
         this.ghost = null;
+        this._ghostTarget = null;
         this._emitUi();
     }
 

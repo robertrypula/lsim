@@ -27,9 +27,7 @@ const emit = defineEmits(['toggle']);
                 <!-- Intact chain (linked / inheriting global) -->
                 <svg
                     v-if="inherited"
-                    viewBox="0 0 16 16"
-                    width="13"
-                    height="13"
+                    viewBox="0 0 16 16" style="width: 0.8125rem; height: 0.8125rem"
                     fill="none"
                     stroke="currentColor"
                     stroke-width="1.5"
@@ -43,9 +41,7 @@ const emit = defineEmits(['toggle']);
                 <!-- Broken chain (unlinked / local override) -->
                 <svg
                     v-else
-                    viewBox="0 0 16 16"
-                    width="13"
-                    height="13"
+                    viewBox="0 0 16 16" style="width: 0.8125rem; height: 0.8125rem"
                     fill="none"
                     stroke="currentColor"
                     stroke-width="1.5"
@@ -73,19 +69,19 @@ const emit = defineEmits(['toggle']);
 .field {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 0.25rem;
 }
 .inherit-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
+    gap: 0.375rem;
 }
 .chain-btn {
-    width: 20px;
-    height: 18px;
+    width: 1.25rem;
+    height: 1.125rem;
     padding: 0;
-    border-radius: 4px;
+    border-radius: 0.25rem;
     border: 1px solid transparent;
     background: transparent;
     color: var(--muted);
@@ -116,7 +112,7 @@ const emit = defineEmits(['toggle']);
     cursor: not-allowed;
 }
 .inherit-label {
-    font-size: 11px;
+    font-size: 0.6875rem;
     color: var(--muted);
     line-height: 1.2;
 }
@@ -126,7 +122,7 @@ const emit = defineEmits(['toggle']);
 .inherit-body {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 0.25rem;
     transition: opacity 0.14s ease;
 }
 .inherit-body.is-inherited {
@@ -140,5 +136,4 @@ const emit = defineEmits(['toggle']);
 }
 .field.is-disabled .inherit-body {
     opacity: 0.45;
-}
-</style>
+}</style>

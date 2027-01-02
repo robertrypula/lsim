@@ -1,6 +1,7 @@
 <script setup>
 import { ref, watch, nextTick, inject } from 'vue';
 import { useScrollFade } from './use-scroll-fade.js';
+import { formatUiScalePercent } from './ui-scale.js';
 
 const props = defineProps({
     ui: { type: Object, required: true },
@@ -10,6 +11,8 @@ const props = defineProps({
     hasCustomDelays: { type: Boolean, default: false },
     clockPillLabel: { type: String, default: '' },
     timedSpeedPillLabel: { type: String, default: '' },
+    uiScaleSetting: { type: [String, Number], default: 'auto' },
+    effectiveUiScale: { type: Number, default: 1 },
 });
 
 const emit = defineEmits([
@@ -66,6 +69,7 @@ const xrayModSplitRef = ref(null);
 const modLabelSplitRef = ref(null);
 const compLabelSplitRef = ref(null);
 const hotkeySplitRef = ref(null);
+const uiScaleBtnRef = ref(null);
 
 watch(
     () => props.activeTab,
@@ -86,6 +90,7 @@ function getAnchorEl(kind) {
         modLabels: modLabelSplitRef.value,
         compLabels: compLabelSplitRef.value,
         hotkeyBadges: hotkeySplitRef.value,
+        uiScale: uiScaleBtnRef.value,
     };
     return map[kind] || null;
 }
@@ -99,7 +104,8 @@ function containsAnchorTarget(target) {
         xrayModSplitRef.value?.contains(target) ||
         modLabelSplitRef.value?.contains(target) ||
         compLabelSplitRef.value?.contains(target) ||
-        hotkeySplitRef.value?.contains(target)
+        hotkeySplitRef.value?.contains(target) ||
+        uiScaleBtnRef.value?.contains(target)
     );
 }
 
@@ -259,9 +265,7 @@ defineExpose({ getAnchorEl, containsAnchorTarget });
                         >
                             <svg
                                 class="engine-icon"
-                                viewBox="0 0 16 16"
-                                width="12"
-                                height="12"
+                                viewBox="0 0 16 16" style="width: 0.75rem; height: 0.75rem"
                                 fill="currentColor"
                                 aria-hidden="true"
                             >
@@ -277,9 +281,7 @@ defineExpose({ getAnchorEl, containsAnchorTarget });
                         >
                             <svg
                                 class="engine-icon"
-                                viewBox="0 0 16 16"
-                                width="12"
-                                height="12"
+                                viewBox="0 0 16 16" style="width: 0.75rem; height: 0.75rem"
                                 fill="none"
                                 stroke="currentColor"
                                 stroke-width="1.65"
@@ -361,7 +363,7 @@ defineExpose({ getAnchorEl, containsAnchorTarget });
                         title="Power-cycle circuit: reset flip-flops, RAM, and runtime states (keeps wiring & ROM)"
                         @click="controller.resetSimulationStates()"
                     >
-                        <svg class="btn-icon" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <svg class="btn-icon" viewBox="0 0 16 16" style="width: 0.75rem; height: 0.75rem" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M3 8a5 5 0 1 0 1.4-3.5L3 6" />
                             <path d="M3 2.8V6h3.2" />
                         </svg>
@@ -619,6 +621,22 @@ defineExpose({ getAnchorEl, containsAnchorTarget });
                         <option value="pulse">Switch Pulse</option>
                     </select>
                 </div>
+
+                <div class="sep"></div>
+
+                <div class="rgroup">
+                    <span class="rgroup-lbl">Interface</span>
+                    <button
+                        ref="uiScaleBtnRef"
+                        class="btn rbtn"
+                        :class="{ active: openPopover === 'uiScale' || uiScaleSetting !== 'auto' }"
+                        :title="`Interface scale: ${uiScaleSetting === 'auto' ? `Auto (${formatUiScalePercent(effectiveUiScale)})` : formatUiScalePercent(effectiveUiScale)} (menus & panels only; canvas stays 1:1)`"
+                        @click.stop="emit('togglePopover', 'uiScale')"
+                    >
+                        <span>UI {{ uiScaleSetting === 'auto' ? `Auto (${formatUiScalePercent(effectiveUiScale)})` : formatUiScalePercent(effectiveUiScale) }}</span>
+                        <span class="caret-sm">▾</span>
+                    </button>
+                </div>
             </template>
         </div>
         <button
@@ -635,7 +653,7 @@ defineExpose({ getAnchorEl, containsAnchorTarget });
 
 <style scoped>
 .strip-wrap {
-    height: 40px;
+    height: 2.5rem;
     background: var(--panel);
     overflow: hidden;
 }
@@ -643,33 +661,33 @@ defineExpose({ getAnchorEl, containsAnchorTarget });
     height: 100%;
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 0 12px;
+    gap: 0.5rem;
+    padding: 0 0.75rem;
     overflow-x: auto;
     overflow-y: hidden;
 }
 .rgroup {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 0.3125rem;
     flex-shrink: 0;
 }
 .rgroup-lbl {
-    font-size: 10px;
+    font-size: 0.625rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.5px;
     color: #64748b;
-    margin-right: 2px;
+    margin-right: 0.125rem;
     white-space: nowrap;
 }
 .rbtn {
-    height: 26px;
-    padding: 0 8px;
-    font-size: 12px;
+    height: 1.625rem;
+    padding: 0 0.5rem;
+    font-size: 0.75rem;
 }
 .reset-btn {
-    gap: 5px;
+    gap: 0.3125rem;
 }
 .btn-icon {
     flex-shrink: 0;
@@ -677,9 +695,9 @@ defineExpose({ getAnchorEl, containsAnchorTarget });
 }
 .sep {
     width: 1px;
-    height: 24px;
+    height: 1.5rem;
     background: #475569;
-    margin: 0 5px;
+    margin: 0 0.3125rem;
     flex-shrink: 0;
 }
 .split-pair {
@@ -698,8 +716,8 @@ defineExpose({ getAnchorEl, containsAnchorTarget });
 .pair-mid {
     border-radius: 0;
     margin-left: -1px;
-    padding: 0 6px;
-    font-size: 11px;
+    padding: 0 0.375rem;
+    font-size: 0.6875rem;
 }
 .pair-right,
 .pair-caret {
@@ -708,13 +726,13 @@ defineExpose({ getAnchorEl, containsAnchorTarget });
     margin-left: -1px;
 }
 .pair-right {
-    padding: 0 6px;
-    font-size: 11px;
+    padding: 0 0.375rem;
+    font-size: 0.6875rem;
 }
 .pair-caret {
-    width: 20px;
+    width: 1.25rem;
     padding: 0;
-    font-size: 11px;
+    font-size: 0.6875rem;
     color: var(--muted);
 }
 .pair-caret.has-cap:not(.active) {
@@ -736,19 +754,19 @@ defineExpose({ getAnchorEl, containsAnchorTarget });
 .inline-field {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 0.3125rem;
     color: var(--muted);
-    font-size: 11px;
+    font-size: 0.6875rem;
 }
 .inline-field.dimmed {
     opacity: 0.45;
 }
 .tb-select {
-    height: 26px;
+    height: 1.625rem;
     background: #0f172a;
     border: 1px solid var(--border);
-    border-radius: 4px;
-    padding: 0 6px;
+    border-radius: 0.25rem;
+    padding: 0 0.375rem;
     cursor: pointer;
 }
 .tb-select:disabled {
@@ -764,7 +782,7 @@ defineExpose({ getAnchorEl, containsAnchorTarget });
         border-color: var(--accent);
     }
     55% {
-        box-shadow: 0 0 0 5px rgba(56, 189, 248, 0.22);
+        box-shadow: 0 0 0 0.3125rem rgba(56, 189, 248, 0.22);
         border-color: var(--accent);
     }
     100% {
@@ -773,26 +791,26 @@ defineExpose({ getAnchorEl, containsAnchorTarget });
     }
 }
 .sim-pop-btn {
-    gap: 5px;
-    padding: 0 7px;
+    gap: 0.3125rem;
+    padding: 0 0.4375rem;
 }
 .sim-pop-key {
-    font-size: 11px;
+    font-size: 0.6875rem;
     color: var(--muted);
 }
 .sim-pop-val {
     font-family: 'JetBrains Mono', monospace;
-    font-size: 11px;
+    font-size: 0.6875rem;
     font-weight: 600;
     color: var(--text);
 }
 .sim-pop-caret {
-    font-size: 10px;
+    font-size: 0.625rem;
     color: var(--muted);
 }
 .sim-pop-btn.pulse-ring,
 .split-pair.pulse-ring {
-    border-radius: 5px;
+    border-radius: 0.3125rem;
     animation: clockFreqPulse 1.15s ease-out;
 }
 .btn.warn {
@@ -809,13 +827,13 @@ defineExpose({ getAnchorEl, containsAnchorTarget });
     background: rgba(245, 158, 11, 0.35);
     color: #fef3c7;
     font-family: monospace;
-    font-size: 10px;
-    padding: 1px 4px;
-    border-radius: 3px;
+    font-size: 0.625rem;
+    padding: 1px 0.25rem;
+    border-radius: 0.1875rem;
     line-height: 1;
 }
 .engine-btn {
-    gap: 4px;
+    gap: 0.25rem;
 }
 .engine-icon {
     flex-shrink: 0;
@@ -851,17 +869,16 @@ defineExpose({ getAnchorEl, containsAnchorTarget });
 
 @media (max-width: 768px) {
     .rgroup-lbl {
-        font-size: 9.5px;
+        font-size: 0.59375rem;
         letter-spacing: 0.3px;
     }
     .ribbon-strip {
-        padding: 0 8px;
+        padding: 0 0.5rem;
     }
 }
 
 @media (max-width: 640px) {
     .strip-wrap {
-        height: 38px;
+        height: 2.375rem;
     }
-}
-</style>
+}</style>

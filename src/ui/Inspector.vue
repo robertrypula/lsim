@@ -287,32 +287,32 @@ const isBoxResizablePrim = computed(() => {
 .inspector {
     flex: 1;
     min-height: 0;
-    padding: 10px 10px 14px;
+    padding: 0.625rem 0.625rem 0.875rem;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 0.625rem;
     overflow-y: auto;
 }
 .inspector-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
+    gap: 0.375rem;
 }
 .inspector-head-right {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 0.375rem;
 }
 .drawer-close-btn {
-    width: 24px;
-    height: 24px;
+    width: 1.5rem;
+    height: 1.5rem;
     padding: 0;
     background: var(--panel);
     border: 1px solid var(--border);
-    border-radius: 5px;
+    border-radius: 0.3125rem;
     color: var(--muted);
-    font-size: 16px;
+    font-size: 1rem;
     line-height: 1;
     display: inline-flex;
     align-items: center;
@@ -326,15 +326,15 @@ const isBoxResizablePrim = computed(() => {
 }
 .cursor-pill {
     font-family: monospace;
-    font-size: 11px;
+    font-size: 0.6875rem;
     color: var(--accent);
     background: rgba(56, 189, 248, 0.12);
     border: 1px solid rgba(56, 189, 248, 0.35);
-    border-radius: 4px;
-    padding: 1px 6px;
+    border-radius: 0.25rem;
+    padding: 1px 0.375rem;
 }
 .section-title {
-    font-size: 11px;
+    font-size: 0.6875rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.6px;
@@ -343,11 +343,11 @@ const isBoxResizablePrim = computed(() => {
 .card {
     background: var(--panel);
     border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 10px;
+    border-radius: 0.375rem;
+    padding: 0.625rem;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 0.5rem;
 }
 .comp-header {
     display: flex;
@@ -356,22 +356,22 @@ const isBoxResizablePrim = computed(() => {
 }
 .coords {
     font-family: monospace;
-    font-size: 11px;
+    font-size: 0.6875rem;
     color: var(--muted);
 }
 .meta-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 6px;
+    gap: 0.375rem;
     background: #0f172a;
     border: 1px solid var(--border);
-    border-radius: 4px;
-    padding: 5px 7px;
-    font-size: 11px;
+    border-radius: 0.25rem;
+    padding: 0.3125rem 0.4375rem;
+    font-size: 0.6875rem;
 }
 .meta-grid span {
     color: var(--muted);
-    margin-right: 4px;
+    margin-right: 0.25rem;
 }
 .meta-grid code {
     color: var(--text);
@@ -380,9 +380,9 @@ const isBoxResizablePrim = computed(() => {
 .pins-list {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: 0.25rem;
     align-items: center;
-    font-size: 10px;
+    font-size: 0.625rem;
 }
 .pins-label {
     color: var(--muted);
@@ -391,27 +391,26 @@ const isBoxResizablePrim = computed(() => {
     font-family: monospace;
     background: #0f172a;
     border: 1px solid var(--border);
-    border-radius: 3px;
-    padding: 1px 4px;
+    border-radius: 0.1875rem;
+    padding: 1px 0.25rem;
     color: #cbd5e1;
 }
 .insp-section {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding-top: 8px;
+    gap: 0.5rem;
+    padding-top: 0.5rem;
     border-top: 1px solid rgba(51, 65, 85, 0.6);
 }
 .actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 5px;
-    padding-top: 8px;
+    gap: 0.3125rem;
+    padding-top: 0.5rem;
     border-top: 1px solid rgba(51, 65, 85, 0.6);
 }
 .hint, .empty {
-    font-size: 12px;
+    font-size: 0.75rem;
     color: var(--muted);
     line-height: 1.45;
-}
-</style>
+}</style>

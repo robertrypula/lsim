@@ -2,9 +2,12 @@ import { isPrimitive } from '../model.js';
 import {
     getComponentWorldPins,
     getComponentWorldBounds,
+    computeCenteredPlaceOrigin,
     isFreeEndpointComp,
     rectsIntersect,
     hitTestComponent,
+    splitWiresAtPoints,
+    cleanWires,
 } from '../geometry.js';
 import { STANDARD_MODULES } from '../../ics/index.js';
 import { createEmptySelection } from './selection.js';
@@ -15,7 +18,70 @@ export function snapPreviewChanged(a, b) {
     return a.x !== b.x || a.y !== b.y || a.kind !== b.kind;
 }
 
+// Right-handed touch placement offset (screen px) so fingertip stays below-right
+// of the ghost component and never hides the body or pins while aligning.
+const TOUCH_PLACE_OFFSET_X = -28;
+const TOUCH_PLACE_OFFSET_Y = -52;
+
 export const pointerHelperMethods = {
+    _screenToTouchPlaceGridFloat(clientX, clientY) {
+        return this._screenToGridFloat(clientX + TOUCH_PLACE_OFFSET_X, clientY + TOUCH_PLACE_OFFSET_Y);
+    },
+
+    _resolvePlaceOrigin(moduleId, targetX, targetY, { rotation = this.placeRotation, flipX = this.placeFlipX, flipY = this.placeFlipY, altFine = false } = {}) {
+        const snap = altFine ? 1 : this.gridSnap;
+        const probe =
+            this.ghost && this.ghost.moduleId === moduleId
+                ? { ...this.ghost, rotation, flipX, flipY }
+                : this._createInstance(moduleId, 0, 0, rotation, flipX, flipY);
+        return computeCenteredPlaceOrigin(
+            probe,
+            targetX,
+            targetY,
+            snap,
+            (v, s) => this._snapVal(v, s),
+            this.project,
+            STANDARD_MODULES,
+            this._getMetricsCache()
+        );
+    },
+
+    _syncGhostAt(targetX, targetY, { altFine = false, overrideOrigin = null } = {}) {
+        if (!this.placeModuleId) return;
+        this._ghostTarget = { x: targetX, y: targetY, altFine };
+        const origin = overrideOrigin || this._resolvePlaceOrigin(this.placeModuleId, targetX, targetY, { altFine });
+        if (!this.ghost || this.ghost.moduleId !== this.placeModuleId) {
+            this.ghost = this._createInstance(this.placeModuleId, origin.x, origin.y, this.placeRotation);
+            this._markRenderDirty();
+        } else if (
+            this.ghost.x !== origin.x ||
+            this.ghost.y !== origin.y ||
+            this.ghost.rotation !== this.placeRotation ||
+            this.ghost.flipX !== this.placeFlipX ||
+            this.ghost.flipY !== this.placeFlipY
+        ) {
+            this.ghost.x = origin.x;
+            this.ghost.y = origin.y;
+            this.ghost.rotation = this.placeRotation;
+            this.ghost.flipX = this.placeFlipX;
+            this.ghost.flipY = this.placeFlipY;
+            this._markRenderDirty();
+        }
+    },
+
+    _commitPlacedComponent(mod, moduleId, x, y, rotation) {
+        this._pushUndo(this._snapshot());
+        const comp = this._createInstance(moduleId, x, y, rotation);
+        mod.components.push(comp);
+        const pins = getComponentWorldPins(comp, this.project, STANDARD_MODULES, this._getMetricsCache());
+        mod.wires = splitWiresAtPoints(mod.wires, pins.map((p) => [p.wx, p.wy]));
+        mod.wires = cleanWires(mod.wires);
+        this.clearSelection();
+        this.selection.components.add(comp.id);
+        this._applyAfterPlaceTool();
+        this.recompile();
+        return comp;
+    },
     _screenToGridFloat(clientX, clientY) {
         const rect = this.canvas.getBoundingClientRect();
         const sx = clientX - rect.left;
@@ -154,6 +220,7 @@ export const pointerHelperMethods = {
             this.tool = this.afterPlaceTool;
             this.placeModuleId = null;
             this.ghost = null;
+            this._ghostTarget = null;
             this.snapPreview = null;
         }
     },
@@ -169,6 +236,11 @@ export const pointerHelperMethods = {
         if (mode === 'dragSelection' && this._pointer.moved && this._pointer.beforeSnapshot) {
             this._restoreSnapshot(this._pointer.beforeSnapshot);
             this.recompile();
+        }
+        if (mode === 'placeTouch') {
+            this.ghost = null;
+            this._ghostTarget = null;
+            this._markRenderDirty();
         }
         if (this.wireDraft || this.diodeDraft || this.marquee || this.snapPreview) {
             this._markRenderDirty();

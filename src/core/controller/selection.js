@@ -303,7 +303,12 @@ export const selectionMethods = {
         }
         if (this.tool === 'place') {
             this.placeRotation = (this.placeRotation + 1) & 3;
-            if (this.ghost) this.ghost.rotation = this.placeRotation;
+            if (this.ghost) {
+                this.ghost.rotation = this.placeRotation;
+                if (this._ghostTarget && this.placeModuleId !== 'DIODE') {
+                    this._syncGhostAt(this._ghostTarget.x, this._ghostTarget.y, { altFine: !!this._ghostTarget.altFine });
+                }
+            }
             this._markRenderDirty();
             return;
         }
@@ -343,6 +348,9 @@ export const selectionMethods = {
             if (this.ghost) {
                 this.ghost.flipX = this.placeFlipX;
                 this.ghost.flipY = this.placeFlipY;
+                if (this._ghostTarget && this.placeModuleId !== 'DIODE') {
+                    this._syncGhostAt(this._ghostTarget.x, this._ghostTarget.y, { altFine: !!this._ghostTarget.altFine });
+                }
             }
             this._markRenderDirty();
             return;

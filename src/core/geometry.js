@@ -437,6 +437,27 @@ export function getComponentWorldPins(comp, project, standardModules = null, met
     });
 }
 
+export function getComponentLocalVisualCenter(comp, project, standardModules = null, metricsCache = null) {
+    if (isPrimitive(comp.moduleId)) {
+        const layout = getPrimitiveLayout(comp);
+        const b = layout.gridBounds || { minX: 0, minY: 0, maxX: layout.width || 0, maxY: layout.height || 0 };
+        return [(b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2];
+    }
+    const mod = resolveModuleDef(project, comp.moduleId, standardModules);
+    if (!mod) return [4, 4];
+    const m = getModuleMetrics(mod, project, comp.scaleShift, standardModules, null, metricsCache);
+    return [m.width / 2, m.height / 2];
+}
+
+export function computeCenteredPlaceOrigin(comp, targetX, targetY, snap, snapFn, project, standardModules = null, metricsCache = null) {
+    const [cx, cy] = getComponentLocalVisualCenter(comp, project, standardModules, metricsCache);
+    const [rcx, rcy] = transformOffset(cx, cy, comp.rotation, comp.flipX, comp.flipY);
+    return {
+        x: snapFn(targetX - rcx, snap),
+        y: snapFn(targetY - rcy, snap),
+    };
+}
+
 function getComponentLocalHitBox(comp, project, standardModules = null, metricsCache = null) {
     if (isPrimitive(comp.moduleId)) {
         return getPrimitiveLayout(comp).hitBox;

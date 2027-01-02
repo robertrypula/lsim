@@ -1,12 +1,23 @@
 <script setup>
 import { ref, computed, inject } from 'vue';
+import {
+    UI_SCALE_PRESETS,
+    MIN_UI_SCALE,
+    MAX_UI_SCALE,
+    computeAutoUiScale,
+    clampUiScale,
+    formatUiScalePercent,
+} from './ui-scale.js';
 
 const props = defineProps({
     openPopover: { type: String, default: null },
     popoverPos: { type: Object, required: true },
     ui: { type: Object, required: true },
+    uiScaleSetting: { type: [String, Number], default: 'auto' },
+    effectiveUiScale: { type: Number, default: 1 },
 });
 
+const emit = defineEmits(['update:uiScale']);
 const controller = inject('controller');
 
 const MODULE_LABEL_ANCHORS = [
@@ -118,6 +129,11 @@ function stepGlobalModLabelSize(delta) {
     controller.setModuleLabelSize(next);
 }
 
+function stepUiScale(delta) {
+    const next = clampUiScale((props.effectiveUiScale || 1) + delta);
+    emit('update:uiScale', next);
+}
+
 function stepGlobalCompLabelSize(delta) {
     const next = Math.max(0.5, Math.min(16, Math.round((props.ui.compLabelSize + delta) * 4) / 4));
     controller.setCompLabelSize(next);
@@ -136,7 +152,7 @@ defineExpose({ containsTarget });
             v-if="openPopover === 'xrayModules'"
             ref="popoverElRef"
             class="label-popover"
-            :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '238px' }"
+            :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '14.875rem' }"
         >
             <div class="pop-head">
                 <span class="pop-title">Module X-Ray</span>
@@ -216,7 +232,7 @@ defineExpose({ containsTarget });
             v-else-if="openPopover === 'modLabels'"
             ref="popoverElRef"
             class="label-popover"
-            :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '244px' }"
+            :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '15.25rem' }"
         >
             <div class="pop-head">
                 <span class="pop-title">Module Labels</span>
@@ -303,7 +319,7 @@ defineExpose({ containsTarget });
             v-else-if="openPopover === 'compLabels'"
             ref="popoverElRef"
             class="label-popover"
-            :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '236px' }"
+            :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '14.75rem' }"
         >
             <div class="pop-head">
                 <span class="pop-title">Component Labels</span>
@@ -356,7 +372,7 @@ defineExpose({ containsTarget });
             v-else-if="openPopover === 'hotkeyBadges'"
             ref="popoverElRef"
             class="label-popover"
-            :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '236px' }"
+            :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '14.75rem' }"
         >
             <div class="pop-head">
                 <span class="pop-title">Hotkey Badges</span>
@@ -428,6 +444,68 @@ defineExpose({ containsTarget });
                 </div>
                 <span class="pop-note">
                     Toggle Hotkeys off in the ribbon once bindings are memorized, or override per switch in the Inspector.
+                </span>
+            </div>
+        </div>
+        <div
+            v-else-if="openPopover === 'uiScale'"
+            ref="popoverElRef"
+            class="label-popover"
+            :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '15.125rem' }"
+        >
+            <div class="pop-head">
+                <span class="pop-title">UI Scale</span>
+                <button
+                    v-if="uiScaleSetting !== 'auto'"
+                    class="pop-reset"
+                    @click="emit('update:uiScale', 'auto')"
+                >
+                    Reset
+                </button>
+            </div>
+
+            <div class="pop-section">
+                <span class="pop-lbl">Interface Scaling (Non-Canvas)</span>
+                <button
+                    class="btn pop-auto-btn"
+                    :class="{ active: uiScaleSetting === 'auto' }"
+                    title="Automatically adapt to viewport width and display pixel density"
+                    @click="emit('update:uiScale', 'auto')"
+                >
+                    Auto ({{ formatUiScalePercent(computeAutoUiScale()) }})
+                </button>
+                <div class="pop-quad">
+                    <button
+                        v-for="s in UI_SCALE_PRESETS"
+                        :key="s"
+                        class="btn"
+                        :class="{ active: uiScaleSetting !== 'auto' && Math.abs(effectiveUiScale - s) < 0.005 }"
+                        @click="emit('update:uiScale', s)"
+                    >
+                        {{ formatUiScalePercent(s) }}
+                    </button>
+                </div>
+                <div class="pop-stepper">
+                    <button
+                        class="pop-step-btn"
+                        :disabled="effectiveUiScale <= MIN_UI_SCALE"
+                        title="Decrease UI scale by 5%"
+                        @click="stepUiScale(-0.05)"
+                    >
+                        −
+                    </button>
+                    <span class="pop-step-val">{{ formatUiScalePercent(effectiveUiScale) }}</span>
+                    <button
+                        class="pop-step-btn"
+                        :disabled="effectiveUiScale >= MAX_UI_SCALE"
+                        title="Increase UI scale by 5%"
+                        @click="stepUiScale(0.05)"
+                    >
+                        +
+                    </button>
+                </div>
+                <span class="pop-note">
+                    Scales menus, sidebars &amp; icons only. Schematic canvas stays at 1:1.
                 </span>
             </div>
         </div>

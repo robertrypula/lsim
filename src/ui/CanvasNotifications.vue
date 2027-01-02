@@ -70,7 +70,7 @@ onBeforeUnmount(() => {
                 @click="ercCollapsed = !ercCollapsed"
             >
                 <span class="erc-head-left">
-                    <svg class="notif-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <svg class="notif-icon" viewBox="0 0 16 16" style="width: 0.8125rem; height: 0.8125rem" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M8 2L14.5 13.5H1.5L8 2z" />
                         <line x1="8" y1="6.2" x2="8" y2="9.4" />
                         <circle cx="8" cy="11.5" r="0.6" fill="currentColor" stroke="none" />
@@ -100,9 +100,7 @@ onBeforeUnmount(() => {
             <svg
                 v-if="statusTone === 'error'"
                 class="notif-icon status-icon"
-                viewBox="0 0 16 16"
-                width="13"
-                height="13"
+                viewBox="0 0 16 16" style="width: 0.8125rem; height: 0.8125rem"
                 fill="none"
                 stroke="currentColor"
                 stroke-width="1.6"
@@ -117,9 +115,7 @@ onBeforeUnmount(() => {
             <svg
                 v-else-if="statusTone === 'warn'"
                 class="notif-icon status-icon"
-                viewBox="0 0 16 16"
-                width="13"
-                height="13"
+                viewBox="0 0 16 16" style="width: 0.8125rem; height: 0.8125rem"
                 fill="none"
                 stroke="currentColor"
                 stroke-width="1.6"
@@ -134,9 +130,7 @@ onBeforeUnmount(() => {
             <svg
                 v-else
                 class="notif-icon status-icon"
-                viewBox="0 0 16 16"
-                width="13"
-                height="13"
+                viewBox="0 0 16 16" style="width: 0.8125rem; height: 0.8125rem"
                 fill="none"
                 stroke="currentColor"
                 stroke-width="1.6"
@@ -164,22 +158,22 @@ onBeforeUnmount(() => {
 <style scoped>
 .canvas-notifs {
     position: absolute;
-    top: 12px;
-    right: 12px;
+    top: 0.75rem;
+    right: 0.75rem;
     z-index: 16;
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: 8px;
-    max-width: min(360px, calc(100% - 24px));
+    gap: 0.5rem;
+    max-width: min(22.5rem, calc(100% - 1.5rem));
     pointer-events: none;
 }
 .notif-card {
     pointer-events: auto;
     width: 100%;
-    border-radius: 7px;
-    box-shadow: 0 8px 24px rgba(2, 6, 23, 0.65);
-    backdrop-filter: blur(8px);
+    border-radius: 0.4375rem;
+    box-shadow: 0 0.5rem 1.5rem rgba(2, 6, 23, 0.65);
+    backdrop-filter: blur(0.5rem);
 }
 .notif-icon {
     flex-shrink: 0;
@@ -194,11 +188,11 @@ onBeforeUnmount(() => {
     width: 100%;
     background: transparent;
     border: none;
-    padding: 7px 10px;
+    padding: 0.4375rem 0.625rem;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 0.5rem;
     cursor: pointer;
     color: #fca5a5;
     text-align: left;
@@ -210,11 +204,11 @@ onBeforeUnmount(() => {
 .erc-head-left {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 0.375rem;
     min-width: 0;
 }
 .erc-title {
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     font-weight: 600;
     letter-spacing: 0.15px;
     white-space: nowrap;
@@ -222,32 +216,32 @@ onBeforeUnmount(() => {
 .sig-token {
     display: inline-block;
     font-family: 'JetBrains Mono', monospace;
-    font-size: 10.5px;
+    font-size: 0.65625rem;
     font-weight: 700;
     letter-spacing: 0.3px;
     color: #fff;
     background: rgba(239, 68, 68, 0.28);
     border: 1px solid rgba(248, 113, 113, 0.5);
-    border-radius: 3px;
-    padding: 0 4px;
-    line-height: 15px;
+    border-radius: 0.1875rem;
+    padding: 0 0.25rem;
+    line-height: 0.9375rem;
 }
 .erc-chevron {
-    font-size: 10px;
+    font-size: 0.625rem;
     color: #f87171;
     flex-shrink: 0;
 }
 .erc-list {
-    padding: 6px 10px 8px;
+    padding: 0.375rem 0.625rem 0.5rem;
     display: flex;
     flex-direction: column;
-    gap: 5px;
-    max-height: 180px;
+    gap: 0.3125rem;
+    max-height: 11.25rem;
     overflow-y: auto;
     border-top: 1px solid rgba(239, 68, 68, 0.22);
 }
 .erc-item {
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     line-height: 1.4;
     color: #fecaca;
 }
@@ -257,11 +251,11 @@ onBeforeUnmount(() => {
     font-weight: 700;
 }
 .status-card {
-    padding: 7px 8px 7px 10px;
+    padding: 0.4375rem 0.5rem 0.4375rem 0.625rem;
     display: flex;
     align-items: flex-start;
-    gap: 7px;
-    font-size: 11.5px;
+    gap: 0.4375rem;
+    font-size: 0.71875rem;
     line-height: 1.38;
 }
 .status-icon {
@@ -274,11 +268,11 @@ onBeforeUnmount(() => {
 .dismiss-btn {
     background: transparent;
     border: none;
-    font-size: 15px;
+    font-size: 0.9375rem;
     line-height: 1;
-    padding: 0 3px;
+    padding: 0 0.1875rem;
     cursor: pointer;
-    border-radius: 3px;
+    border-radius: 0.1875rem;
     flex-shrink: 0;
     opacity: 0.78;
 }
@@ -339,12 +333,11 @@ onBeforeUnmount(() => {
 
 @media (max-width: 640px) {
     .canvas-notifs {
-        top: 8px;
-        right: 8px;
-        max-width: calc(100% - 16px);
+        top: 0.5rem;
+        right: 0.5rem;
+        max-width: calc(100% - 1rem);
     }
     .erc-title {
         white-space: normal;
     }
-}
-</style>
+}</style>

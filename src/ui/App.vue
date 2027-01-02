@@ -5,6 +5,13 @@ import { SimulatorController } from '../core/controller/index.js';
 import { useScrollFade } from './use-scroll-fade.js';
 import { getHotkeyOverride, formatHotkeyOverrideTitle } from './hotkey-helpers.js';
 import { isNetlifyDeploy } from './deploy-env.js';
+import {
+    loadUiScaleSetting,
+    saveUiScaleSetting,
+    resolveUiScale,
+    applyRootUiScale,
+    clampUiScale,
+} from './ui-scale.js';
 import Toolbar from './Toolbar.vue';
 import Sidebar from './Sidebar.vue';
 import Inspector from './Inspector.vue';
@@ -45,6 +52,35 @@ const showHints = ref(savedLayout.showHints !== false);
 const isFullscreen = ref(false);
 const sidebarWidth = ref(Math.max(170, Math.min(360, Number(savedLayout.sidebarWidth) || 232)));
 const inspectorWidth = ref(Math.max(210, Math.min(420, Number(savedLayout.inspectorWidth) || 266)));
+const uiScaleSetting = ref(loadUiScaleSetting());
+const effectiveUiScale = ref(resolveUiScale(uiScaleSetting.value));
+applyRootUiScale(effectiveUiScale.value);
+
+function setUiScaleSetting(next) {
+    const val = next === 'auto' ? 'auto' : clampUiScale(next);
+    uiScaleSetting.value = val;
+    saveUiScaleSetting(val);
+    effectiveUiScale.value = resolveUiScale(val);
+    applyRootUiScale(effectiveUiScale.value);
+}
+
+const renderedSidebarWidth = computed(() => {
+    const scaled = Math.round(sidebarWidth.value * effectiveUiScale.value);
+    if (isMobile.value) {
+        const vw = typeof window !== 'undefined' ? window.innerWidth : 390;
+        return Math.min(Math.round(280 * effectiveUiScale.value), Math.max(220, vw - 36), scaled);
+    }
+    return scaled;
+});
+
+const renderedInspectorWidth = computed(() => {
+    const scaled = Math.round(inspectorWidth.value * effectiveUiScale.value);
+    if (isMobile.value) {
+        const vw = typeof window !== 'undefined' ? window.innerWidth : 390;
+        return Math.min(Math.round(300 * effectiveUiScale.value), Math.max(240, vw - 36), scaled);
+    }
+    return scaled;
+});
 
 function toggleSidebarPanel() {
     const next = !showSidebar.value;
@@ -81,6 +117,13 @@ function handleViewportResize() {
         if (nowMobile) {
             showSidebar.value = false;
             showInspector.value = false;
+        }
+    }
+    if (uiScaleSetting.value === 'auto') {
+        const nextScale = resolveUiScale('auto');
+        if (nextScale !== effectiveUiScale.value) {
+            effectiveUiScale.value = nextScale;
+            applyRootUiScale(nextScale);
         }
     }
 }
@@ -254,11 +297,12 @@ function startSideResize(side, e) {
 
 function onSideResizeMove(e) {
     if (!activeResizeSide) return;
-    const dx = e.clientX - resizeStartX;
+    const scale = effectiveUiScale.value || 1;
+    const dx = (e.clientX - resizeStartX) / scale;
     if (activeResizeSide === 'left') {
-        sidebarWidth.value = Math.max(170, Math.min(360, resizeStartW + dx));
+        sidebarWidth.value = Math.round(Math.max(170, Math.min(360, resizeStartW + dx)));
     } else {
-        inspectorWidth.value = Math.max(210, Math.min(420, resizeStartW - dx));
+        inspectorWidth.value = Math.round(Math.max(210, Math.min(420, resizeStartW - dx)));
     }
 }
 
@@ -335,8 +379,11 @@ function handleImport(text) {
             :active-tab="activeRibbonTab"
             :step-mode="ui.stepMode"
             :ribbon-collapsed="ribbonCollapsed"
+            :ui-scale-setting="uiScaleSetting"
+            :effective-ui-scale="effectiveUiScale"
             @update:active-tab="(t) => (activeRibbonTab = t)"
             @toggle-ribbon="ribbonCollapsed = !ribbonCollapsed"
+            @update:ui-scale="setUiScaleSetting"
             @export-json="handleExport"
             @import-json="handleImport"
         />
@@ -356,7 +403,7 @@ function handleImport(text) {
                     <Sidebar
                         ref="sidebarRef"
                         :ui="ui"
-                        :width="isMobile ? Math.min(280, sidebarWidth) : sidebarWidth"
+                        :width="renderedSidebarWidth"
                         :mobile="isMobile"
                         @place="handleSidebarPlace"
                         @open-module="handleSidebarOpenModule"
@@ -383,7 +430,7 @@ function handleImport(text) {
                         aria-label="Toggle Sidebar"
                         @click="toggleSidebarPanel"
                     >
-                        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4">
+                        <svg viewBox="0 0 16 16" style="width: 0.875rem; height: 0.875rem" fill="none" stroke="currentColor" stroke-width="1.4">
                             <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
                             <line x1="5.5" y1="2.5" x2="5.5" y2="13.5" />
                         </svg>
@@ -449,7 +496,7 @@ function handleImport(text) {
                         aria-label="Toggle Inspector"
                         @click="toggleInspectorPanel"
                     >
-                        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4">
+                        <svg viewBox="0 0 16 16" style="width: 0.875rem; height: 0.875rem" fill="none" stroke="currentColor" stroke-width="1.4">
                             <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
                             <line x1="10.5" y1="2.5" x2="10.5" y2="13.5" />
                         </svg>
@@ -603,13 +650,13 @@ function handleImport(text) {
                             :aria-label="isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'"
                             @click="toggleFullscreen"
                         >
-                            <svg v-if="!isFullscreen" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <svg v-if="!isFullscreen" viewBox="0 0 16 16" style="width: 0.8125rem; height: 0.8125rem" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <polyline points="2.5,6 2.5,2.5 6,2.5" />
                                 <polyline points="10,2.5 13.5,2.5 13.5,6" />
                                 <polyline points="13.5,10 13.5,13.5 10,13.5" />
                                 <polyline points="6,13.5 2.5,13.5 2.5,10" />
                             </svg>
-                            <svg v-else viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <svg v-else viewBox="0 0 16 16" style="width: 0.8125rem; height: 0.8125rem" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <polyline points="6,2.5 6,6 2.5,6" />
                                 <polyline points="13.5,6 10,6 10,2.5" />
                                 <polyline points="10,13.5 10,10 13.5,10" />
@@ -634,7 +681,7 @@ function handleImport(text) {
                         :ui="ui"
                         :stats="stats"
                         :cursor="cursor"
-                        :width="isMobile ? Math.min(300, inspectorWidth) : inspectorWidth"
+                        :width="renderedInspectorWidth"
                         :mobile="isMobile"
                         @close="closeMobileDrawers"
                     />
@@ -674,11 +721,11 @@ function handleImport(text) {
 }
 .side-drawer.overlay {
     position: absolute;
-    top: 32px;
+    top: 2rem;
     bottom: 0;
     z-index: 26;
     max-width: 86vw;
-    box-shadow: 0 14px 36px rgba(2, 6, 23, 0.78);
+    box-shadow: 0 0.875rem 2.25rem rgba(2, 6, 23, 0.78);
 }
 .side-drawer.overlay.left {
     left: 0;
@@ -688,22 +735,22 @@ function handleImport(text) {
 }
 .drawer-backdrop {
     position: absolute;
-    top: 32px;
+    top: 2rem;
     left: 0;
     right: 0;
     bottom: 0;
     z-index: 24;
     background: rgba(2, 6, 23, 0.56);
-    backdrop-filter: blur(2px);
+    backdrop-filter: blur(0.125rem);
     touch-action: none;
 }
 .v-resizer {
-    width: 4px;
+    width: 0.25rem;
     background: transparent;
     cursor: ew-resize;
     flex-shrink: 0;
     transition: background 0.12s;
-    margin: 0 -2px;
+    margin: 0 -0.125rem;
     z-index: 10;
 }
 .v-resizer:hover {
@@ -716,7 +763,7 @@ function handleImport(text) {
     flex-direction: column;
 }
 .tabs-shell {
-    height: 32px;
+    height: 2rem;
     background: #131c2e;
     border-bottom: 1px solid var(--border);
     flex-shrink: 0;
@@ -727,7 +774,7 @@ function handleImport(text) {
     z-index: 28;
 }
 .panel-toggle-btn {
-    width: 31px;
+    width: 1.9375rem;
     background: rgba(2, 6, 23, 0.22);
     border: none;
     color: #64748b;
@@ -766,8 +813,8 @@ function handleImport(text) {
     height: 100%;
     display: flex;
     align-items: stretch;
-    padding: 0 6px;
-    gap: 3px;
+    padding: 0 0.375rem;
+    gap: 0.1875rem;
     overflow-x: auto;
     overflow-y: hidden;
 }
@@ -775,12 +822,12 @@ function handleImport(text) {
     background: transparent;
     border: none;
     border-bottom: 2px solid transparent;
-    padding: 0 12px;
+    padding: 0 0.75rem;
     color: var(--muted);
     cursor: pointer;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 0.375rem;
     flex-shrink: 0;
 }
 .tab:hover {
@@ -798,43 +845,43 @@ function handleImport(text) {
 }
 .add-tab {
     font-weight: 700;
-    font-size: 14px;
+    font-size: 0.875rem;
 }
 .root-pill {
-    font-size: 9px;
+    font-size: 0.5625rem;
     font-weight: 700;
-    padding: 1px 4px;
-    border-radius: 3px;
+    padding: 1px 0.25rem;
+    border-radius: 0.1875rem;
     background: rgba(56, 189, 248, 0.18);
     color: var(--accent);
 }
 .std-pill {
-    font-size: 9px;
+    font-size: 0.5625rem;
     font-weight: 700;
-    padding: 1px 4px;
-    border-radius: 3px;
+    padding: 1px 0.25rem;
+    border-radius: 0.1875rem;
     background: rgba(167, 139, 250, 0.2);
     color: #c4b5fd;
 }
 .readonly-banner {
     background: rgba(56, 189, 248, 0.12);
     border-bottom: 1px solid rgba(56, 189, 248, 0.35);
-    padding: 5px 10px;
+    padding: 0.3125rem 0.625rem;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    font-size: 12px;
+    gap: 0.625rem;
+    font-size: 0.75rem;
     color: #bae6fd;
 }
 .banner-actions {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 0.375rem;
 }
 .btn.tiny {
-    padding: 3px 8px;
-    font-size: 11px;
+    padding: 0.1875rem 0.5rem;
+    font-size: 0.6875rem;
 }
 .canvas-wrap {
     flex: 1;
@@ -863,30 +910,30 @@ function handleImport(text) {
     z-index: 15;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    padding: 4px;
+    gap: 0.25rem;
+    padding: 0.25rem;
     background: rgba(15, 23, 42, 0.86);
     border: 1px solid rgba(71, 85, 105, 0.8);
-    border-radius: 7px;
-    box-shadow: 0 6px 20px rgba(2, 6, 23, 0.55);
-    backdrop-filter: blur(6px);
+    border-radius: 0.4375rem;
+    box-shadow: 0 0.375rem 1.25rem rgba(2, 6, 23, 0.55);
+    backdrop-filter: blur(0.375rem);
 }
 .zoom-float {
-    right: 12px;
-    bottom: 12px;
+    right: 0.75rem;
+    bottom: 0.75rem;
     transition: bottom 0.15s ease;
 }
 .zoom-float.netlify-lift {
     bottom: 74px;
 }
 .hints-float {
-    left: 12px;
-    bottom: 12px;
-    max-width: calc(100% - 252px);
+    left: 0.75rem;
+    bottom: 0.75rem;
+    max-width: calc(100% - 15.75rem);
     overflow: hidden;
 }
 .hints-toggle {
-    width: 24px;
+    width: 1.5rem;
     padding: 0;
     font-weight: 700;
     font-family: 'JetBrains Mono', monospace;
@@ -896,8 +943,8 @@ function handleImport(text) {
 .hint-badge {
     display: inline-flex;
     align-items: center;
-    height: 18px;
-    font-size: 10px;
+    height: 1.125rem;
+    font-size: 0.625rem;
     font-weight: 700;
     line-height: 1;
     text-transform: uppercase;
@@ -905,25 +952,25 @@ function handleImport(text) {
     color: #bae6fd;
     background: rgba(56, 189, 248, 0.14);
     border: 1px solid rgba(56, 189, 248, 0.35);
-    border-radius: 4px;
-    padding: 0 6px;
+    border-radius: 0.25rem;
+    padding: 0 0.375rem;
     white-space: nowrap;
     flex-shrink: 0;
 }
 .hint-items {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 0 4px 0 2px;
+    gap: 0.625rem;
+    padding: 0 0.25rem 0 0.125rem;
     overflow: hidden;
     white-space: nowrap;
 }
 .hint-item {
     display: inline-flex;
     align-items: center;
-    height: 18px;
-    gap: 5px;
-    font-size: 11px;
+    height: 1.125rem;
+    gap: 0.3125rem;
+    font-size: 0.6875rem;
     line-height: 1;
     color: var(--muted);
     white-space: nowrap;
@@ -936,34 +983,34 @@ function handleImport(text) {
     top: -1px;
 }
 .fs-btn {
-    width: 26px;
+    width: 1.625rem;
     padding: 0;
 }
 .selection-float {
-    top: 10px;
+    top: 0.625rem;
     left: 50%;
     transform: translateX(-50%);
 }
 .float-btn {
-    height: 24px;
-    padding: 0 8px;
-    font-size: 11px;
+    height: 1.5rem;
+    padding: 0 0.5rem;
+    font-size: 0.6875rem;
     background: rgba(30, 41, 59, 0.9);
 }
 .zoom-step {
-    width: 24px;
+    width: 1.5rem;
     padding: 0;
     font-weight: 700;
-    font-size: 13px;
+    font-size: 0.8125rem;
 }
 .zoom-readout {
     font-family: 'JetBrains Mono', monospace;
-    min-width: 48px;
-    padding: 0 6px;
+    min-width: 3rem;
+    padding: 0 0.375rem;
 }
 .float-sep {
     width: 1px;
-    height: 16px;
+    height: 1rem;
     background: var(--border);
     margin: 0 1px;
 }
@@ -977,16 +1024,16 @@ function handleImport(text) {
 
 @media (max-width: 640px) {
     .zoom-float {
-        right: 8px;
-        bottom: 8px;
+        right: 0.5rem;
+        bottom: 0.5rem;
     }
     .zoom-float.netlify-lift {
         bottom: 70px;
     }
     .selection-float {
         top: auto;
-        bottom: 50px;
-        max-width: calc(100% - 16px);
+        bottom: 3.125rem;
+        max-width: calc(100% - 1rem);
         flex-wrap: wrap;
         justify-content: center;
     }
@@ -994,12 +1041,11 @@ function handleImport(text) {
         bottom: 112px;
     }
     .float-btn {
-        height: 28px;
-        padding: 0 9px;
+        height: 1.75rem;
+        padding: 0 0.5625rem;
     }
     .fs-btn {
-        width: 28px;
+        width: 1.75rem;
         padding: 0;
     }
-}
-</style>
+}</style>

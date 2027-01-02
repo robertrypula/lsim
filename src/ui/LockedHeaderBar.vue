@@ -67,7 +67,7 @@ const lockedFade = useScrollFade(lockedScrollRef, 'x');
                         title="Power-cycle circuit: reset flip-flops, RAM, and runtime states (keeps wiring & ROM)"
                         @click="controller.resetSimulationStates()"
                     >
-                        <svg class="btn-icon" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <svg class="btn-icon" viewBox="0 0 16 16" style="width: 0.75rem; height: 0.75rem" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M3 8a5 5 0 1 0 1.4-3.5L3 6" />
                             <path d="M3 2.8V6h3.2" />
                         </svg>
@@ -92,7 +92,7 @@ const lockedFade = useScrollFade(lockedScrollRef, 'x');
                     :class="clockPillLive ? 'sim-live' : 'sim-idle'"
                     title="Clock frequency"
                 >
-                    <svg class="clk-wave-icon" viewBox="0 0 16 12" width="13" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <svg class="clk-wave-icon" viewBox="0 0 16 12" style="width: 0.8125rem; height: 0.625rem" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <polyline points="1,9 4,9 4,3 8.5,3 8.5,9 12.5,9 12.5,3 15,3" />
                     </svg>
                     <span>{{ clockPillLabel }}</span>
@@ -115,7 +115,7 @@ const lockedFade = useScrollFade(lockedScrollRef, 'x');
                 title="Unlock project to return to full schematic editor"
                 @click="controller.setProjectLocked(false)"
             >
-                <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <svg viewBox="0 0 16 16" style="width: 0.75rem; height: 0.75rem" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <rect x="3" y="7" width="10" height="7" rx="1.5" />
                     <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
                 </svg>
@@ -127,7 +127,7 @@ const lockedFade = useScrollFade(lockedScrollRef, 'x');
 
 <style scoped>
 .locked-bar {
-    height: 38px;
+    height: 2.375rem;
     background: #10192b;
     border-bottom: 1px solid rgba(56, 189, 248, 0.25);
     display: flex;
@@ -140,7 +140,7 @@ const lockedFade = useScrollFade(lockedScrollRef, 'x');
 .locked-left {
     display: flex;
     align-items: center;
-    padding: 0 10px;
+    padding: 0 0.625rem;
     flex-shrink: 0;
     background: #0d1626;
     border-right: 1px solid rgba(56, 189, 248, 0.22);
@@ -155,15 +155,15 @@ const lockedFade = useScrollFade(lockedScrollRef, 'x');
     height: 100%;
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 0 10px;
+    gap: 0.5rem;
+    padding: 0 0.625rem;
     overflow-x: auto;
     overflow-y: hidden;
 }
 .locked-right {
     display: flex;
     align-items: center;
-    padding: 0 10px;
+    padding: 0 0.625rem;
     flex-shrink: 0;
     background: #0d1626;
     border-left: 1px solid rgba(51, 65, 85, 0.75);
@@ -171,20 +171,20 @@ const lockedFade = useScrollFade(lockedScrollRef, 'x');
 .locked-sim-group {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 0.3125rem;
     flex-shrink: 0;
 }
 .spacer {
     flex: 1;
-    min-width: 8px;
+    min-width: 0.5rem;
 }
 .rbtn {
-    height: 26px;
-    padding: 0 8px;
-    font-size: 12px;
+    height: 1.625rem;
+    padding: 0 0.5rem;
+    font-size: 0.75rem;
 }
 .run-btn {
-    width: 74px;
+    width: 4.625rem;
     font-weight: 600;
 }
 .run-btn.is-running {
@@ -198,13 +198,13 @@ const lockedFade = useScrollFade(lockedScrollRef, 'x');
     color: #dcfce7;
 }
 .play-glyph {
-    font-size: 9px;
+    font-size: 0.5625rem;
     line-height: 1;
     display: inline-flex;
     align-items: center;
 }
 .reset-btn {
-    gap: 5px;
+    gap: 0.3125rem;
 }
 .btn-icon {
     flex-shrink: 0;
@@ -215,10 +215,10 @@ const lockedFade = useScrollFade(lockedScrollRef, 'x');
     display: block;
 }
 .pill {
-    font-size: 10px;
+    font-size: 0.625rem;
     font-weight: 700;
     font-family: monospace;
-    padding: 2px 7px;
+    padding: 0.125rem 0.4375rem;
     border-radius: 999px;
     letter-spacing: 0.4px;
     white-space: nowrap;
@@ -227,8 +227,8 @@ const lockedFade = useScrollFade(lockedScrollRef, 'x');
 .sim-pill {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    height: 20px;
+    gap: 0.3125rem;
+    height: 1.25rem;
     line-height: 1;
 }
 .static-pill {
@@ -245,10 +245,10 @@ const lockedFade = useScrollFade(lockedScrollRef, 'x');
     color: var(--muted);
 }
 .lock-toggle-btn {
-    height: 26px;
-    padding: 0 9px;
-    gap: 4px;
-    font-size: 11px;
+    height: 1.625rem;
+    padding: 0 0.5625rem;
+    gap: 0.25rem;
+    font-size: 0.6875rem;
     background: rgba(245, 158, 11, 0.16);
     border-color: rgba(245, 158, 11, 0.55);
     color: #fde68a;
@@ -265,16 +265,15 @@ const lockedFade = useScrollFade(lockedScrollRef, 'x');
         display: none;
     }
     .run-btn {
-        width: 30px;
+        width: 1.875rem;
         padding: 0;
     }
     .locked-left,
     .locked-right {
-        padding: 0 7px;
+        padding: 0 0.4375rem;
     }
     .locked-scroll {
-        padding: 0 8px;
-        gap: 6px;
+        padding: 0 0.5rem;
+        gap: 0.375rem;
     }
-}
-</style>
+}</style>

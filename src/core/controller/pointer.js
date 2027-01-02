@@ -141,18 +141,14 @@ export const pointerMethods = {
                 this._markRenderDirty();
                 return;
             }
-            const pt = this._resolvePointerGrid(gfx, gfy, { allowMagnetic: false, altFine: e.altKey });
-            this._pushUndo(this._snapshot());
-            const comp = this._createInstance(this.placeModuleId, pt.x, pt.y, this.placeRotation);
-            mod.components.push(comp);
-
-            const pins = getComponentWorldPins(comp, this.project, STANDARD_MODULES, this._getMetricsCache());
-            mod.wires = splitWiresAtPoints(mod.wires, pins.map((p) => [p.wx, p.wy]));
-            mod.wires = cleanWires(mod.wires);
-            this.clearSelection();
-            this.selection.components.add(comp.id);
-            this._applyAfterPlaceTool();
-            this.recompile();
+            if (isTouch) {
+                const [tgx, tgy] = this._screenToTouchPlaceGridFloat(e.clientX, e.clientY);
+                this._pointer.mode = 'placeTouch';
+                this._syncGhostAt(tgx, tgy, { altFine: false });
+                return;
+            }
+            const origin = this._resolvePlaceOrigin(this.placeModuleId, gfx, gfy, { altFine: e.altKey });
+            this._commitPlacedComponent(mod, this.placeModuleId, origin.x, origin.y, this.placeRotation);
             return;
         }
 
@@ -373,47 +369,26 @@ export const pointerMethods = {
                 displayY = pt.y;
                 nextSnapPreview = pt.magnetic;
             } else if (this.tool === 'place' && this.placeModuleId) {
-                const allowMag = this.placeModuleId === 'DIODE';
-                const pt = this._resolvePointerGrid(gfx, gfy, { allowMagnetic: allowMag, altFine: e.altKey });
+                const isDiode = this.placeModuleId === 'DIODE';
+                const pt = this._resolvePointerGrid(gfx, gfy, { allowMagnetic: isDiode, altFine: e.altKey });
                 displayX = pt.x;
                 displayY = pt.y;
                 nextSnapPreview = pt.magnetic;
-                if (!this.ghost || this.ghost.moduleId !== this.placeModuleId) {
-                    this.ghost = this._createInstance(this.placeModuleId, pt.x, pt.y, this.placeRotation);
-                    this._markRenderDirty();
-                } else if (
-                    this.ghost.x !== pt.x ||
-                    this.ghost.y !== pt.y ||
-                    this.ghost.rotation !== this.placeRotation ||
-                    this.ghost.flipX !== this.placeFlipX ||
-                    this.ghost.flipY !== this.placeFlipY
-                ) {
-                    this.ghost.x = pt.x;
-                    this.ghost.y = pt.y;
-                    this.ghost.rotation = this.placeRotation;
-                    this.ghost.flipX = this.placeFlipX;
-                    this.ghost.flipY = this.placeFlipY;
-                    this._markRenderDirty();
+                if (isDiode) {
+                    this._syncGhostAt(pt.x, pt.y, { altFine: e.altKey, overrideOrigin: { x: pt.x, y: pt.y } });
+                } else {
+                    this._syncGhostAt(gfx, gfy, { altFine: e.altKey });
                 }
             }
+        } else if (mode === 'placeTouch' && this.tool === 'place' && this.placeModuleId) {
+            const [tgx, tgy] = this._screenToTouchPlaceGridFloat(e.clientX, e.clientY);
+            this._syncGhostAt(tgx, tgy, { altFine: false });
         } else if (this.tool === 'place' && this.placeModuleId && mode !== 'placeDiode') {
-            const pt = this._resolvePointerGrid(gfx, gfy, { allowMagnetic: false, altFine: e.altKey });
-            if (!this.ghost || this.ghost.moduleId !== this.placeModuleId) {
-                this.ghost = this._createInstance(this.placeModuleId, pt.x, pt.y, this.placeRotation);
-                this._markRenderDirty();
-            } else if (
-                this.ghost.x !== pt.x ||
-                this.ghost.y !== pt.y ||
-                this.ghost.rotation !== this.placeRotation ||
-                this.ghost.flipX !== this.placeFlipX ||
-                this.ghost.flipY !== this.placeFlipY
-            ) {
-                this.ghost.x = pt.x;
-                this.ghost.y = pt.y;
-                this.ghost.rotation = this.placeRotation;
-                this.ghost.flipX = this.placeFlipX;
-                this.ghost.flipY = this.placeFlipY;
-                this._markRenderDirty();
+            if (this.placeModuleId === 'DIODE') {
+                const pt = this._resolvePointerGrid(gfx, gfy, { allowMagnetic: false, altFine: e.altKey });
+                this._syncGhostAt(pt.x, pt.y, { altFine: e.altKey, overrideOrigin: { x: pt.x, y: pt.y } });
+            } else {
+                this._syncGhostAt(gfx, gfy, { altFine: e.altKey });
             }
         }
 
@@ -622,6 +597,16 @@ export const pointerMethods = {
             } else if (e.button === 2 && this.tool !== 'select') {
                 this.setTool('select');
             }
+        }
+
+        if (mode === 'placeTouch' && this.ghost && this.placeModuleId && !this.isReadOnlyView()) {
+            const gx = this.ghost.x;
+            const gy = this.ghost.y;
+            const mid = this.placeModuleId;
+            const rot = this.placeRotation;
+            this.ghost = null;
+            this._ghostTarget = null;
+            this._commitPlacedComponent(mod, mid, gx, gy, rot);
         }
 
         if (mode === 'placeDiode' && this.diodeDraft) {

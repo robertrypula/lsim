@@ -266,7 +266,7 @@ defineExpose({ containsTarget });
             v-if="openPopover === 'clock'"
             ref="popoverElRef"
             class="label-popover"
-            :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '274px' }"
+            :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '17.125rem' }"
         >
             <div class="pop-head">
                 <span class="pop-title">{{ isTimedMode ? 'Simulated Clock' : 'Clock Frequency' }}</span>
@@ -374,7 +374,7 @@ defineExpose({ containsTarget });
             v-else-if="openPopover === 'speed' && isTimedMode"
             ref="popoverElRef"
             class="label-popover"
-            :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '274px' }"
+            :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '17.125rem' }"
         >
             <div class="pop-head">
                 <span class="pop-title">Playback Speed</span>
@@ -481,7 +481,7 @@ defineExpose({ containsTarget });
             v-else-if="openPopover === 'timing'"
             ref="popoverElRef"
             class="label-popover"
-            :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '264px' }"
+            :style="{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: '16.5rem' }"
         >
             <div class="pop-head">
                 <span class="pop-title">Propagation Delays (ns)</span>

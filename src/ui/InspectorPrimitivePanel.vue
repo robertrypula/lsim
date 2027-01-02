@@ -793,15 +793,15 @@ function resetDims() {
 .field {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 0.1875rem;
 }
 .field-row {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 6px;
+    gap: 0.375rem;
 }
 .field > label, .dim-head > label {
-    font-size: 11px;
+    font-size: 0.6875rem;
     color: var(--muted);
 }
 .dim-head {
@@ -814,7 +814,7 @@ function resetDims() {
     border: none;
     color: var(--accent);
     cursor: pointer;
-    font-size: 11px;
+    font-size: 0.6875rem;
     padding: 0;
 }
 .link-btn:hover {
@@ -823,13 +823,13 @@ function resetDims() {
 .color-swatches {
     display: grid;
     grid-template-columns: repeat(6, 1fr);
-    gap: 5px;
+    gap: 0.3125rem;
 }
 .swatch-btn {
     background: #0f172a;
     border: 1px solid var(--border);
-    border-radius: 5px;
-    height: 26px;
+    border-radius: 0.3125rem;
+    height: 1.625rem;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -848,23 +848,23 @@ function resetDims() {
     background: rgba(56, 189, 248, 0.28);
 }
 .swatch-dot {
-    width: 13px;
-    height: 13px;
+    width: 0.8125rem;
+    height: 0.8125rem;
     border-radius: 999px;
     box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.7);
 }
 .dim-steppers {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 8px;
+    gap: 0.5rem;
 }
 .dim-item {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 0.3125rem;
 }
 .dim-lbl {
-    font-size: 11px;
+    font-size: 0.6875rem;
     font-weight: 700;
     color: var(--muted);
     flex-shrink: 0;
@@ -875,14 +875,14 @@ function resetDims() {
     align-items: center;
     background: #0f172a;
     border: 1px solid var(--border);
-    border-radius: 5px;
+    border-radius: 0.3125rem;
     overflow: hidden;
 }
 .step-btn {
     background: #1e293b;
     border: none;
-    width: 22px;
-    height: 24px;
+    width: 1.375rem;
+    height: 1.5rem;
     cursor: pointer;
     font-weight: 700;
 }
@@ -894,30 +894,30 @@ function resetDims() {
     cursor: not-allowed;
 }
 .custom-tag {
-    font-size: 9.5px;
+    font-size: 0.59375rem;
     color: var(--muted);
-    margin-left: 4px;
+    margin-left: 0.25rem;
     font-family: Inter, sans-serif;
 }
 .step-val {
     flex: 1;
     text-align: center;
     font-family: monospace;
-    font-size: 11px;
+    font-size: 0.6875rem;
 }
 .step-num-input {
     flex: 1;
     min-width: 0;
     width: 100%;
-    height: 24px;
+    height: 1.5rem;
     background: transparent;
     border: none;
     outline: none;
     color: var(--text);
     text-align: center;
     font-family: 'JetBrains Mono', monospace;
-    font-size: 11px;
-    padding: 0 2px;
+    font-size: 0.6875rem;
+    padding: 0 0.125rem;
     -moz-appearance: textfield;
 }
 .step-num-input:disabled {
@@ -933,53 +933,53 @@ function resetDims() {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
+    gap: 0.375rem;
 }
 .hotkey-row {
     display: flex;
-    gap: 6px;
+    gap: 0.375rem;
 }
 .hotkey-input {
     text-transform: uppercase;
     font-family: monospace;
     font-weight: 700;
     text-align: center;
-    width: 64px;
+    width: 4rem;
 }
 .hotkey-auto-btn {
-    height: 24px;
-    font-size: 11px;
-    padding: 0 6px;
+    height: 1.5rem;
+    font-size: 0.6875rem;
+    padding: 0 0.375rem;
 }
 .tiny-warn {
-    font-size: 10px;
+    font-size: 0.625rem;
     color: #fbbf24;
 }
 .tiny-hint {
-    font-size: 10px;
+    font-size: 0.625rem;
     color: var(--muted);
 }
 .duo-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
-    gap: 4px;
+    gap: 0.25rem;
 }
 .tri-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 4px;
+    gap: 0.25rem;
 }
 .scale-grid-4 {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 4px;
+    gap: 0.25rem;
 }
 .duo-grid .btn,
 .tri-grid .btn,
 .scale-grid-4 .btn {
     justify-content: center;
-    padding: 4px 4px;
-    font-size: 11px;
+    padding: 0.25rem 0.25rem;
+    font-size: 0.6875rem;
 }
 .btn.full {
     width: 100%;
@@ -989,5 +989,4 @@ function resetDims() {
     height: 1px;
     background: rgba(51, 65, 85, 0.55);
     margin: 1px 0;
-}
-</style>
+}</style>

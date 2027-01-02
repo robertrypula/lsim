@@ -332,46 +332,46 @@ function stepLabelSize(delta) {
 .field {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 0.25rem;
 }
 .field label {
-    font-size: 11px;
+    font-size: 0.6875rem;
     color: var(--muted);
 }
 .duo-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
-    gap: 4px;
+    gap: 0.25rem;
 }
 .scale-grid-4 {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 4px;
+    gap: 0.25rem;
 }
 .duo-grid .btn,
 .scale-grid-4 .btn {
     justify-content: center;
-    padding: 4px 4px;
-    font-size: 11px;
+    padding: 0.25rem 0.25rem;
+    font-size: 0.6875rem;
 }
 .btn.full {
     width: 100%;
     justify-content: center;
 }
 .auto-pos-btn {
-    height: 24px;
-    font-size: 11px;
-    padding: 0 6px;
+    height: 1.5rem;
+    font-size: 0.6875rem;
+    padding: 0 0.375rem;
 }
 .anchor-grid-insp {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 3px;
+    gap: 0.1875rem;
 }
 .anchor-btn-insp {
-    height: 23px;
+    height: 1.4375rem;
     padding: 0;
-    font-size: 12px;
+    font-size: 0.75rem;
     font-weight: 700;
 }
 .stepper {
@@ -380,14 +380,14 @@ function stepLabelSize(delta) {
     align-items: center;
     background: #0f172a;
     border: 1px solid var(--border);
-    border-radius: 5px;
+    border-radius: 0.3125rem;
     overflow: hidden;
 }
 .step-btn {
     background: #1e293b;
     border: none;
-    width: 22px;
-    height: 24px;
+    width: 1.375rem;
+    height: 1.5rem;
     cursor: pointer;
     font-weight: 700;
 }
@@ -402,6 +402,5 @@ function stepLabelSize(delta) {
     flex: 1;
     text-align: center;
     font-family: monospace;
-    font-size: 11px;
-}
-</style>
+    font-size: 0.6875rem;
+}</style>

@@ -83,7 +83,7 @@ function formatPlaceTitle(m) {
                         aria-label="View internals"
                         @click="emit('openModule', m.id)"
                     >
-                        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <svg viewBox="0 0 16 16" style="width: 0.8125rem; height: 0.8125rem" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M1.5 8s2.4-4.2 6.5-4.2S14.5 8 14.5 8s-2.4 4.2-6.5 4.2S1.5 8 1.5 8z" />
                             <circle cx="8" cy="8" r="1.9" />
                         </svg>
@@ -94,7 +94,7 @@ function formatPlaceTitle(m) {
                         aria-label="Fork into My Modules"
                         @click="controller.forkStandardModule(m.id)"
                     >
-                        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <svg viewBox="0 0 16 16" style="width: 0.8125rem; height: 0.8125rem" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <circle cx="4.5" cy="3.5" r="1.7" />
                             <circle cx="11.5" cy="3.5" r="1.7" />
                             <circle cx="8" cy="12.5" r="1.7" />
@@ -120,7 +120,7 @@ function formatPlaceTitle(m) {
     border-left-color: var(--sub-accent, rgba(148, 163, 184, 0.65));
 }
 .sub-section.is-open {
-    margin-bottom: 5px;
+    margin-bottom: 0.3125rem;
     background: rgba(30, 41, 59, 0.16);
 }
 .sub-section.is-open:last-child {
@@ -142,9 +142,9 @@ function formatPlaceTitle(m) {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
-    min-height: 24px;
-    padding: 1px 8px 1px 6px;
+    gap: 0.375rem;
+    min-height: 1.5rem;
+    padding: 1px 0.5rem 1px 0.375rem;
     background: transparent;
     transition: background 0.12s, color 0.12s;
 }
@@ -154,19 +154,19 @@ function formatPlaceTitle(m) {
 .section-body {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding: 3px 8px 0 6px;
+    gap: 0.25rem;
+    padding: 0.1875rem 0.5rem 0 0.375rem;
 }
 .section-toggle {
     background: transparent;
     border: none;
-    padding: 2px 2px;
+    padding: 0.125rem 0.125rem;
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 0.3125rem;
     cursor: pointer;
     text-align: left;
-    border-radius: 4px;
+    border-radius: 0.25rem;
     color: var(--muted);
 }
 .section-toggle.grow {
@@ -180,13 +180,13 @@ function formatPlaceTitle(m) {
     color: var(--text);
 }
 .chevron {
-    font-size: 10px;
-    width: 10px;
+    font-size: 0.625rem;
+    width: 0.625rem;
     text-align: center;
     color: #64748b;
 }
 .section-title {
-    font-size: 10px;
+    font-size: 0.625rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.55px;
@@ -194,25 +194,25 @@ function formatPlaceTitle(m) {
 }
 .section-count {
     font-family: 'JetBrains Mono', monospace;
-    font-size: 9.5px;
+    font-size: 0.59375rem;
     color: #64748b;
     background: rgba(15, 23, 42, 0.65);
     border-radius: 999px;
-    padding: 0 5px;
-    line-height: 15px;
+    padding: 0 0.3125rem;
+    line-height: 0.9375rem;
 }
 .cat-chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 3px;
-    margin-bottom: 2px;
+    gap: 0.1875rem;
+    margin-bottom: 0.125rem;
 }
 .cat-chip {
     background: #0f172a;
     border: 1px solid var(--border);
-    border-radius: 4px;
-    padding: 2px 6px;
-    font-size: 10px;
+    border-radius: 0.25rem;
+    padding: 0.125rem 0.375rem;
+    font-size: 0.625rem;
     color: var(--muted);
     cursor: pointer;
     line-height: 1.25;
@@ -234,19 +234,19 @@ function formatPlaceTitle(m) {
 .palette-list {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 0.1875rem;
 }
 .palette-item {
     background: var(--panel);
     border: 1px solid var(--border);
-    border-radius: 5px;
-    padding: 4px 6px;
+    border-radius: 0.3125rem;
+    padding: 0.25rem 0.375rem;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 0.375rem;
     cursor: pointer;
     text-align: left;
-    min-height: 27px;
+    min-height: 1.6875rem;
 }
 .palette-item:hover:not(:disabled) {
     border-color: #475569;
@@ -273,31 +273,31 @@ function formatPlaceTitle(m) {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 12px;
+    font-size: 0.75rem;
 }
 .usage-tag {
-    font-size: 10px;
+    font-size: 0.625rem;
     font-weight: 600;
     color: #93c5fd;
     background: rgba(56, 189, 248, 0.12);
     border: 1px solid rgba(56, 189, 248, 0.28);
-    border-radius: 3px;
-    padding: 0 4px;
+    border-radius: 0.1875rem;
+    padding: 0 0.25rem;
     font-family: monospace;
 }
 .module-row {
     display: flex;
-    gap: 3px;
+    gap: 0.1875rem;
     align-items: center;
 }
 .icon-btn {
-    width: 24px;
-    height: 27px;
+    width: 1.5rem;
+    height: 1.6875rem;
     padding: 0;
     flex-shrink: 0;
     background: var(--panel);
     border: 1px solid var(--border);
-    border-radius: 5px;
+    border-radius: 0.3125rem;
     color: var(--muted);
     display: inline-flex;
     align-items: center;
@@ -309,5 +309,4 @@ function formatPlaceTitle(m) {
     color: var(--text);
     border-color: #475569;
     background: #253349;
-}
-</style>
+}</style>

@@ -2,6 +2,21 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.64] - 2027-01-02
+
+### Added & Changed
+- **Unified Visual-Center Component Placement & Touch Aim Offset (`src/core/geometry.js`, `src/core/controller/pointer-helpers.js`, `src/core/controller/pointer.js`, `src/core/controller/selection.js`, `src/core/controller/index.js`):**
+  - Added `getComponentLocalVisualCenter()` and `computeCenteredPlaceOrigin()` so every placed primitive, gate, bistable, standard IC, and custom module anchors consistently by its visual body center under the cursor (snapped cleanly to `gridSnap`, or `1` with `Alt`, keeping all pins aligned on grid) instead of mixing center, pin-tip, and top-left origins.
+  - Rotating (`R`) or flipping (`X` / `Y`) a placement ghost now pivots smoothly in place around the cursor target.
+  - On touchscreens (`pointerType === 'touch'`), placing non-diode components now enters an interactive touch-aim preview (`placeTouch`) offset up-and-left (`-28px, -52px`) from the fingertip for right-handed visibility, letting you slide to align pins without finger occlusion and commit on lift (or cancel cleanly on multi-touch pinch).
+  - Preserved exact visual-center `Ctrl+D` duplicate-under-mouse alignment.
+- **Global Non-Canvas UI Scaling with `Auto` (`src/ui/ui-scale.js`, `src/style.css`, `src/ui/*.vue`):**
+  - Migrated UI chrome typography, spacing, controls, popovers, and vector `<svg>` icons from hardcoded `px` to root-relative `rem` units while keeping `1px` crisp hairlines, `@media` breakpoints, Netlify badge clearance, and the schematic `<canvas>` untouched.
+  - Added `View -> Interface -> UI ... ▾` popover with `Auto` (viewport/DPR-aware: `100%` on mobile/HiDPI phones, `115%`-`135%` on standard/ultrawide low-DPI desktop monitors), manual presets (`90%`-`150%`), and fine `5%` stepping (`80%`-`160%`), saved per device in `localStorage`.
+  - Scaled sidebar/inspector panel widths, memory drawer height, and clamped teleported popover coordinates proportionally with the active root UI scale.
+
+---
+
 ## [0.10.63] - 2027-01-02
 
 ### Added & Changed

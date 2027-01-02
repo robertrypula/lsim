@@ -287,10 +287,10 @@ function stepModuleScale(dir) {
 .field {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 0.25rem;
 }
 .field > label, .dim-head > label {
-    font-size: 11px;
+    font-size: 0.6875rem;
     color: var(--muted);
 }
 .dim-head {
@@ -302,7 +302,7 @@ function stepModuleScale(dir) {
     background: transparent;
     border: none;
     color: var(--accent);
-    font-size: 11px;
+    font-size: 0.6875rem;
     cursor: pointer;
     padding: 0;
 }
@@ -312,19 +312,19 @@ function stepModuleScale(dir) {
 .stepper {
     display: flex;
     align-items: center;
-    height: 26px;
+    height: 1.625rem;
     background: #0f172a;
     border: 1px solid var(--border);
-    border-radius: 5px;
+    border-radius: 0.3125rem;
     overflow: hidden;
 }
 .step-btn {
-    width: 26px;
+    width: 1.625rem;
     height: 100%;
     background: #1e293b;
     border: none;
     color: var(--text);
-    font-size: 14px;
+    font-size: 0.875rem;
     cursor: pointer;
 }
 .step-btn:hover:not(:disabled) {
@@ -338,16 +338,16 @@ function stepModuleScale(dir) {
     flex: 1;
     text-align: center;
     font-family: monospace;
-    font-size: 12px;
+    font-size: 0.75rem;
 }
 .duo-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 4px;
+    gap: 0.25rem;
 }
 .duo-grid .btn {
-    padding: 4px 2px;
-    font-size: 11px;
+    padding: 0.25rem 0.125rem;
+    font-size: 0.6875rem;
 }
 .panel-group-sep {
     height: 1px;
@@ -357,10 +357,10 @@ function stepModuleScale(dir) {
 .emu-callout {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    margin-top: 2px;
-    padding: 7px 8px;
-    border-radius: 6px;
+    gap: 0.25rem;
+    margin-top: 0.125rem;
+    padding: 0.4375rem 0.5rem;
+    border-radius: 0.375rem;
     background: rgba(167, 139, 250, 0.08);
     border: 1px solid rgba(167, 139, 250, 0.34);
     transition: background 0.14s, border-color 0.14s;
@@ -372,24 +372,23 @@ function stepModuleScale(dir) {
 .checkbox-row {
     display: flex;
     align-items: center;
-    gap: 7px;
-    font-size: 11.5px;
+    gap: 0.4375rem;
+    font-size: 0.71875rem;
     font-weight: 600;
     color: #c4b5fd !important;
     cursor: pointer;
 }
 .emu-checkbox {
     accent-color: #a78bfa;
-    width: 14px;
-    height: 14px;
+    width: 0.875rem;
+    height: 0.875rem;
     margin: 0;
     flex-shrink: 0;
     cursor: pointer;
 }
 .emu-hint {
-    font-size: 10.5px;
+    font-size: 0.65625rem;
     line-height: 1.35;
     color: #ddd6fe;
     opacity: 0.82;
-}
-</style>
+}</style>

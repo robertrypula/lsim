@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue';
+import { getRootUiScale } from './ui-scale.js';
 
 const props = defineProps({
     stepMode: { type: String, default: 'delta' },
@@ -47,7 +48,7 @@ function positionMenu() {
     const el = rootRef.value;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const menuW = 232;
+    const menuW = Math.round(232 * getRootUiScale());
     const rawLeft = rect.right - menuW;
     const left = Math.max(8, Math.min(window.innerWidth - menuW - 8, rawLeft));
     menuPos.value = {
@@ -131,7 +132,7 @@ defineExpose({ close });
             :aria-label="`Step (${effectiveStepMode.label})`"
             @click="executeStep"
         >
-            <svg class="step-icon" viewBox="0 0 14 14" :width="compact ? 11 : 12" :height="compact ? 11 : 12" fill="currentColor" aria-hidden="true">
+            <svg class="step-icon" viewBox="0 0 14 14" :style="{ width: compact ? '0.6875rem' : '0.75rem', height: compact ? '0.6875rem' : '0.75rem' }" fill="currentColor" aria-hidden="true">
                 <rect x="1.5" y="2.5" width="2" height="9" rx="0.6" />
                 <polygon points="5.2,2.5 12.5,7 5.2,11.5" />
             </svg>
@@ -148,8 +149,7 @@ defineExpose({ close });
                     v-if="effectiveStepMode.id === 'delta'"
                     class="step-mode-icon"
                     viewBox="0 0 12 12"
-                    :width="compact ? 9 : 11"
-                    :height="compact ? 9 : 11"
+                    :style="{ width: compact ? '0.5625rem' : '0.6875rem', height: compact ? '0.5625rem' : '0.6875rem' }"
                     fill="none"
                     stroke="currentColor"
                     stroke-width="1.6"
@@ -162,8 +162,7 @@ defineExpose({ close });
                     v-else-if="effectiveStepMode.id === 'half-clock'"
                     class="step-mode-icon"
                     viewBox="0 0 16 12"
-                    :width="compact ? 12 : 14"
-                    :height="compact ? 9 : 10"
+                    :style="{ width: compact ? '0.75rem' : '0.875rem', height: compact ? '0.5625rem' : '0.625rem' }"
                     fill="none"
                     stroke="currentColor"
                     stroke-width="1.6"
@@ -177,8 +176,7 @@ defineExpose({ close });
                     v-else
                     class="step-mode-icon"
                     viewBox="0 0 16 12"
-                    :width="compact ? 12 : 14"
-                    :height="compact ? 9 : 10"
+                    :style="{ width: compact ? '0.75rem' : '0.875rem', height: compact ? '0.5625rem' : '0.625rem' }"
                     fill="none"
                     stroke="currentColor"
                     stroke-width="1.6"
@@ -218,9 +216,7 @@ defineExpose({ close });
                                 <svg
                                     v-if="m.id === 'delta'"
                                     class="step-mode-icon"
-                                    viewBox="0 0 12 12"
-                                    width="10"
-                                    height="10"
+                                    viewBox="0 0 12 12" style="width: 0.625rem; height: 0.625rem"
                                     fill="none"
                                     stroke="currentColor"
                                     stroke-width="1.6"
@@ -232,9 +228,7 @@ defineExpose({ close });
                                 <svg
                                     v-else-if="m.id === 'half-clock'"
                                     class="step-mode-icon"
-                                    viewBox="0 0 16 12"
-                                    width="14"
-                                    height="10"
+                                    viewBox="0 0 16 12" style="width: 0.875rem; height: 0.625rem"
                                     fill="none"
                                     stroke="currentColor"
                                     stroke-width="1.6"
@@ -247,9 +241,7 @@ defineExpose({ close });
                                 <svg
                                     v-else
                                     class="step-mode-icon"
-                                    viewBox="0 0 16 12"
-                                    width="14"
-                                    height="10"
+                                    viewBox="0 0 16 12" style="width: 0.875rem; height: 0.625rem"
                                     fill="none"
                                     stroke="currentColor"
                                     stroke-width="1.6"
@@ -273,9 +265,9 @@ defineExpose({ close });
 
 <style scoped>
 .rbtn {
-    height: 26px;
-    padding: 0 8px;
-    font-size: 12px;
+    height: 1.625rem;
+    padding: 0 0.5rem;
+    font-size: 0.75rem;
 }
 .step-split {
     position: relative;
@@ -285,7 +277,7 @@ defineExpose({ close });
 .step-main {
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
-    width: 28px;
+    width: 1.75rem;
     padding: 0;
 }
 .step-main:hover {
@@ -301,9 +293,9 @@ defineExpose({ close });
     border-top-left-radius: 0;
     border-bottom-left-radius: 0;
     margin-left: -1px;
-    width: 38px;
-    padding: 0 5px;
-    gap: 4px;
+    width: 2.375rem;
+    padding: 0 0.3125rem;
+    gap: 0.25rem;
     color: #cbd5e1;
 }
 .step-caret:hover,
@@ -323,7 +315,7 @@ defineExpose({ close });
     display: block;
 }
 .step-caret-arrow {
-    font-size: 10.5px;
+    font-size: 0.65625rem;
     line-height: 1;
     color: var(--muted);
 }
@@ -333,56 +325,55 @@ defineExpose({ close });
 }
 
 .step-split.compact .rbtn {
-    height: 22px;
+    height: 1.375rem;
     background: rgba(30, 41, 59, 0.85);
 }
 .step-split.compact .step-main {
-    width: 24px;
+    width: 1.5rem;
     padding: 0;
 }
 .step-split.compact .step-caret {
-    width: 32px;
-    padding: 0 4px;
-    gap: 3px;
+    width: 2rem;
+    padding: 0 0.25rem;
+    gap: 0.1875rem;
 }
 .step-split.compact .step-caret-arrow {
-    font-size: 9.5px;
+    font-size: 0.59375rem;
 }
 
 @media (max-width: 768px) {
     .step-split:not(.compact) .step-main {
-        width: 26px;
+        width: 1.625rem;
     }
     .step-split:not(.compact) .step-caret {
-        width: 36px;
-        padding: 0 4px;
-        gap: 3px;
+        width: 2.25rem;
+        padding: 0 0.25rem;
+        gap: 0.1875rem;
     }
-}
-</style>
+}</style>
 
 <style>
 .step-menu {
     position: fixed;
-    width: 232px;
-    padding: 4px;
+    width: 14.5rem;
+    padding: 0.25rem;
     background: #0f172a;
     border: 1px solid #475569;
-    border-radius: 7px;
-    box-shadow: 0 12px 28px rgba(2, 6, 23, 0.72);
+    border-radius: 0.4375rem;
+    box-shadow: 0 0.75rem 1.75rem rgba(2, 6, 23, 0.72);
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 0.125rem;
     z-index: 110;
 }
 .step-menu-item {
     background: transparent;
     border: 1px solid transparent;
-    border-radius: 5px;
-    padding: 6px 8px;
+    border-radius: 0.3125rem;
+    padding: 0.375rem 0.5rem;
     display: flex;
     align-items: flex-start;
-    gap: 7px;
+    gap: 0.4375rem;
     text-align: left;
     cursor: pointer;
     color: var(--text);
@@ -405,10 +396,10 @@ defineExpose({ close });
     cursor: not-allowed;
 }
 .step-check {
-    width: 12px;
+    width: 0.75rem;
     color: var(--accent);
     font-weight: 700;
-    font-size: 12px;
+    font-size: 0.75rem;
     line-height: 1.2;
     flex-shrink: 0;
 }
@@ -416,33 +407,32 @@ defineExpose({ close });
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 0.125rem;
     min-width: 0;
 }
 .step-item-title {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    font-size: 12px;
+    gap: 0.5rem;
+    font-size: 0.75rem;
     font-weight: 600;
 }
 .step-item-code {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 24px;
-    height: 18px;
+    min-width: 1.5rem;
+    height: 1.125rem;
     color: #cbd5e1;
     background: rgba(30, 41, 59, 0.9);
     border: 1px solid var(--border);
-    border-radius: 3px;
-    padding: 0 5px;
+    border-radius: 0.1875rem;
+    padding: 0 0.3125rem;
     line-height: 1;
 }
 .step-item-desc {
-    font-size: 10.5px;
+    font-size: 0.65625rem;
     color: var(--muted);
     line-height: 1.25;
-}
-</style>
+}</style>

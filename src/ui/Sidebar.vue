@@ -262,7 +262,7 @@ defineExpose({ focusSearch });
         <!-- Sticky Quick Filter Bar -->
         <div class="search-bar">
             <div class="search-input-wrap">
-                <svg class="search-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                <svg class="search-icon" viewBox="0 0 16 16" style="width: 0.8125rem; height: 0.8125rem" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
                     <circle cx="7" cy="7" r="4.6" />
                     <line x1="10.6" y1="10.6" x2="14" y2="14" />
                 </svg>
@@ -402,7 +402,7 @@ defineExpose({ focusSearch });
                                     aria-label="Edit schematic"
                                     @click="emit('openModule', m.id)"
                                 >
-                                    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <svg viewBox="0 0 16 16" style="width: 0.8125rem; height: 0.8125rem" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                         <path d="M11.3 2.3l2.4 2.4-8.2 8.2-3 .6.6-3 8.2-8.2z" />
                                     </svg>
                                 </button>
@@ -412,7 +412,7 @@ defineExpose({ focusSearch });
                                     aria-label="Module settings"
                                     @click="emit('editModule', m)"
                                 >
-                                    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <svg viewBox="0 0 16 16" style="width: 0.8125rem; height: 0.8125rem" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                         <circle cx="8" cy="8" r="2.1" />
                                         <path d="M6.8 1.9h2.4l.4 1.6a4.8 4.8 0 0 1 1.2.5l1.4-.9 1.7 1.7-.9 1.4c.2.4.4.8.5 1.2l1.6.4v2.4l-1.6.4a4.8 4.8 0 0 1-.5 1.2l.9 1.4-1.7 1.7-1.4-.9a4.8 4.8 0 0 1-1.2.5l-.4 1.6H6.8l-.4-1.6a4.8 4.8 0 0 1-1.2-.5l-1.4.9-1.7-1.7.9-1.4a4.8 4.8 0 0 1-.5-1.2l-1.6-.4V6.8l1.6-.4c.1-.4.3-.8.5-1.2l-.9-1.4 1.7-1.7 1.4.9c.4-.2.8-.4 1.2-.5l.4-1.6Z" />
                                     </svg>
@@ -509,24 +509,24 @@ defineExpose({ focusSearch });
     flex-direction: column;
 }
 .search-bar {
-    padding: 7px 8px;
+    padding: 0.4375rem 0.5rem;
     border-bottom: 1px solid rgba(51, 65, 85, 0.75);
     background: #131d30;
     flex-shrink: 0;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 0.375rem;
 }
 .drawer-close-btn {
-    width: 27px;
-    height: 27px;
+    width: 1.6875rem;
+    height: 1.6875rem;
     padding: 0;
     flex-shrink: 0;
     background: var(--panel);
     border: 1px solid var(--border);
-    border-radius: 5px;
+    border-radius: 0.3125rem;
     color: var(--muted);
-    font-size: 16px;
+    font-size: 1rem;
     line-height: 1;
     display: inline-flex;
     align-items: center;
@@ -543,12 +543,12 @@ defineExpose({ focusSearch });
     min-width: 0;
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 0.3125rem;
     background: #0f172a;
     border: 1px solid var(--border);
-    border-radius: 5px;
-    padding: 0 6px;
-    height: 27px;
+    border-radius: 0.3125rem;
+    padding: 0 0.375rem;
+    height: 1.6875rem;
     transition: border-color 0.12s;
 }
 .search-input-wrap:focus-within {
@@ -565,7 +565,7 @@ defineExpose({ focusSearch });
     border: none;
     outline: none;
     color: var(--text);
-    font-size: 12px;
+    font-size: 0.75rem;
     padding: 0;
 }
 .search-input::placeholder {
@@ -575,9 +575,9 @@ defineExpose({ focusSearch });
     background: transparent;
     border: none;
     color: var(--muted);
-    font-size: 14px;
+    font-size: 0.875rem;
     line-height: 1;
-    padding: 0 2px;
+    padding: 0 0.125rem;
     cursor: pointer;
 }
 .search-clear:hover {
@@ -598,7 +598,7 @@ defineExpose({ focusSearch });
     min-height: 0;
     display: flex;
     flex-direction: column;
-    padding: 0 0 12px;
+    padding: 0 0 0.75rem;
     gap: 0;
     overflow-y: auto;
 }
@@ -612,9 +612,9 @@ defineExpose({ focusSearch });
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
-    min-height: 31px;
-    padding: 3px 8px;
+    gap: 0.375rem;
+    min-height: 1.9375rem;
+    padding: 0.1875rem 0.5rem;
     background: linear-gradient(180deg, #1a263c 0%, #152033 100%);
     border-left: 2px solid rgba(74, 222, 128, 0.72);
     transition: background 0.12s, border-bottom-color 0.12s;
@@ -632,7 +632,7 @@ defineExpose({ focusSearch });
     border-left-color: rgba(56, 189, 248, 0.78);
 }
 .root-title {
-    font-size: 10.5px;
+    font-size: 0.65625rem;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.7px;
@@ -642,8 +642,8 @@ defineExpose({ focusSearch });
 .sub-sections {
     display: flex;
     flex-direction: column;
-    gap: 5px;
-    padding: 6px 0 8px 10px;
+    gap: 0.3125rem;
+    padding: 0.375rem 0 0.5rem 0.625rem;
     background: #0d1526;
 }
 .sub-section {
@@ -657,7 +657,7 @@ defineExpose({ focusSearch });
     border-left-color: var(--sub-accent, rgba(148, 163, 184, 0.65));
 }
 .sub-section.is-open {
-    margin-bottom: 5px;
+    margin-bottom: 0.3125rem;
     background: rgba(30, 41, 59, 0.16);
 }
 .sub-section.is-open:last-child {
@@ -687,9 +687,9 @@ defineExpose({ focusSearch });
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
-    min-height: 24px;
-    padding: 1px 8px 1px 6px;
+    gap: 0.375rem;
+    min-height: 1.5rem;
+    padding: 1px 0.5rem 1px 0.375rem;
     background: transparent;
     transition: background 0.12s, color 0.12s;
 }
@@ -699,23 +699,23 @@ defineExpose({ focusSearch });
 .section-body {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding: 3px 8px 0 6px;
+    gap: 0.25rem;
+    padding: 0.1875rem 0.5rem 0 0.375rem;
 }
 .section-body.mod-body {
-    padding: 6px 8px 9px 10px;
+    padding: 0.375rem 0.5rem 0.5625rem 0.625rem;
     background: #0d1526;
 }
 .section-toggle {
     background: transparent;
     border: none;
-    padding: 2px 2px;
+    padding: 0.125rem 0.125rem;
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 0.3125rem;
     cursor: pointer;
     text-align: left;
-    border-radius: 4px;
+    border-radius: 0.25rem;
     color: var(--muted);
 }
 .section-toggle.grow {
@@ -730,13 +730,13 @@ defineExpose({ focusSearch });
     color: var(--text);
 }
 .chevron {
-    font-size: 10px;
-    width: 10px;
+    font-size: 0.625rem;
+    width: 0.625rem;
     text-align: center;
     color: #64748b;
 }
 .section-title {
-    font-size: 10px;
+    font-size: 0.625rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.55px;
@@ -744,29 +744,29 @@ defineExpose({ focusSearch });
 }
 .section-count {
     font-family: 'JetBrains Mono', monospace;
-    font-size: 9.5px;
+    font-size: 0.59375rem;
     color: #64748b;
     background: rgba(15, 23, 42, 0.6);
     border-radius: 999px;
-    padding: 0 5px;
-    line-height: 15px;
+    padding: 0 0.3125rem;
+    line-height: 0.9375rem;
 }
 .palette-list {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 0.1875rem;
 }
 .palette-item {
     background: var(--panel);
     border: 1px solid var(--border);
-    border-radius: 5px;
-    padding: 4px 6px;
+    border-radius: 0.3125rem;
+    padding: 0.25rem 0.375rem;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 0.375rem;
     cursor: pointer;
     text-align: left;
-    min-height: 27px;
+    min-height: 1.6875rem;
 }
 .palette-item:hover:not(:disabled) {
     border-color: #475569;
@@ -793,36 +793,36 @@ defineExpose({ focusSearch });
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 12px;
+    font-size: 0.75rem;
 }
 .usage-tag {
-    font-size: 10px;
+    font-size: 0.625rem;
     font-weight: 600;
     color: #93c5fd;
     background: rgba(56, 189, 248, 0.12);
     border: 1px solid rgba(56, 189, 248, 0.28);
-    border-radius: 3px;
-    padding: 0 4px;
+    border-radius: 0.1875rem;
+    padding: 0 0.25rem;
     font-family: monospace;
 }
 .scale-tag {
-    font-size: 10px;
+    font-size: 0.625rem;
     color: var(--muted);
     font-family: monospace;
 }
 .module-row {
     display: flex;
-    gap: 3px;
+    gap: 0.1875rem;
     align-items: center;
 }
 .icon-btn {
-    width: 24px;
-    height: 27px;
+    width: 1.5rem;
+    height: 1.6875rem;
     padding: 0;
     flex-shrink: 0;
     background: var(--panel);
     border: 1px solid var(--border);
-    border-radius: 5px;
+    border-radius: 0.3125rem;
     color: var(--muted);
     display: inline-flex;
     align-items: center;
@@ -836,13 +836,12 @@ defineExpose({ focusSearch });
     background: #253349;
 }
 .empty-hint {
-    font-size: 11px;
+    font-size: 0.6875rem;
     color: var(--muted);
     line-height: 1.4;
-    padding: 2px 2px;
+    padding: 0.125rem 0.125rem;
 }
 .empty-hint.center {
     text-align: center;
-    padding: 16px 10px;
-}
-</style>
+    padding: 1rem 0.625rem;
+}</style>

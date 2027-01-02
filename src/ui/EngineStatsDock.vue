@@ -200,14 +200,14 @@ function formatNs(ns) {
 }
 .stats-toggle {
     width: 100%;
-    height: 29px;
-    padding: 0 10px;
+    height: 1.8125rem;
+    padding: 0 0.625rem;
     background: transparent;
     border: none;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 0.5rem;
     cursor: pointer;
     color: var(--muted);
     transition: background 0.12s, color 0.12s;
@@ -219,60 +219,60 @@ function formatNs(ns) {
 .stats-head-left {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 0.375rem;
 }
 .section-title {
-    font-size: 11px;
+    font-size: 0.6875rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.6px;
     color: inherit;
 }
 .chevron {
-    font-size: 10px;
-    width: 10px;
+    font-size: 0.625rem;
+    width: 0.625rem;
     text-align: center;
     color: #64748b;
 }
 .stats-summary {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 0.375rem;
     font-family: 'JetBrains Mono', monospace;
-    font-size: 10.5px;
+    font-size: 0.65625rem;
     color: var(--text);
 }
 .stats-summary.muted-summary {
     color: #94a3b8;
 }
 .stats-state-dot {
-    width: 7px;
-    height: 7px;
+    width: 0.4375rem;
+    height: 0.4375rem;
     border-radius: 999px;
     flex-shrink: 0;
 }
 .dot-ok {
     background: #4ade80;
-    box-shadow: 0 0 6px rgba(74, 222, 128, 0.55);
+    box-shadow: 0 0 0.375rem rgba(74, 222, 128, 0.55);
 }
 .dot-info {
     background: #38bdf8;
-    box-shadow: 0 0 6px rgba(56, 189, 248, 0.55);
+    box-shadow: 0 0 0.375rem rgba(56, 189, 248, 0.55);
 }
 .dot-warn {
     background: #fbbf24;
-    box-shadow: 0 0 6px rgba(251, 191, 36, 0.55);
+    box-shadow: 0 0 0.375rem rgba(251, 191, 36, 0.55);
 }
 .stats-body {
-    padding: 2px 10px 8px;
+    padding: 0.125rem 0.625rem 0.5rem;
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 0.1875rem;
 }
 .stat-row {
     display: flex;
     justify-content: space-between;
-    font-size: 12px;
+    font-size: 0.75rem;
     color: var(--muted);
 }
 .stat-row strong {
@@ -295,7 +295,7 @@ function formatNs(ns) {
     color: #d8b4fe !important;
 }
 .sub-lbl {
-    font-size: 9.5px;
+    font-size: 0.59375rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.55px;
@@ -303,8 +303,8 @@ function formatNs(ns) {
     margin-top: 1px;
 }
 .sub-lbl-sep {
-    margin-top: 4px;
-    padding-top: 5px;
+    margin-top: 0.25rem;
+    padding-top: 0.3125rem;
     border-top: 1px solid rgba(51, 65, 85, 0.55);
 }
 .text-emu {
@@ -312,5 +312,4 @@ function formatNs(ns) {
 }
 .text-muted {
     color: #64748b !important;
-}
-</style>
+}</style>

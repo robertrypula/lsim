@@ -241,27 +241,27 @@ onBeforeUnmount(() => {
     z-index: 50;
 }
 .modal {
-    width: 440px;
-    max-width: calc(100vw - 24px);
-    max-height: calc(100dvh - 24px);
+    width: 27.5rem;
+    max-width: calc(100vw - 1.5rem);
+    max-height: calc(100dvh - 1.5rem);
     overflow-y: auto;
     background: var(--panel);
     border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 16px;
+    border-radius: 0.5rem;
+    padding: 1rem;
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+    gap: 0.75rem;
+    box-shadow: 0 1.25rem 3.125rem rgba(0, 0, 0, 0.5);
 }
 .modal h3 {
-    margin: 0 0 4px;
-    font-size: 15px;
+    margin: 0 0 0.25rem;
+    font-size: 0.9375rem;
 }
 .field {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 0.25rem;
 }
 .field-head {
     display: flex;
@@ -269,14 +269,14 @@ onBeforeUnmount(() => {
     justify-content: space-between;
 }
 .field label {
-    font-size: 11px;
+    font-size: 0.6875rem;
     color: var(--muted);
 }
 .link-btn {
     background: transparent;
     border: none;
     color: var(--accent);
-    font-size: 11px;
+    font-size: 0.6875rem;
     cursor: pointer;
     padding: 0;
 }
@@ -288,17 +288,17 @@ onBeforeUnmount(() => {
     align-items: center;
     background: #0f172a;
     border: 1px solid var(--border);
-    border-radius: 5px;
+    border-radius: 0.3125rem;
     overflow: hidden;
-    height: 30px;
+    height: 1.875rem;
 }
 .step-btn {
-    width: 30px;
+    width: 1.875rem;
     height: 100%;
     background: #1e293b;
     border: none;
     color: var(--text);
-    font-size: 14px;
+    font-size: 0.875rem;
     font-weight: 700;
     cursor: pointer;
     flex-shrink: 0;
@@ -315,27 +315,27 @@ onBeforeUnmount(() => {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
-    font-size: 12px;
-    padding: 0 8px;
+    gap: 0.5rem;
+    font-size: 0.75rem;
+    padding: 0 0.5rem;
 }
 .step-val strong {
     font-family: 'JetBrains Mono', monospace;
     color: var(--text);
 }
 .step-desc {
-    font-size: 11px;
+    font-size: 0.6875rem;
     color: var(--muted);
 }
 .usage-box {
     background: #0f172a;
     border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 8px 10px;
+    border-radius: 0.375rem;
+    padding: 0.5rem 0.625rem;
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    font-size: 11px;
+    gap: 0.25rem;
+    font-size: 0.6875rem;
     color: var(--muted);
 }
 .usage-box.in-use {
@@ -349,8 +349,8 @@ onBeforeUnmount(() => {
 }
 .usage-pill {
     font-family: 'JetBrains Mono', monospace;
-    font-size: 10.5px;
-    padding: 1px 6px;
+    font-size: 0.65625rem;
+    padding: 1px 0.375rem;
     border-radius: 999px;
     background: rgba(148, 163, 184, 0.14);
     color: #cbd5e1;
@@ -369,14 +369,14 @@ onBeforeUnmount(() => {
 .delete-warn {
     background: rgba(239, 68, 68, 0.12);
     border: 1px solid rgba(239, 68, 68, 0.52);
-    border-radius: 6px;
-    padding: 9px 10px;
+    border-radius: 0.375rem;
+    padding: 0.5625rem 0.625rem;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 0.5rem;
 }
 .delete-warn-text {
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     line-height: 1.4;
     color: #fecaca;
 }
@@ -387,15 +387,14 @@ onBeforeUnmount(() => {
 .delete-warn-actions {
     display: flex;
     justify-content: flex-end;
-    gap: 6px;
+    gap: 0.375rem;
 }
 .modal-actions {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin-top: 6px;
+    gap: 0.5rem;
+    margin-top: 0.375rem;
 }
 .spacer {
     flex: 1;
-}
-</style>
+}</style>

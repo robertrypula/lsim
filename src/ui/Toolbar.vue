@@ -4,6 +4,7 @@ import { useScrollFade } from './use-scroll-fade.js';
 import { getHotkeyOverride, formatHotkeyOverrideTitle } from './hotkey-helpers.js';
 import { DEFAULT_TIMING } from '../core/engine.js';
 import { formatClockFreq, formatTimedSpeed } from './sim-format.js';
+import { getRootUiScale } from './ui-scale.js';
 import BrandLinks from './BrandLinks.vue';
 import LockedHeaderBar from './LockedHeaderBar.vue';
 import RibbonTabsStrip from './RibbonTabsStrip.vue';
@@ -16,11 +17,14 @@ const props = defineProps({
     activeTab: { type: String, default: 'build' },
     stepMode: { type: String, default: 'delta' },
     ribbonCollapsed: { type: Boolean, default: false },
+    uiScaleSetting: { type: [String, Number], default: 'auto' },
+    effectiveUiScale: { type: Number, default: 1 },
 });
 
 const emit = defineEmits([
     'update:activeTab',
     'toggleRibbon',
+    'update:uiScale',
     'exportJson',
     'importJson',
 ]);
@@ -42,6 +46,7 @@ const POPOVER_WIDTHS = {
     modLabels: 244,
     compLabels: 236,
     hotkeyBadges: 236,
+    uiScale: 242,
 };
 
 const tabRowRef = ref(null);
@@ -138,7 +143,7 @@ function toggleLabelPopover(kind) {
     const anchorEl = ribbonStripRef.value?.getAnchorEl(kind);
     if (!anchorEl) return;
     const rect = anchorEl.getBoundingClientRect();
-    const popW = POPOVER_WIDTHS[kind] || 240;
+    const popW = Math.round((POPOVER_WIDTHS[kind] || 240) * getRootUiScale());
     const left = Math.max(8, Math.min(window.innerWidth - popW - 8, rect.left));
     popoverPos.value = { top: Math.round(rect.bottom + 5), left: Math.round(left) };
     openPopover.value = kind;
@@ -230,7 +235,7 @@ function handleFile(e) {
                         aria-label="Undo"
                         @click="controller.undo()"
                     >
-                        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                        <svg viewBox="0 0 16 16" style="width: 0.8125rem; height: 0.8125rem" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M4 6.5H10.5a3.5 3.5 0 1 1 0 7H8" />
                             <path d="M6.5 4L4 6.5L6.5 9" />
                         </svg>
@@ -242,7 +247,7 @@ function handleFile(e) {
                         aria-label="Redo"
                         @click="controller.redo()"
                     >
-                        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                        <svg viewBox="0 0 16 16" style="width: 0.8125rem; height: 0.8125rem" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M12 6.5H5.5a3.5 3.5 0 1 0 0 7H8" />
                             <path d="M9.5 4L12 6.5L9.5 9" />
                         </svg>
@@ -282,7 +287,7 @@ function handleFile(e) {
                         aria-label="Select tool"
                         @click="controller.setTool('select')"
                     >
-                        <svg class="tool-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                        <svg class="tool-icon" viewBox="0 0 16 16" style="width: 0.875rem; height: 0.875rem" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
                             <rect x="2" y="2.5" width="12" height="11" rx="1.4" stroke-dasharray="2.6 1.8" />
                         </svg>
                         <span class="tool-label">Select</span>
@@ -299,7 +304,7 @@ function handleFile(e) {
                         aria-label="Hand pan tool"
                         @click="controller.setTool('hand')"
                     >
-                        <svg class="tool-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <svg class="tool-icon" viewBox="0 0 16 16" style="width: 0.875rem; height: 0.875rem" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M5.5 8.5V3.6a.9.9 0 0 1 1.8 0V7" />
                             <path d="M7.3 7V2.6a.9.9 0 0 1 1.8 0V7" />
                             <path d="M9.1 7V3.4a.9.9 0 0 1 1.8 0V7.5" />
@@ -319,7 +324,7 @@ function handleFile(e) {
                         aria-label="Wire tool"
                         @click="controller.setTool('wire')"
                     >
-                        <svg class="tool-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+                        <svg class="tool-icon" viewBox="0 0 16 16" style="width: 0.875rem; height: 0.875rem" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
                             <line x1="3.2" y1="12.8" x2="12.8" y2="3.2" />
                             <circle cx="3.2" cy="12.8" r="1.9" fill="currentColor" stroke="none" />
                             <circle cx="12.8" cy="3.2" r="1.9" fill="currentColor" stroke="none" />
@@ -421,9 +426,7 @@ function handleFile(e) {
                                 >
                                     <svg
                                         class="pill-icon"
-                                        viewBox="0 0 16 16"
-                                        width="10"
-                                        height="10"
+                                        viewBox="0 0 16 16" style="width: 0.625rem; height: 0.625rem"
                                         fill="none"
                                         stroke="currentColor"
                                         stroke-width="1.8"
@@ -462,9 +465,7 @@ function handleFile(e) {
                             >
                                 <svg
                                     class="clk-wave-icon"
-                                    viewBox="0 0 16 12"
-                                    width="13"
-                                    height="10"
+                                    viewBox="0 0 16 12" style="width: 0.8125rem; height: 0.625rem"
                                     fill="none"
                                     stroke="currentColor"
                                     stroke-width="1.6"
@@ -489,7 +490,7 @@ function handleFile(e) {
                                 aria-label="Lock project"
                                 @click="controller.setProjectLocked(true)"
                             >
-                                <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <svg viewBox="0 0 16 16" style="width: 0.75rem; height: 0.75rem" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <rect x="3" y="7" width="10" height="7" rx="1.5" />
                                     <path d="M5.5 7V5a2.5 2.5 0 0 1 4.8-1" />
                                 </svg>
@@ -515,7 +516,7 @@ function handleFile(e) {
                     aria-label="Toggle top Ribbon strip"
                     @click="emit('toggleRibbon')"
                 >
-                    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                    <svg viewBox="0 0 16 16" style="width: 0.875rem; height: 0.875rem" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
                         <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
                         <line x1="1.5" y1="6" x2="14.5" y2="6" />
                     </svg>
@@ -532,6 +533,8 @@ function handleFile(e) {
                 :has-custom-delays="hasCustomDelays"
                 :clock-pill-label="clockPillLabel"
                 :timed-speed-pill-label="timedSpeedPillLabel"
+                :ui-scale-setting="uiScaleSetting"
+                :effective-ui-scale="effectiveUiScale"
                 @toggle-popover="toggleLabelPopover"
                 @export-json="emit('exportJson')"
                 @trigger-import="triggerImport"
@@ -547,6 +550,9 @@ function handleFile(e) {
             :popover-pos="popoverPos"
             :ui="ui"
             :has-clock="hasClock"
+            :ui-scale-setting="uiScaleSetting"
+            :effective-ui-scale="effectiveUiScale"
+            @update:ui-scale="(v) => emit('update:uiScale', v)"
         />
     </header>
 </template>
@@ -571,12 +577,12 @@ function handleFile(e) {
     border-right: 1px solid rgba(56, 189, 248, 0.25);
 }
 .deck-top {
-    height: 34px;
-    padding: 0 10px;
+    height: 2.125rem;
+    padding: 0 0.625rem;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 0.625rem;
     background: #10192b;
     box-shadow: inset 0 -1px 0 rgba(51, 65, 85, 0.6);
 }
@@ -584,32 +590,32 @@ function handleFile(e) {
     box-shadow: none;
 }
 .deck-bottom {
-    height: 40px;
-    padding: 0 10px;
+    height: 2.5rem;
+    padding: 0 0.625rem;
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 0.3125rem;
 }
 .deck-group {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 0.3125rem;
     flex-shrink: 0;
 }
 .history-group {
-    gap: 3px;
+    gap: 0.1875rem;
 }
 .history-btn {
-    width: 24px;
-    height: 22px;
+    width: 1.5rem;
+    height: 1.375rem;
     padding: 0;
     background: rgba(30, 41, 59, 0.85);
 }
 .top-mini-sep {
     width: 1px;
-    height: 14px;
+    height: 0.875rem;
     background: rgba(71, 85, 105, 0.72);
-    margin: 0 2px;
+    margin: 0 0.125rem;
 }
 .collapsed-run-btn.primary {
     background: rgba(56, 189, 248, 0.22);
@@ -622,7 +628,7 @@ function handleFile(e) {
     color: #fde68a;
 }
 .collapsed-play-glyph {
-    font-size: 9px;
+    font-size: 0.5625rem;
     line-height: 1;
 }
 .tool-icon {
@@ -645,7 +651,7 @@ function handleFile(e) {
     flex-direction: column;
 }
 .tab-bar-shell {
-    height: 34px;
+    height: 2.125rem;
     background: #111a2e;
     box-shadow: inset 0 -1px 0 var(--border);
     display: flex;
@@ -665,8 +671,8 @@ function handleFile(e) {
     height: 100%;
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 0 10px;
+    gap: 0.5rem;
+    padding: 0 0.625rem;
     overflow-x: auto;
     overflow-y: hidden;
 }
@@ -674,23 +680,23 @@ function handleFile(e) {
     height: 100%;
     display: flex;
     align-items: flex-end;
-    gap: 2px;
+    gap: 0.125rem;
     flex-shrink: 0;
 }
 .rtab {
-    height: 28px;
-    padding: 0 13px;
+    height: 1.75rem;
+    padding: 0 0.8125rem;
     background: transparent;
     border: 1px solid transparent;
     border-bottom: none;
-    border-radius: 5px 5px 0 0;
+    border-radius: 0.3125rem 0.3125rem 0 0;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 0.75rem;
     font-weight: 600;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 0.3125rem;
     position: relative;
     transition: color 0.12s, background 0.12s;
 }
@@ -702,8 +708,8 @@ function handleFile(e) {
     background: var(--panel);
     color: #f8fafc;
     border-color: var(--border);
-    box-shadow: inset 0 2px 0 var(--accent);
-    height: 29px;
+    box-shadow: inset 0 0.125rem 0 var(--accent);
+    height: 1.8125rem;
     z-index: 2;
 }
 .rtab.active:hover {
@@ -712,9 +718,9 @@ function handleFile(e) {
 }
 .tab-badge {
     font-family: monospace;
-    font-size: 9px;
+    font-size: 0.5625rem;
     font-weight: 700;
-    padding: 1px 4px;
+    padding: 1px 0.25rem;
     border-radius: 999px;
     background: rgba(245, 158, 11, 0.25);
     border: 1px solid rgba(245, 158, 11, 0.65);
@@ -723,16 +729,16 @@ function handleFile(e) {
 }
 .spacer {
     flex: 1;
-    min-width: 8px;
+    min-width: 0.5rem;
 }
 .group {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 0.3125rem;
     flex-shrink: 0;
 }
 .top-panel-toggle {
-    width: 35px;
+    width: 2.1875rem;
     padding: 0;
     background: rgba(2, 6, 23, 0.24);
     border: none;
@@ -761,12 +767,12 @@ function handleFile(e) {
     background: rgba(56, 189, 248, 0.14);
 }
 .rbtn {
-    height: 26px;
-    padding: 0 8px;
-    font-size: 12px;
+    height: 1.625rem;
+    padding: 0 0.5rem;
+    font-size: 0.75rem;
 }
 .run-btn {
-    width: 74px;
+    width: 4.625rem;
     font-weight: 600;
 }
 .run-btn.is-running {
@@ -780,23 +786,23 @@ function handleFile(e) {
     color: #dcfce7;
 }
 .play-glyph {
-    font-size: 9px;
+    font-size: 0.5625rem;
     line-height: 1;
     display: inline-flex;
     align-items: center;
 }
 .mini-sep {
     width: 1px;
-    height: 16px;
+    height: 1rem;
     background: rgba(51, 65, 85, 0.85);
-    margin: 0 2px;
+    margin: 0 0.125rem;
     flex-shrink: 0;
 }
 .pill {
-    font-size: 10px;
+    font-size: 0.625rem;
     font-weight: 700;
     font-family: monospace;
-    padding: 2px 7px;
+    padding: 0.125rem 0.4375rem;
     border-radius: 999px;
     letter-spacing: 0.4px;
     white-space: nowrap;
@@ -804,9 +810,9 @@ function handleFile(e) {
 }
 .status-sep {
     width: 1px;
-    height: 14px;
+    height: 0.875rem;
     background: rgba(71, 85, 105, 0.72);
-    margin: 0 2px;
+    margin: 0 0.125rem;
     flex-shrink: 0;
 }
 .timed-pill-pair {
@@ -829,8 +835,8 @@ function handleFile(e) {
 .sim-pill {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    height: 20px;
+    gap: 0.3125rem;
+    height: 1.25rem;
     line-height: 1;
     cursor: pointer;
     transition: background 0.12s, border-color 0.12s, color 0.12s;
@@ -880,10 +886,10 @@ function handleFile(e) {
     color: #fca5a5;
 }
 .lock-toggle-btn {
-    height: 22px;
-    padding: 0 7px;
-    gap: 4px;
-    font-size: 11px;
+    height: 1.375rem;
+    padding: 0 0.4375rem;
+    gap: 0.25rem;
+    font-size: 0.6875rem;
     color: var(--muted);
 }
 .lock-toggle-btn:hover {
@@ -896,12 +902,12 @@ function handleFile(e) {
         display: none;
     }
     .tool-btn {
-        width: 28px;
+        width: 1.75rem;
         padding: 0;
     }
     .deck-top,
     .deck-bottom {
-        padding: 0 8px;
+        padding: 0 0.5rem;
     }
 }
 
@@ -911,11 +917,11 @@ function handleFile(e) {
         display: none;
     }
     .run-btn {
-        width: 30px;
+        width: 1.875rem;
         padding: 0;
     }
     .tab-row {
-        padding: 0 8px;
+        padding: 0 0.5rem;
     }
 }
 
@@ -929,23 +935,22 @@ function handleFile(e) {
         border-bottom: 1px solid rgba(56, 189, 248, 0.22);
     }
     .deck-top {
-        height: 32px;
+        height: 2rem;
     }
     .deck-bottom {
-        height: 36px;
+        height: 2.25rem;
         justify-content: space-between;
     }
     .deck-bottom .mini-sep {
         display: none;
     }
     .tab-bar-shell {
-        height: 32px;
+        height: 2rem;
     }
     .top-panel-toggle {
-        width: 33px;
+        width: 2.0625rem;
     }
     .rtab {
-        padding: 0 9px;
+        padding: 0 0.5625rem;
     }
-}
-</style>
+}</style>

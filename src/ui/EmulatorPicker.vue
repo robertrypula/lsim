@@ -192,11 +192,11 @@ defineExpose({ reset, isOpen, closePicker });
 .emu-card {
     background: rgba(167, 139, 250, 0.05);
     border: 1px solid rgba(167, 139, 250, 0.24);
-    border-radius: 7px;
-    padding: 8px 10px;
+    border-radius: 0.4375rem;
+    padding: 0.5rem 0.625rem;
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: 0.4375rem;
     transition: background 0.14s, border-color 0.14s;
 }
 .emu-card.active {
@@ -207,15 +207,15 @@ defineExpose({ reset, isOpen, closePicker });
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 0.5rem;
 }
 .emu-title {
-    font-size: 11px;
+    font-size: 0.6875rem;
     font-weight: 600;
     color: #c4b5fd;
 }
 .emu-opt-tag {
-    font-size: 9.5px;
+    font-size: 0.59375rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.45px;
@@ -228,8 +228,8 @@ defineExpose({ reset, isOpen, closePicker });
 }
 .emu-checkbox {
     accent-color: #a78bfa;
-    width: 14px;
-    height: 14px;
+    width: 0.875rem;
+    height: 0.875rem;
     margin: 0;
     flex-shrink: 0;
     cursor: pointer;
@@ -242,16 +242,16 @@ defineExpose({ reset, isOpen, closePicker });
 .emu-trigger {
     flex: 1;
     min-width: 0;
-    min-height: 30px;
-    padding: 4px 8px;
+    min-height: 1.875rem;
+    padding: 0.25rem 0.5rem;
     background: #0f172a;
     border: 1px solid rgba(167, 139, 250, 0.36);
-    border-radius: 6px;
+    border-radius: 0.375rem;
     color: var(--text);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 0.5rem;
     cursor: pointer;
     text-align: left;
     transition: border-color 0.12s, background 0.12s;
@@ -268,14 +268,14 @@ defineExpose({ reset, isOpen, closePicker });
     z-index: 1;
 }
 .emu-clear-btn {
-    width: 30px;
+    width: 1.875rem;
     flex-shrink: 0;
     margin-left: -1px;
     background: #0f172a;
     border: 1px solid rgba(167, 139, 250, 0.36);
-    border-radius: 0 6px 6px 0;
+    border-radius: 0 0.375rem 0.375rem 0;
     color: #c4b5fd;
-    font-size: 16px;
+    font-size: 1rem;
     line-height: 1;
     display: inline-flex;
     align-items: center;
@@ -293,58 +293,58 @@ defineExpose({ reset, isOpen, closePicker });
 .emu-trigger-main {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 0.375rem;
     min-width: 0;
     flex-wrap: wrap;
 }
 .emu-trigger-name {
-    font-size: 12px;
+    font-size: 0.75rem;
     font-weight: 600;
     color: #f1f5f9;
 }
 .emu-trigger-placeholder {
-    font-size: 12px;
+    font-size: 0.75rem;
     color: var(--muted);
 }
 .emu-id-chip {
     font-family: 'JetBrains Mono', monospace;
-    font-size: 10px;
+    font-size: 0.625rem;
     color: #c4b5fd;
     background: rgba(167, 139, 250, 0.16);
     border: 1px solid rgba(167, 139, 250, 0.35);
-    border-radius: 4px;
-    padding: 1px 5px;
+    border-radius: 0.25rem;
+    padding: 1px 0.3125rem;
 }
 .emu-caret {
-    font-size: 11px;
+    font-size: 0.6875rem;
     color: #c4b5fd;
     flex-shrink: 0;
 }
 .emu-picker {
     background: #0b1324;
     border: 1px solid rgba(167, 139, 250, 0.38);
-    border-radius: 6px;
+    border-radius: 0.375rem;
     overflow: hidden;
     display: flex;
     flex-direction: column;
 }
 .emu-picker-top {
-    padding: 6px;
+    padding: 0.375rem;
     background: #101b30;
     border-bottom: 1px solid rgba(51, 65, 85, 0.75);
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 0.3125rem;
 }
 .emu-search-input {
     width: 100%;
-    height: 26px;
-    padding: 0 8px;
+    height: 1.625rem;
+    padding: 0 0.5rem;
     background: #0f172a;
     border: 1px solid var(--border);
-    border-radius: 5px;
+    border-radius: 0.3125rem;
     color: var(--text);
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     outline: none;
 }
 .emu-search-input:focus {
@@ -353,16 +353,16 @@ defineExpose({ reset, isOpen, closePicker });
 .emu-chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: 0.25rem;
 }
 .emu-chip {
-    height: 20px;
-    padding: 0 7px;
+    height: 1.25rem;
+    padding: 0 0.4375rem;
     border-radius: 999px;
     border: 1px solid var(--border);
     background: rgba(30, 41, 59, 0.75);
     color: var(--muted);
-    font-size: 10.5px;
+    font-size: 0.65625rem;
     font-weight: 600;
     cursor: pointer;
     transition: background 0.12s, border-color 0.12s, color 0.12s;
@@ -377,37 +377,37 @@ defineExpose({ reset, isOpen, closePicker });
     color: #ede9fe;
 }
 .emu-list {
-    max-height: 172px;
+    max-height: 10.75rem;
     overflow-y: auto;
-    padding: 4px;
+    padding: 0.25rem;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 0.25rem;
 }
 .emu-group {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 0.125rem;
 }
 .emu-group-lbl {
-    font-size: 9.5px;
+    font-size: 0.59375rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.55px;
     color: #94a3b8;
-    padding: 3px 6px 1px;
+    padding: 0.1875rem 0.375rem 1px;
 }
 .emu-opt {
     width: 100%;
-    padding: 5px 7px;
+    padding: 0.3125rem 0.4375rem;
     background: transparent;
     border: 1px solid transparent;
-    border-radius: 5px;
+    border-radius: 0.3125rem;
     color: var(--text);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 0.5rem;
     cursor: pointer;
     text-align: left;
     transition: background 0.1s, border-color 0.1s;
@@ -421,7 +421,7 @@ defineExpose({ reset, isOpen, closePicker });
     border-color: rgba(196, 181, 253, 0.62);
 }
 .emu-opt-name {
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     font-weight: 500;
     color: #e2e8f0;
     overflow: hidden;
@@ -431,35 +431,35 @@ defineExpose({ reset, isOpen, closePicker });
 .emu-opt-meta {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 0.375rem;
     flex-shrink: 0;
 }
 .emu-opt-meta code {
     font-family: 'JetBrains Mono', monospace;
-    font-size: 10px;
+    font-size: 0.625rem;
     color: #c4b5fd;
 }
 .emu-port-count {
     font-family: 'JetBrains Mono', monospace;
-    font-size: 9.5px;
+    font-size: 0.59375rem;
     color: #64748b;
 }
 .emu-empty {
-    padding: 12px 8px;
+    padding: 0.75rem 0.5rem;
     text-align: center;
-    font-size: 11.5px;
+    font-size: 0.71875rem;
     color: var(--muted);
 }
 .emu-info {
     background: rgba(15, 23, 42, 0.85);
     border: 1px solid rgba(167, 139, 250, 0.28);
-    border-radius: 6px;
-    padding: 8px 10px;
-    font-size: 11px;
+    border-radius: 0.375rem;
+    padding: 0.5rem 0.625rem;
+    font-size: 0.6875rem;
     color: var(--muted);
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 0.3125rem;
 }
 .emu-info code {
     color: #c4b5fd;
@@ -467,9 +467,8 @@ defineExpose({ reset, isOpen, closePicker });
 .checkbox-row {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 0.375rem;
     color: var(--text);
-    margin-top: 3px;
+    margin-top: 0.1875rem;
     cursor: pointer;
-}
-</style>
+}</style>
