@@ -312,7 +312,7 @@ defineExpose({ focusSearch });
                 <!-- TOP LEVEL 1: PRIMITIVES                                 -->
                 <!-- ======================================================= -->
                 <div v-if="!isSearching || visiblePrimitiveGroups.length > 0" class="root-group">
-                    <div class="root-head">
+                    <div class="root-head" :class="{ 'is-open': isSectionOpen('primitivesRoot') }">
                         <button class="section-toggle grow" @click="toggleSection('primitivesRoot')">
                             <span class="chevron">{{ isSectionOpen('primitivesRoot') ? '▾' : '▸' }}</span>
                             <span class="root-title">Primitives</span>
@@ -325,12 +325,11 @@ defineExpose({ focusSearch });
                             v-for="g in visiblePrimitiveGroups"
                             :key="g.id"
                             class="sub-section"
-                            :class="{ 'is-open': isSectionOpen(g.id) }"
+                            :class="[`accent-${g.id}`, { 'is-open': isSectionOpen(g.id) }]"
                         >
                             <div class="section-head sub-head">
                                 <button class="section-toggle grow" @click="toggleSection(g.id)">
                                     <span class="chevron">{{ isSectionOpen(g.id) ? '▾' : '▸' }}</span>
-                                    <span class="sub-swatch" :class="`swatch-${g.id}`" aria-hidden="true"></span>
                                     <span class="section-title">{{ g.title }}</span>
                                     <span class="section-count">{{ g.items.length }}</span>
                                 </button>
@@ -365,7 +364,7 @@ defineExpose({ focusSearch });
                 <!-- TOP LEVEL 2: MY MODULES                                 -->
                 <!-- ======================================================= -->
                 <div v-if="!isSearching || filteredCustomModules.length > 0" class="root-group">
-                    <div class="root-head root-head-mod">
+                    <div class="root-head root-head-mod" :class="{ 'is-open': isSectionOpen('myModules') }">
                         <button class="section-toggle grow" @click="toggleSection('myModules')">
                             <span class="chevron">{{ isSectionOpen('myModules') ? '▾' : '▸' }}</span>
                             <span class="root-title">My Modules</span>
@@ -427,7 +426,7 @@ defineExpose({ focusSearch });
                 <!-- TOP LEVEL 3: BUILT-IN (Composed from Discrete DTL)      -->
                 <!-- ======================================================= -->
                 <div v-if="hasVisibleBuiltIns" class="root-group">
-                    <div class="root-head root-head-builtin">
+                    <div class="root-head root-head-builtin" :class="{ 'is-open': isSectionOpen('builtInRoot') }">
                         <button class="section-toggle grow" @click="toggleSection('builtInRoot')">
                             <span class="chevron">{{ isSectionOpen('builtInRoot') ? '▾' : '▸' }}</span>
                             <span class="root-title">Built-in</span>
@@ -438,7 +437,7 @@ defineExpose({ focusSearch });
                     <div v-if="isSectionOpen('builtInRoot')" class="sub-sections">
                         <BuiltInPaletteSection
                             title="Logic Gates"
-                            swatch-class="swatch-gate"
+                            accent-class="accent-gate"
                             :open="isSectionOpen('logicGates')"
                             :items="filteredLogicGates"
                             :is-searching="isSearching"
@@ -456,7 +455,7 @@ defineExpose({ focusSearch });
 
                         <BuiltInPaletteSection
                             title="Bistables"
-                            swatch-class="swatch-ff"
+                            accent-class="accent-ff"
                             :open="isSectionOpen('flipFlops')"
                             :items="filteredFlipFlops"
                             :is-searching="isSearching"
@@ -474,7 +473,7 @@ defineExpose({ focusSearch });
 
                         <BuiltInPaletteSection
                             title="Standard ICs"
-                            swatch-class="swatch-std"
+                            accent-class="accent-std"
                             :open="isSectionOpen('standardIcs')"
                             :items="filteredStandardIcs"
                             :is-searching="isSearching"
@@ -607,7 +606,7 @@ defineExpose({ focusSearch });
 .root-group {
     display: flex;
     flex-direction: column;
-    border-bottom: 1px solid rgba(51, 65, 85, 0.85);
+    border-bottom: 1px solid rgba(51, 65, 85, 0.78);
 }
 .root-head {
     display: flex;
@@ -616,12 +615,15 @@ defineExpose({ focusSearch });
     gap: 6px;
     min-height: 31px;
     padding: 3px 8px;
-    background: linear-gradient(180deg, rgba(24, 35, 58, 0.92), rgba(15, 23, 42, 0.88));
-    border-left: 2px solid rgba(74, 222, 128, 0.65);
-    transition: background 0.12s;
+    background: linear-gradient(180deg, #1a263c 0%, #152033 100%);
+    border-left: 2px solid rgba(74, 222, 128, 0.72);
+    transition: background 0.12s, border-bottom-color 0.12s;
+}
+.root-head.is-open {
+    border-bottom: 1px solid rgba(51, 65, 85, 0.45);
 }
 .root-head:hover {
-    background: linear-gradient(180deg, rgba(30, 44, 72, 0.96), rgba(20, 31, 54, 0.94));
+    background: linear-gradient(180deg, #202f49 0%, #1a273e 100%);
 }
 .root-head-mod {
     border-left-color: rgba(196, 181, 253, 0.78);
@@ -636,24 +638,49 @@ defineExpose({ focusSearch });
     letter-spacing: 0.7px;
     color: #e2e8f0;
 }
-/* Recessed nested tray for second-level groups (depth via surface tone + inset shadow, no harsh line) */
+/* Clean nested tray for second-level groups (indented tree rail aligns under parent chevron) */
 .sub-sections {
     display: flex;
     flex-direction: column;
-    background: rgba(9, 14, 26, 0.44);
-    box-shadow: inset 0 5px 8px -5px rgba(2, 6, 23, 0.78);
+    padding: 2px 0 4px 10px;
+    background: #0d1526;
 }
 .sub-section {
     display: flex;
     flex-direction: column;
-    border-top: 1px solid rgba(30, 41, 59, 0.82);
-    transition: background 0.14s;
+    border-left: 2px solid var(--sub-accent-muted, rgba(148, 163, 184, 0.25));
+    border-top: 1px solid rgba(30, 41, 59, 0.55);
+    transition: border-left-color 0.14s, background 0.14s;
 }
 .sub-section:first-child {
     border-top: none;
 }
+.sub-section.is-open,
+.sub-section:hover {
+    border-left-color: var(--sub-accent, rgba(148, 163, 184, 0.65));
+}
 .sub-section.is-open {
-    background: rgba(15, 23, 42, 0.34);
+    background: rgba(30, 41, 59, 0.16);
+}
+.accent-logic {
+    --sub-accent-muted: rgba(74, 222, 128, 0.30);
+    --sub-accent: rgba(74, 222, 128, 0.78);
+}
+.accent-inputs {
+    --sub-accent-muted: rgba(56, 189, 248, 0.30);
+    --sub-accent: rgba(56, 189, 248, 0.78);
+}
+.accent-outputs {
+    --sub-accent-muted: rgba(52, 211, 153, 0.30);
+    --sub-accent: rgba(52, 211, 153, 0.78);
+}
+.accent-mem {
+    --sub-accent-muted: rgba(196, 181, 253, 0.30);
+    --sub-accent: rgba(196, 181, 253, 0.78);
+}
+.accent-schematic {
+    --sub-accent-muted: rgba(253, 230, 138, 0.28);
+    --sub-accent: rgba(253, 230, 138, 0.76);
 }
 .section-head {
     display: flex;
@@ -661,54 +688,22 @@ defineExpose({ focusSearch });
     justify-content: space-between;
     gap: 6px;
     min-height: 27px;
-    padding: 2px 8px 2px 15px;
+    padding: 2px 8px 2px 6px;
     background: transparent;
     transition: background 0.12s, color 0.12s;
 }
-.sub-section.is-open > .sub-head {
-    background: rgba(30, 41, 59, 0.28);
-}
-.section-head:hover,
-.sub-section.is-open > .sub-head:hover {
-    background: rgba(30, 41, 59, 0.56);
-}
-.sub-swatch {
-    width: 2.5px;
-    height: 10px;
-    border-radius: 2px;
-    flex-shrink: 0;
-    opacity: 0.72;
-    transition: opacity 0.12s;
-}
-.sub-section.is-open .sub-swatch,
-.section-head:hover .sub-swatch {
-    opacity: 0.95;
-}
-.swatch-logic {
-    background: #4ade80;
-}
-.swatch-inputs {
-    background: #38bdf8;
-}
-.swatch-outputs {
-    background: #34d399;
-}
-.swatch-mem {
-    background: #c4b5fd;
-}
-.swatch-schematic {
-    background: #fde68a;
+.section-head:hover {
+    background: rgba(30, 41, 59, 0.45);
 }
 .section-body {
     display: flex;
     flex-direction: column;
     gap: 4px;
-    padding: 4px 8px 9px 15px;
+    padding: 3px 8px 8px 6px;
 }
 .section-body.mod-body {
     padding: 6px 8px 9px 10px;
-    background: rgba(9, 14, 26, 0.36);
-    box-shadow: inset 0 5px 8px -5px rgba(2, 6, 23, 0.72);
+    background: #0d1526;
 }
 .section-toggle {
     background: transparent;
@@ -725,6 +720,9 @@ defineExpose({ focusSearch });
 .section-toggle.grow {
     flex: 1;
     min-width: 0;
+}
+.sub-section.is-open .section-toggle {
+    color: #cbd5e1;
 }
 .section-head:hover .section-toggle,
 .root-head:hover .section-toggle {

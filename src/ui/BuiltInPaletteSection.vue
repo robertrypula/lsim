@@ -4,7 +4,7 @@ import PaletteIcon from './PaletteIcon.vue';
 
 const props = defineProps({
     title: { type: String, required: true },
-    swatchClass: { type: String, required: true },
+    accentClass: { type: String, required: true },
     open: { type: Boolean, default: true },
     items: { type: Array, default: () => [] },
     isSearching: { type: Boolean, default: false },
@@ -36,12 +36,11 @@ function formatPlaceTitle(m) {
     <div
         v-if="!isSearching || items.length > 0"
         class="sub-section"
-        :class="{ 'is-open': open }"
+        :class="[accentClass, { 'is-open': open }]"
     >
         <div class="section-head sub-head">
             <button class="section-toggle grow" @click="emit('toggle')">
                 <span class="chevron">{{ open ? '▾' : '▸' }}</span>
-                <span class="sub-swatch" :class="swatchClass" aria-hidden="true"></span>
                 <span class="section-title">{{ title }}</span>
                 <span class="section-count">{{ items.length }}</span>
             </button>
@@ -113,14 +112,31 @@ function formatPlaceTitle(m) {
 .sub-section {
     display: flex;
     flex-direction: column;
-    border-top: 1px solid rgba(30, 41, 59, 0.82);
-    transition: background 0.14s;
+    border-left: 2px solid var(--sub-accent-muted, rgba(148, 163, 184, 0.25));
+    border-top: 1px solid rgba(30, 41, 59, 0.55);
+    transition: border-left-color 0.14s, background 0.14s;
 }
 .sub-section:first-child {
     border-top: none;
 }
+.sub-section.is-open,
+.sub-section:hover {
+    border-left-color: var(--sub-accent, rgba(148, 163, 184, 0.65));
+}
 .sub-section.is-open {
-    background: rgba(15, 23, 42, 0.34);
+    background: rgba(30, 41, 59, 0.16);
+}
+.accent-gate {
+    --sub-accent-muted: rgba(125, 211, 252, 0.30);
+    --sub-accent: rgba(125, 211, 252, 0.78);
+}
+.accent-ff {
+    --sub-accent-muted: rgba(165, 180, 252, 0.30);
+    --sub-accent: rgba(165, 180, 252, 0.78);
+}
+.accent-std {
+    --sub-accent-muted: rgba(56, 189, 248, 0.30);
+    --sub-accent: rgba(56, 189, 248, 0.78);
 }
 .section-head {
     display: flex;
@@ -128,43 +144,18 @@ function formatPlaceTitle(m) {
     justify-content: space-between;
     gap: 6px;
     min-height: 27px;
-    padding: 2px 8px 2px 15px;
+    padding: 2px 8px 2px 6px;
     background: transparent;
     transition: background 0.12s, color 0.12s;
 }
-.sub-section.is-open > .sub-head {
-    background: rgba(30, 41, 59, 0.28);
-}
-.section-head:hover,
-.sub-section.is-open > .sub-head:hover {
-    background: rgba(30, 41, 59, 0.56);
-}
-.sub-swatch {
-    width: 2.5px;
-    height: 10px;
-    border-radius: 2px;
-    flex-shrink: 0;
-    opacity: 0.72;
-    transition: opacity 0.12s;
-}
-.sub-section.is-open .sub-swatch,
-.section-head:hover .sub-swatch {
-    opacity: 0.95;
-}
-.swatch-gate {
-    background: #7dd3fc;
-}
-.swatch-ff {
-    background: #a5b4fc;
-}
-.swatch-std {
-    background: #38bdf8;
+.section-head:hover {
+    background: rgba(30, 41, 59, 0.45);
 }
 .section-body {
     display: flex;
     flex-direction: column;
     gap: 4px;
-    padding: 4px 8px 9px 15px;
+    padding: 3px 8px 8px 6px;
 }
 .section-toggle {
     background: transparent;
@@ -181,6 +172,9 @@ function formatPlaceTitle(m) {
 .section-toggle.grow {
     flex: 1;
     min-width: 0;
+}
+.sub-section.is-open .section-toggle {
+    color: #cbd5e1;
 }
 .section-head:hover .section-toggle {
     color: var(--text);
@@ -202,7 +196,7 @@ function formatPlaceTitle(m) {
     font-family: 'JetBrains Mono', monospace;
     font-size: 9.5px;
     color: #64748b;
-    background: rgba(15, 23, 42, 0.6);
+    background: rgba(15, 23, 42, 0.65);
     border-radius: 999px;
     padding: 0 5px;
     line-height: 15px;

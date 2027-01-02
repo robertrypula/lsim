@@ -2,6 +2,16 @@
 
 All notable changes to **lsim** (`lsim.pl`) are documented in this file.
 
+## [0.10.59] - 2027-01-02
+
+### Changed
+- **Cohesive Left Sidebar Tree Hierarchy (`src/ui/Sidebar.vue`, `src/ui/BuiltInPaletteSection.vue`):**
+  - Removed the inline vertical swatch bar sitting between the accordion chevron and section title (`▸ | LABEL`), restoring clean `▸ LABEL` alignment across all sub-level groups.
+  - Moved sub-level family color coding onto an indented `2px` left-edge tree guide rail aligned directly beneath each top-level chevron (calm muted tone when collapsed, crisper tone when open or hovered, zero LED glow).
+  - Softened the top-level header gradient and replaced the heavy inset drop shadow + multi-layered nested background tints with a clean, uniform `#0d1526` nested tray across `Primitives`, `My Modules`, and `Built-in`.
+
+---
+
 ## [0.10.58] - 2027-01-02
 
 ### Changed
